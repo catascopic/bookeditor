@@ -29,21 +29,24 @@
 				<button role="menuitem" data-block="body">Body<kbd>Ctrl+Alt+0</kbd></button>
 				<button role="menuitem" data-block="chapter">Chapter<kbd>Ctrl+Alt+1</kbd></button>
 				<button role="menuitem" data-block="section">Section<kbd>Ctrl+Alt+2</kbd></button>
-				<button role="menuitem" data-block="email">Email<kbd>Ctrl+Alt+E</kbd></button>
-				<button role="menuitem" data-block="journal">Journal<kbd>Ctrl+Alt+J</kbd></button>
-				<button role="menuitem" data-block="code">Code block<kbd>Ctrl+Alt+C</kbd></button>
 			</div>
 		</div>
+	</div>
+	<div class="group" id="insert">
+		<span class="label">Insert</span>
+		<button data-block="email" title="An email (Ctrl+Alt+E). With body paragraphs selected, they go inside it.">Email</button>
+		<button data-block="journal" title="A journal entry (Ctrl+Alt+J). With body paragraphs selected, they go inside it.">Journal</button>
+		<button data-block="code" title="A code block (Ctrl+Alt+C). With body paragraphs selected, their text goes inside it.">Code</button>
 		<button data-block="figure" title="Insert a picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture</button>
 		<input type="file" id="picture-file" accept="image/png,image/jpeg" hidden>
 		<button data-block="dinkus" title="Insert a dinkus (or type *** on an empty line)">✻ ✻ ✻</button>
+		<button id="footnote" title="Add a footnote after the cursor and type its note (Ctrl+Alt+F). Footnotes number themselves; click a number to go between the text and the note.">Footnote</button>
 	</div>
 	<div class="group" id="marks">
 		<span class="label">Inline</span>
 		<button data-mark="bold" title="Bold (Ctrl+B)"><b>B</b></button>
 		<button data-mark="italic" title="Italic (Ctrl+I)"><i>I</i></button>
 		<button data-mark="code" title="Inline code, within a line of text (Ctrl+E)">code</button>
-		<button id="footnote" title="Add a footnote after the cursor and type its note (Ctrl+Alt+F). Footnotes number themselves; click a number to go between the text and the note.">Footnote</button>
 	</div>
 	<div class="group right">
 		<button id="senders" title="Set the colour used for each email sender">Senders…</button>
@@ -62,7 +65,7 @@
 	<aside id="problems" hidden>
 		<section id="problems-unknown" hidden>
 			<h2>Needs a style <span id="problems-count"></span></h2>
-			<p class="hint">These paragraphs didn't match any of the book's styles and came in as body text. Click one to go to it, then pick its style, or dismiss it if body is right.</p>
+			<p class="hint">These paragraphs didn't match any of the book's styles and came in as body text. Click one to go to it, then pick its style. If it belongs in an email, journal entry or code block, select it and insert one. Or dismiss it if body is right.</p>
 			<ol id="problem-list"></ol>
 		</section>
 		<section id="import-report" hidden>

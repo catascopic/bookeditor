@@ -700,7 +700,8 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	# From and To sit side by side as one band: two columns, with the paragraphs below spanning both
 	rules.append(f'{root} div.email {{ display: grid; grid-template-columns: auto 1fr; }}')
 	rules.append(f'{root} div.email > p {{ grid-column: 1 / -1; }}')
-	rules.append(f'{root} .email-from {{ padding-right: 0; }}')
+	# a sliver of room after From, so the To band can't cover the cursor at the end of it
+	rules.append(f'{root} .email-from {{ padding-right: 2px; }}')
 	rules.append(f'{root} .email-to {{ padding-left: 0; }}')
 	rules.append(f"{root} .email-from::before {{ content: {_css_string(e['from_label'])}; }}")
 	rules.append(f"{root} .email-to::before {{ content: {_css_string(e['to_label'])}; }}")

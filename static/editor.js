@@ -35,8 +35,9 @@ function emailField(name, cssClass) {
 				if ($from.parent.type.name !== name) return false
 				return this.editor.commands.setTextSelection($from.after() + 1)
 			}
-			// Arrows past the end of From or To go to the start of the next part, rather than
-			// onto the gap between the two (a horizontal cursor that typing can't use).
+			// Left and right arrows past the end of From or To go to the start of the next part.
+			// (Up and down are left to the browser: From and To are on one line, so they move
+			// to the line above or below the band.)
 			const forward = () => {
 				const { selection } = this.editor.state
 				const { $from } = selection
@@ -55,9 +56,7 @@ function emailField(name, cssClass) {
 				Enter: next,
 				Tab: next,
 				ArrowRight: forward,
-				ArrowDown: forward,
 				ArrowLeft: back,
-				ArrowUp: back,
 			}
 		},
 	})
@@ -640,55 +639,144 @@ function pictureFiles(dataTransfer) {
 
 // ---------------------------------------------------------------- block commands
 
-function enclosing(state, typeName) {
-	const { $from } = state.selection
-	for (let depth = $from.depth; depth > 0; depth--) {
-		if ($from.node(depth).type.name === typeName) return { node: $from.node(depth), pos: $from.before(depth) }
-	}
-	return null
-}
+// ---------------------------------------------------------------- boxes
+//
+// Emails, journal entries and code blocks are boxes: inserted, filled and deleted, but never
+// turned into one another or into paragraphs (cut and paste moves text between them). Body,
+// chapter and section are the only styles, and only top-level paragraphs and headers take them.
+//
+// Inserting a box with body paragraphs selected puts them inside it, which is how paragraphs
+// the RTF importer couldn't place get fixed. Otherwise a new, empty box goes below the block
+// the cursor is in, or in place of an empty paragraph.
 
-// Turn the selected body paragraphs into an email (adding From/To), or an email back into paragraphs.
-function toggleEmail(editor) {
+const BOX_NAMES = { email: 'an email', journal: 'a journal entry', code: 'a code block' }
+// what text can't run into or out of: the boxes, and pictures and the footnotes too
+const BOXES = new Set(['email', 'journal', 'codeBlock', 'figure', 'footnotes'])
+
+function insertBox(kind) {
+	if (!editor) return false
+	if (inFootnote()) return say('A footnote holds only text.'), false
 	const { state } = editor
-	const inside = enclosing(state, 'email')
-	if (inside) {
-		const paragraphs = []
-		inside.node.forEach(child => { if (child.type.name === 'paragraph') paragraphs.push(child) })
-		return editor.chain().focus().command(({ tr }) => {
-			tr.replaceWith(inside.pos, inside.pos + inside.node.nodeSize, paragraphs)
-			tr.setSelection(TextSelection.create(tr.doc, inside.pos + 1))
-			return true
-		}).run()
+	const { $from, $to, empty } = state.selection
+	const { email, emailFrom, emailTo, journal, codeBlock, paragraph } = state.schema.nodes
+	let paras, from, to
+	if (!empty) {
+		const range = $from.blockRange($to)
+		const picked = []
+		if (range && range.depth === 0) for (let i = range.startIndex; i < range.endIndex; i++) picked.push(range.parent.child(i))
+		if (!picked.length || picked.some(node => node.type !== paragraph))
+			return say(`To put text in ${BOX_NAMES[kind]}, select body paragraphs only. For a new one, click where it should go.`), false
+		if (kind === 'code' && picked.some(hasFootnote)) return say('A code block can\u2019t hold footnotes.'), false
+		paras = picked.map(p => paragraph.create({ ...p.attrs, note: null }, p.content)) // which answers any import note
+		;({ start: from, end: to } = range)
+	} else {
+		const top = $from.depth > 0 ? $from.node(1) : null
+		if (top?.type === paragraph && !top.content.size) {
+			from = $from.before(1)
+			to = from + top.nodeSize
+		} else {
+			from = to = top ? $from.after(1) : $from.pos
+		}
+		paras = [paragraph.create()]
 	}
-	const { $from, $to } = state.selection
-	const range = $from.blockRange($to)
-	if (!range || range.depth !== 0) return false
-	const { email, emailFrom, emailTo, paragraph } = state.schema.nodes
-	const paragraphs = []
-	for (let i = range.startIndex; i < range.endIndex; i++) {
-		const child = range.parent.child(i)
-		if (!child.isTextblock) return false // pictures, dinkuses and the like can't go inside an email
-		// an email holds only paragraphs, so a chapter header, section header or code block becomes one
-		paragraphs.push(child.type === paragraph ? child : paragraph.create(null, child.content))
-	}
-	const node = email.create(null, [emailFrom.create(), emailTo.create(), ...paragraphs])
+	const text = paras.map(p => p.textContent).join('\n')
+	const box = kind === 'email' ? email.create(null, [emailFrom.create(), emailTo.create(), ...paras])
+		: kind === 'journal' ? journal.create(null, paras)
+		: codeBlock.create(null, text ? state.schema.text(text) : null)
 	return editor.chain().focus().command(({ tr }) => {
-		tr.replaceWith(range.start, range.end, node)
-		tr.setSelection(TextSelection.create(tr.doc, range.start + 2)) // cursor in From
+		tr.replaceWith(from, to, box)
+		tr.setSelection(TextSelection.create(tr.doc, from + (kind === 'code' ? 1 : 2))) // in From, the first line, or the code
+		tr.scrollIntoView()
 		return true
 	}).run()
 }
+
+function hasFootnote(node) {
+	let found = false
+	node.descendants(child => { found ||= child.type.name === 'footnoteRef' })
+	return found
+}
+
+function canStyle() {
+	const { from, to } = editor.state.selection
+	let ok = true
+	editor.state.doc.nodesBetween(from, to, (node, pos, parent) => {
+		if (parent.type.name === 'doc' && node.type.name !== 'paragraph' && node.type.name !== 'heading') ok = false
+		return false // the top-level blocks are all that matter
+	})
+	return ok
+}
+
+// The edges of a box are firm: Backspace and Delete never merge its text with the text
+// outside, nor pull a paragraph out of it. Next to a box, an empty paragraph goes, and any
+// other Backspace steps into the box. A box itself goes once it is empty.
+const BoxEdges = Extension.create({
+	name: 'boxEdges',
+	priority: 1000,
+	addKeyboardShortcuts() {
+		const editor = this.editor
+		const isText = node => node.type.name === 'paragraph' || node.type.name === 'heading'
+		return {
+			Backspace: () => {
+				const { selection, doc, schema } = editor.state
+				const { $from } = selection
+				if (!selection.empty || $from.depth === 0 || $from.parentOffset > 0) return false
+				const top = $from.node(1), start = $from.before(1)
+				if ($from.depth === 1 && isText(top)) {
+					const index = $from.index(0)
+					const before = index > 0 ? doc.child(index - 1) : null
+					if (!before || !BOXES.has(before.type.name)) return false
+					return editor.commands.command(({ tr }) => {
+						if (top.type.name === 'paragraph' && !top.content.size) tr.delete(start, start + top.nodeSize)
+						tr.setSelection(Selection.near(tr.doc.resolve(start), -1))
+						return true
+					})
+				}
+				if (top.type.name === 'journal' && $from.index(1) === 0) {
+					const line = $from.before(2)
+					if (!top.textContent) return editor.commands.command(({ tr }) => {
+						tr.replaceWith(start, start + top.nodeSize, schema.nodes.paragraph.create())
+						tr.setSelection(TextSelection.create(tr.doc, start + 1))
+						return true
+					})
+					if (!$from.parent.content.size && top.childCount > 1) return editor.commands.command(({ tr }) => {
+						tr.delete(line, line + $from.parent.nodeSize)
+						tr.setSelection(TextSelection.create(tr.doc, line + 1))
+						return true
+					})
+					return true
+				}
+				// an empty code block TipTap turns back into an empty paragraph; a full one stays
+				if (top.type.name === 'codeBlock') return top.content.size > 0
+				return false
+			},
+			Delete: () => {
+				const { selection, doc } = editor.state
+				const { $from } = selection
+				if (!selection.empty || $from.depth === 0 || $from.parentOffset < $from.parent.content.size) return false
+				const top = $from.node(1), start = $from.before(1)
+				if ($from.depth === 1 && isText(top)) {
+					const after = doc.maybeChild($from.index(0) + 1)
+					if (!after || !BOXES.has(after.type.name)) return false
+					if (top.type.name !== 'paragraph' || top.content.size) return true
+					return editor.commands.command(({ tr }) => {
+						tr.delete(start, start + top.nodeSize)
+						tr.setSelection(Selection.near(tr.doc.resolve(start), 1))
+						return true
+					})
+				}
+				// the end of a box's last line: nothing to pull in from below
+				return BOXES.has(top.type.name) && ($from.depth === 1 || $from.index(1) === top.childCount - 1)
+			},
+		}
+	},
+})
 
 const BLOCKS = {
 	body: {
 		label: 'Body',
 		active: e => e.isActive('paragraph') && !e.isActive('journal') && !e.isActive('email'),
-		run: e => {
-			if (e.isActive('email')) return toggleEmail(e)
-			if (e.isActive('journal')) return e.chain().focus().lift('journal').run()
-			return e.chain().focus().setParagraph().run()
-		},
+		run: e => e.chain().focus().setParagraph().run(),
 	},
 	chapter: {
 		label: 'Chapter header',
@@ -703,17 +791,17 @@ const BLOCKS = {
 	email: {
 		label: 'Email',
 		active: e => e.isActive('email'),
-		run: toggleEmail,
+		run: () => insertBox('email'),
 	},
 	journal: {
 		label: 'Journal entry',
 		active: e => e.isActive('journal'),
-		run: e => e.chain().focus().toggleWrap('journal').run(),
+		run: () => insertBox('journal'),
 	},
 	code: {
 		label: 'Code block',
 		active: e => e.isActive('codeBlock'),
-		run: e => e.chain().focus().toggleCodeBlock().run(),
+		run: () => insertBox('code'),
 	},
 	figure: {
 		label: 'Picture',
@@ -723,7 +811,13 @@ const BLOCKS = {
 	dinkus: {
 		label: 'Dinkus',
 		active: e => e.isActive('horizontalRule'),
-		run: e => e.chain().focus().setHorizontalRule().run(),
+		run: e => {
+			const { $from } = e.state.selection
+			// in body text or a header it goes at the cursor; in a box or caption, below it
+			if ($from.depth <= 1 && ($from.depth === 0 || $from.parent.type.name === 'paragraph' || $from.parent.type.name === 'heading'))
+				return e.chain().focus().setHorizontalRule().run()
+			return e.chain().focus().insertContentAt($from.after(1), { type: 'horizontalRule' }).run()
+		},
 	},
 }
 
@@ -769,8 +863,10 @@ function clearNotes(from, to) {
 
 // Choosing a style for a paragraph (Body included) answers its note.
 function applyStyle(key) {
-	// A note is only ever a footnote: changing its style would pull it out of the footnotes.
-	if (inFootnote()) return say('A footnote has no other styles. To remove it, delete its number in the text.'), false
+	// Text in a box stays in it (see "boxes").
+	if (!canStyle()) return say(inFootnote()
+		? 'A footnote has no other styles. To remove it, delete its number in the text.'
+		: 'Styles are for body text and headers. Text in a box stays there: cut and paste to move it out.'), false
 	const { from, to } = editor.state.selection
 	clearNotes(from, to)
 	return BLOCKS[key].run(editor)
@@ -863,12 +959,12 @@ const StyleShortcuts = Extension.create({
 	addKeyboardShortcuts() {
 		return {
 			'Mod-Alt-0': () => (applyStyle('body'), true),
-			// TipTap has its own for these three; going through applyStyle keeps them out of footnotes
+			// TipTap has its own for these three; ours keep styles out of boxes, and make C insert one
 			'Mod-Alt-1': () => (applyStyle('chapter'), true),
 			'Mod-Alt-2': () => (applyStyle('section'), true),
-			'Mod-Alt-c': () => (applyStyle('code'), true),
-			'Mod-Alt-e': () => (applyStyle('email'), true),
-			'Mod-Alt-j': () => (applyStyle('journal'), true),
+			'Mod-Alt-c': () => (insertBox('code'), true),
+			'Mod-Alt-e': () => (insertBox('email'), true),
+			'Mod-Alt-j': () => (insertBox('journal'), true),
 			'Mod-Alt-f': () => (addFootnote(), true),
 			// Ctrl+B and Ctrl+I inside inline code: the same as the buttons. Elsewhere TipTap's own handle them.
 			'Mod-b': () => editor.isActive('code') && applyMark('bold'),
@@ -898,7 +994,11 @@ function createEditor(html) {
 				listItem: false,
 				strike: false,
 				horizontalRule: false, // replaced by Dinkus
+				// No "gap cursor" (the horizontal one ProseMirror shows between two boxes): every box
+				// can be entered and left as text, and Enter on an empty last line leaves one.
+				gapcursor: false,
 			}),
+			BoxEdges,
 			Dinkus,
 			Typing,
 			Journal,
@@ -991,6 +1091,7 @@ function refreshToolbar() {
 		button.disabled = !(mark !== 'code' && editor.isActive('code')) && !editor.can().toggleMark(mark)
 	}
 	$('footnote').disabled = !canAddFootnote()
+	$('style-button').disabled = !canStyle()
 	$('status-block').textContent = current
 	const words = editor.getText().trim().split(/\s+/).filter(Boolean).length
 	$('status-words').textContent = `${words.toLocaleString()} words`
