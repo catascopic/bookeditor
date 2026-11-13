@@ -187,6 +187,21 @@ function deleteSpacedQuote() {
 	return editor.commands.deleteRange({ from: $from.pos - 2, to: $from.pos })
 }
 
+// Spellcheck (Tools menu): the browser's own, on or off for the text. Remembered in this browser.
+let spellcheck = recall('spellcheck') !== 'off'
+
+function applySpellcheck() {
+	editor?.view.dom.setAttribute('spellcheck', String(spellcheck))
+	$('spellcheck-item').setAttribute('aria-checked', String(spellcheck))
+}
+
+function toggleSpellcheck() {
+	spellcheck = !spellcheck
+	remember('spellcheck', spellcheck ? 'on' : 'off')
+	applySpellcheck()
+	say(spellcheck ? 'Spellcheck on' : 'Spellcheck off')
+}
+
 function toggleSmartQuotes() {
 	smartQuotes = !smartQuotes
 	remember('smartQuotes', smartQuotes ? 'on' : 'off')
@@ -1122,6 +1137,7 @@ function createEditor(html) {
 	})
 	// number the footnotes of the document as loaded (not an edit: it can't be undone, and isn't unsaved)
 	editor.view.dispatch(editor.state.tr.setMeta(footnotesKey, true).setMeta('addToHistory', false))
+	applySpellcheck()
 	setDirty(false)
 	refreshToolbar()
 	refreshProblems()
@@ -1317,6 +1333,7 @@ for (const button of document.querySelectorAll('[data-mark]')) {
 $('smart-quotes').addEventListener('mousedown', event => event.preventDefault())
 $('smart-quotes').addEventListener('click', toggleSmartQuotes)
 $('smart-quotes-item').addEventListener('click', toggleSmartQuotes)
+$('spellcheck-item').addEventListener('click', toggleSpellcheck)
 showSmartQuotes()
 
 $('footnote').addEventListener('click', addFootnote)
