@@ -1515,26 +1515,33 @@ function refreshToolbar() {
 
 // ---------------------------------------------------------------- the Picture group
 //
-// Shown while the cursor is in a picture's caption. For a picture in a row: Same height (all
-// the row's pictures one height, the row as wide as it is now) and Full width (all one height,
-// filling the column). For a picture alone: Full width (as wide as the column) and Own size.
+// Shown while the cursor is in a picture's caption. For a picture in a row: Same height (the
+// row's other pictures made the height of this one) and Full width (all one height, filling
+// the column). For a picture alone: Full width (as wide as the column) and Own size.
 
-// The picture the cursor is in, and its row if it is in one: { pos, node, row: { pos, node } }.
+// The picture the cursor is in, and its row if it is in one:
+// { pos, node, row: { pos, node, index (of the picture in the row) } }.
 function pictureHere() {
 	const { $from } = editor.state.selection
 	if ($from.parent.type.name !== 'figure') return null
-	const row = $from.node(-1).type.name === 'figureRow' ? { pos: $from.before(-1), node: $from.node(-1) } : null
+	const row = $from.node(-1).type.name === 'figureRow'
+		? { pos: $from.before(-1), node: $from.node(-1), index: $from.index(-1) }
+		: null
 	return { pos: $from.before(), node: $from.parent, row }
 }
 
-// The widths (inches) that make a row's pictures one height, together as wide as they are now.
+// The widths (inches) that make a row's pictures all the height of the one at row.index, as it
+// is drawn now; or, if together they would be wider than the column, all one height filling it.
 function sameHeightWidths(row) {
-	const images = [...editor.view.nodeDOM(row.pos).querySelectorAll(':scope > figure > .figure-frame > img')]
-	const total = images.reduce((sum, image) => sum + image.offsetWidth, 0) / 96
+	const dom = editor.view.nodeDOM(row.pos)
+	const images = [...dom.querySelectorAll(':scope > figure > .figure-frame > img')]
+	const height = images[row.index].offsetHeight / 96
 	const ratios = []
 	row.node.forEach(figure => ratios.push(pictureRatios.get(figure.attrs.src) || 1))
-	const sum = ratios.reduce((a, b) => a + b, 0)
-	return ratios.map(ratio => total * ratio / sum)
+	const widths = ratios.map(ratio => height * ratio)
+	const room = (columnPixels() - (images.length - 1) * (parseFloat(getComputedStyle(dom).columnGap) || 0)) / 96
+	const total = widths.reduce((a, b) => a + b, 0)
+	return total > room ? widths.map(width => width * room / total) : widths
 }
 
 const columnInches = () => Math.floor(columnPixels() / 96 * 100) / 100
