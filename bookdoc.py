@@ -497,11 +497,12 @@ def _escape(text: str) -> str:
 	return ''.join(out)
 
 
-def picture_width(pixels: int, chosen_in, style) -> float:
+def picture_width(pixels: int, chosen_in, styles) -> float:
 	"""How wide a picture is, in inches: as chosen in the editor, or else its own size (at
-	96 pixels an inch), and never wider than the figure style's max_width_in."""
-	width = chosen_in or pixels / SCREEN_DPI
-	return min(width, style.get('max_width_in') or width)
+	96 pixels an inch), and never wider than the text column (or the figure style's
+	max_width_in, if it sets a smaller one)."""
+	limit = min(column_width(styles), styles['blocks']['figure'].get('max_width_in') or column_width(styles))
+	return min(chosen_in or pixels / SCREEN_DPI, limit)
 
 
 IMAGE_SRC_RE = re.compile(r'^images/[\w\- .()]+\.(png|jpe?g)$', re.IGNORECASE)
@@ -699,7 +700,7 @@ class _RtfBuilder:
 		if not info:
 			return _escape(f'[missing picture: {src}]')
 		kind, width, height = info
-		width_in = picture_width(width, chosen_in, style)
+		width_in = picture_width(width, chosen_in, self.styles)
 		height_in = width_in * height / width
 		digits = data.hex()
 		lines = '\n'.join(digits[i:i + 128] for i in range(0, len(digits), 128))
@@ -709,13 +710,14 @@ class _RtfBuilder:
 
 	def figure(self, block):
 		style, body = self.blocks['figure'], self.blocks['body']
-		# centred, in the body's font, held in from both margins like the other set-off blocks
+		# centred, in the body's font; the picture may use the whole column, the caption is held in
 		text = {
 			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
 			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
 		captioned = any(t.strip() for t, _ in block['runs'])
 		self.para(
-			{**text, 'keep_with_next': captioned}, self.picture(block['src'], style, block.get('width_in')),
+			{**text, 'indent_in': 0, 'right_indent_in': 0, 'keep_with_next': captioned},
+			self.picture(block['src'], style, block.get('width_in')),
 			before=style.get('space_before'), after=style.get('caption_gap') if captioned else style.get('space_after'))
 		if captioned:
 			self.para(text, self.runs(block['runs'], text), after=style.get('space_after'))
@@ -940,7 +942,7 @@ class _DocxBuilder:
 		if not info:
 			return self.run(self.text(f'[missing picture: {src}]', True), text_style['font'], text_style['size'])
 		kind, width, height = info
-		width_in = picture_width(width, chosen_in, style)
+		width_in = picture_width(width, chosen_in, self.styles)
 		height_in = width_in * height / width
 		n = len(self.media) + 1
 		name = f'image{n}.{"png" if kind == "png" else "jpeg"}'
@@ -963,7 +965,8 @@ class _DocxBuilder:
 			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
 		captioned = any(t.strip() for t, _ in block['runs'])
 		self.para(
-			text, self.picture(block['src'], style, text, block.get('width_in')), before=style.get('space_before'),
+			{**text, 'indent_in': 0, 'right_indent_in': 0},
+			self.picture(block['src'], style, text, block.get('width_in')), before=style.get('space_before'),
 			after=style.get('caption_gap') if captioned else style.get('space_after'),
 			keep_next=captioned, keep_lines=True, first_line=0)
 		if captioned:
@@ -1181,10 +1184,14 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	f, body = b['figure'], b['body']
 	rules.append(
 		f"{root} figure {{ {_css_text({**body, 'align': 'center'})}"
-		f"margin: {f.get('space_before', 0)}pt 0 {f.get('space_after', 0)}pt; "
-		f"padding: 0 {f.get('indent_in', 0)}in; text-indent: 0; }}")
-	rules.append(f"{root} figure img {{ max-width: min(100%, {f.get('max_width_in', 100)}in); }}")
-	rules.append(f"{root} figcaption {{ padding-top: {f.get('caption_gap', 0)}pt; }}")
+		f"margin: {f.get('space_before', 0)}pt 0 {f.get('space_after', 0)}pt; padding: 0; text-indent: 0; }}")
+	# a picture may be as wide as the column (or max_width_in); its caption is held in from both sides
+	cap = f"min(100%, {f['max_width_in']}in)" if f.get('max_width_in') else '100%'
+	rules.append(f"{root} figure img {{ max-width: {cap}; }}")
+	if chrome:  # in the editor the limit goes on the frame the picture fills, which carries its resize handle
+		rules.append(f".ProseMirror .figure-frame {{ max-width: {cap}; }}")
+		rules.append(".ProseMirror figure img { max-width: 100%; }")
+	rules.append(f"{root} figcaption {{ padding: {f.get('caption_gap', 0)}pt {f.get('indent_in', 0)}in 0; }}")
 	# Footnotes. The files hold only the numbers; any brackets around them come from the
 	# templates in styles.json. A short rule at the left sets the notes off from the text, as
 	# in a printed book; printed, they also start a new page. They are numbered like a list
