@@ -300,6 +300,36 @@ export async function save() {
 	return saved
 }
 
+// ---- versions (Save version, Ctrl+S)
+//
+// A version is the chapter as it is on disk, kept with a note: the chapter is saved first, then
+// the server commits its folder (see bookdoc/versions.py). A new chapter needs a name first.
+
+export async function showVersionDialog() {
+	if (!editor) return
+	if (currentName === null && !(await saveNew())) return
+	$('version-message').value = ''
+	$('version-dialog').showModal()
+	$('version-message').focus()
+}
+
+export async function saveVersion() {
+	const message = $('version-message').value.trim()
+	clearTimeout(timer)
+	timer = null
+	if (!(await writeChapter())) return false
+	try {
+		const result = await (await api('POST', `/api/version/${chapterId}`, JSON.stringify({ message }))).json()
+		say(result.unchanged
+			? 'Nothing has changed since the last version, so there was no new one to save.'
+			: `Saved a version of ${currentName}` + (message ? `: \u201c${result.version.message}\u201d` : ''))
+		return true
+	} catch (error) {
+		say(`Could not save a version: ${error.message}`, true)
+		return false
+	}
+}
+
 // ---- printing and exporting
 //
 // The master copy is the document's own HTML in the folder. From it come: a printout or PDF

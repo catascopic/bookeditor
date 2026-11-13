@@ -1,6 +1,7 @@
 """The book's documents: the saved HTML (the master copy), and everything made from it.
 
 	chapters    the documents folder: a folder per chapter, by ID; its name and sender colors
+	versions    each chapter's saved versions: the documents folder is a Git repository
 	format      a chapter's file format (see its description there): HTML -> blocks -> HTML
 	typography  quotes, edge spaces and hyphens, as text is written out
 	styles      styles.json, and the old folder-wide senders.json (read only to migrate old files)
@@ -18,7 +19,7 @@ from .pictures import image_info, load_picture, picture_width, row_widths, store
 from .format import (
 	BOOK_CSS, BOOK_CSS_HREF, DOC_FORMAT, UnknownContent, blocks_to_html, body_of, document_html, editor_text, footnote_numbers,
 	parse_document, parse_html, senders_of, senders_script, wrap_document)
-from . import chapters
+from . import chapters, versions
 from .rtf import html_to_rtf, to_rtf
 from .docx import DOCX_TYPE, html_to_docx, to_docx
 from .css import book_css, to_css

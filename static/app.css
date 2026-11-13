@@ -348,6 +348,9 @@ dialog .hint { margin: 0 0 14px; color: var(--muted); }
 dialog menu { display: flex; justify-content: flex-end; gap: 6px; margin: 18px 0 0; padding: 0; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 
+dialog label.field { display: block; color: var(--muted); }
+dialog label.field input { display: block; box-sizing: border-box; width: 100%; height: 30px; margin-top: 4px; padding: 0 8px; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
+
 .sender-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .sender-row input[type="color"] { width: 36px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); cursor: pointer; }
 .sender-row input[type="text"] { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }

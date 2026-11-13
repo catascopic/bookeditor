@@ -298,7 +298,7 @@ async function run() {
 		return r
 	})
 	await step('save', async () => {
-		$('save').click(); await wait(400)
+		await window.bookEditor.save(); await wait(100)
 		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample
 		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
@@ -329,6 +329,23 @@ async function run() {
 		Object.assign(window.bookEditor.AUTOSAVE, { delay: 0, maxWait: 30000 })
 		return r
 	})
+	// Ctrl+S keeps a version of the chapter, with a note; with nothing changed since, there's no new one
+	await step('saveVersion', async () => {
+		const versions = async () => (await (await fetch(`/api/versions/${SAMPLE}`)).json()).versions.map(v => v.message)
+		const r = { before: await versions() }
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }))
+		await wait(100)
+		r.open = [$('version-dialog').open, document.activeElement === $('version-message')]
+		// (the first version also starts the folder's repository, which can take a moment)
+		const saying = async start => { for (let t = 0; t < 8000 && $('status-message').textContent === start; t += 50) await wait(50) }
+		$('version-message').value = 'First draft'
+		$('version-save').click(); await saying('Opened Sample')
+		r.saved = [$('version-dialog').open, $('status-message').textContent, await versions()]
+		$('save-version').click(); await wait(100)
+		$('version-save').click(); await saying(r.saved[1])
+		r.again = [$('status-message').textContent, await versions()]
+		return r
+	})
 	// the colors of the sample's senders are its own table: importing another chapter's brings the
 	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document
 	await step('senderImport', async () => {
@@ -352,7 +369,7 @@ async function run() {
 		document.querySelector('#senders-save').click(); await wait(300)
 		r.replaced = window.bookEditor.getSenders()
 		r.emailStyle = document.querySelector('.ProseMirror div.email')?.getAttribute('style')
-		$('save').click(); await wait(400)
+		await window.bookEditor.save(); await wait(100)
 		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
 		const table = await (await fetch(`/documents/${SAMPLE}/senders.txt`, { cache: 'no-store' })).text()
 		r.inFile = [table, saved.includes('div.email[data-from="bob"] { --sender: #26734d;')]

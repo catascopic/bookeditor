@@ -1,0 +1,117 @@
+"""Versions of the chapters: the documents folder is a Git repository of its own.
+
+Each chapter keeps its own history. A version is a commit of one chapter's folder only (its
+chapter.html, name.txt, senders.txt and pictures), made when the user saves a version, with
+their note as its message. A chapter's history is the commits that touch its folder, and since
+the folder is named by the chapter's ID, renaming the chapter never breaks it.
+
+Git does the work; this runs it (it must be installed, as `git`, for there to be versions). The
+repository is made the first time it is needed. Its .gitignore leaves out what isn't the
+chapters' own: book.css (written by the editor), exports, the backup of the old layout.
+"""
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+from .chapters import is_id
+
+GITIGNORE = '''\
+# Written by the book editor. Its versions are of the chapters: one folder each.
+book.css
+*.tmp
+# exports
+*.docx
+*.rtf
+*.pdf
+# the files as they were before chapters had folders
+/Before chapter folders*/
+'''
+
+# who a version is by when Git hasn't been told (git config user.name / user.email)
+FALLBACK_AUTHOR = ('Book editor', 'bookeditor@localhost')
+
+_lock = threading.Lock()  # one Git command at a time: the server answers requests in threads
+
+
+class VersionsUnavailable(RuntimeError):
+	"""Git isn't installed, or the repository can't be used."""
+
+
+def git_installed() -> bool:
+	return shutil.which('git') is not None
+
+
+def _git(root, *args, check=True) -> subprocess.CompletedProcess:
+	try:
+		result = subprocess.run(
+			['git', *args], cwd=root, capture_output=True, text=True, encoding='utf-8',
+			creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+	except FileNotFoundError:
+		raise VersionsUnavailable('Git is not installed, so versions cannot be saved. Install it from git-scm.com.') from None
+	if check and result.returncode:
+		raise VersionsUnavailable(f'git {args[0]} failed: {(result.stderr or result.stdout).strip()}')
+	return result
+
+
+def ensure_repository(root) -> bool:
+	"""Make the folder a Git repository of its own if it isn't one yet. True if one was made.
+
+	"Of its own" matters: the folder may be inside another repository (the editor's, say), and
+	Git would happily use that one, so this looks for root/.git rather than asking Git."""
+	root = Path(root)
+	if (root / '.git').exists():
+		return False
+	with _lock:
+		_git(root, 'init', '--quiet')
+		# the files as written, byte for byte, whatever this computer's settings
+		_git(root, 'config', 'core.autocrlf', 'false')
+		if not (root / '.gitignore').exists():
+			(root / '.gitignore').write_text(GITIGNORE, encoding='utf-8', newline='\n')
+		_git(root, 'add', '--', '.gitignore')
+		_git(root, *_author_options(root), 'commit', '--quiet', '-m', 'Start keeping versions of the chapters', '--', '.gitignore')
+	return True
+
+
+def _author_options(root) -> list:
+	options = []
+	for key, fallback in zip(('user.name', 'user.email'), FALLBACK_AUTHOR):
+		if not _git(root, 'config', key, check=False).stdout.strip():
+			options += ['-c', f'{key}={fallback}']
+	return options
+
+
+def save_version(root, chapter_id, message) -> dict | None:
+	"""Commit the chapter's folder as it is on disk now, and nothing else. The new version
+	({'id', 'date', 'message'}), or None if nothing has changed since the last one."""
+	if not is_id(chapter_id):
+		raise ValueError(f'not a chapter ID: {chapter_id!r}')
+	ensure_repository(root)
+	message = ' '.join(message.split()) or 'Saved version'
+	with _lock:
+		_git(root, 'add', '--all', '--', chapter_id)
+		if not _git(root, 'status', '--porcelain', '--', chapter_id).stdout.strip():
+			return None
+		# with the folder named, only its changes go in, whatever else is staged
+		_git(root, *_author_options(root), 'commit', '--quiet', '-m', message, '--', chapter_id)
+	return versions(root, chapter_id, limit=1)[0]
+
+
+_FIELD, _RECORD = '\x1f', '\x1e'
+
+
+def versions(root, chapter_id, limit=None) -> list[dict]:
+	"""The chapter's versions, newest first: [{'id': commit hash, 'date': ISO 8601, 'message'}]."""
+	if not is_id(chapter_id):
+		raise ValueError(f'not a chapter ID: {chapter_id!r}')
+	if not (Path(root) / '.git').exists():
+		return []
+	args = ['log', f'--format=%H{_FIELD}%aI{_FIELD}%s{_RECORD}']
+	if limit:
+		args.append(f'-{limit}')
+	with _lock:
+		result = _git(root, *args, '--', chapter_id, check=False)
+	if result.returncode:  # a repository with no commits yet
+		return []
+	records = [record.strip('\n') for record in result.stdout.split(_RECORD)]
+	return [dict(zip(('id', 'date', 'message'), record.split(_FIELD))) for record in records if record]

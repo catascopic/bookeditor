@@ -330,6 +330,26 @@
 			true
 		]
 	},
+	"saveVersion": {
+		"before": [],
+		"open": [
+			true,
+			true
+		],
+		"saved": [
+			false,
+			"Saved a version of Sample: “First draft”",
+			[
+				"First draft"
+			]
+		],
+		"again": [
+			"Nothing has changed since the last version, so there was no new one to save.",
+			[
+				"First draft"
+			]
+		]
+	},
 	"senderImport": {
 		"choices": [
 			"Import colors from another chapter…",

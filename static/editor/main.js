@@ -6,7 +6,7 @@ import { applyMark, applyStyle } from './styles.js'
 import { insert } from './boxes.js'
 import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, senderRow, showImportChoices } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
-import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, setDirty, showOpenDialog, showStatus } from './documents.js'
+import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog } from './documents.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -106,7 +106,9 @@ $('import-file').addEventListener('change', async event => {
 })
 $('import-report-close').addEventListener('click', () => showImportReport(null))
 
-$('save').addEventListener('click', save)
+$('save-version').addEventListener('click', showVersionDialog)
+$('version-cancel').addEventListener('click', () => $('version-dialog').close())
+$('version-save').addEventListener('click', saveVersion) // (also Enter in the note: the form's own button)
 $('print').addEventListener('click', printDocument)
 for (const item of document.querySelectorAll('[data-export]')) {
 	item.addEventListener('click', () => exportAs(item.dataset.export))
@@ -156,8 +158,8 @@ $('status-zoom').addEventListener('click', () => applyZoom(1))
 document.addEventListener('keydown', event => {
 	if (!(event.ctrlKey || event.metaKey) || event.altKey) return // (Ctrl+Alt+0 is the Body style)
 	if (event.key.toLowerCase() === 's') {
-		event.preventDefault()
-		save()
+		event.preventDefault() // (the chapter saves itself as you go: Ctrl+S keeps a version of it)
+		if (!$('version-dialog').open) showVersionDialog()
 	}
 	if (event.key.toLowerCase() === 'o' && !event.shiftKey) {
 		event.preventDefault()
@@ -192,4 +194,4 @@ if (chapters.length) {
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
 // for the browser smoke test (tests/browser/smoke.js), and handy in the browser console
-window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders, AUTOSAVE }
+window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders, AUTOSAVE, save }

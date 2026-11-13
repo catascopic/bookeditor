@@ -219,6 +219,27 @@ def rename_doc(chapter_id):
 	return jsonify(renamed=name)
 
 
+@app.errorhandler(bookdoc.versions.VersionsUnavailable)
+def versions_unavailable(error):
+	return jsonify(error=str(error)), 503
+
+
+@app.post('/api/version/<chapter_id>')
+def save_version(chapter_id):
+	"""Save a version of a chapter, as it is on disk: a commit of its folder, with the note
+	({"message": ...}) as its message. The editor saves the chapter first."""
+	folder = saved_chapter(chapter_id)
+	message = str((request.get_json(force=True, silent=True) or {}).get('message') or '')
+	version = bookdoc.versions.save_version(docs_dir, folder.name, message)
+	return jsonify(version=version, unchanged=version is None)
+
+
+@app.get('/api/versions/<chapter_id>')
+def list_versions(chapter_id):
+	"""A chapter's versions, newest first."""
+	return jsonify(versions=bookdoc.versions.versions(docs_dir, saved_chapter(chapter_id).name))
+
+
 @app.get('/documents/<path:name>')
 def read_document_file(name):
 	# the folder exactly as it is on disk: a saved chapter here looks as it would opened from Explorer

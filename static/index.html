@@ -17,7 +17,7 @@
 			<div class="menu-list" role="menu" hidden>
 				<button role="menuitem" id="new" title="A new, empty document. Give it a name to save it.">New</button>
 				<button role="menuitem" id="open" title="Open another document from the folder">Open…<kbd>Ctrl+O</kbd></button>
-				<button role="menuitem" id="save" title="Save the document">Save<kbd>Ctrl+S</kbd></button>
+				<button role="menuitem" id="save-version" title="Keep this chapter as it is now, with a note, to come back to later. (It saves itself as you go.)">Save version…<kbd>Ctrl+S</kbd></button>
 				<hr>
 				<button role="menuitem" id="import" title="Bring in an RTF chapter and check it against the book's styles">Import RTF…</button>
 				<hr>
@@ -141,6 +141,19 @@
 		<menu>
 			<button type="button" id="senders-cancel">Cancel</button>
 			<button value="save" class="primary" id="senders-save">OK</button>
+		</menu>
+	</form>
+</dialog>
+<dialog id="version-dialog">
+	<form method="dialog">
+		<h2>Save version</h2>
+		<p class="hint">Keeps this chapter as it is now, so you can come back to it later. Other chapters aren't affected.</p>
+		<label class="field">Note (optional)
+			<input type="text" id="version-message" maxlength="200" placeholder="For example: first full draft">
+		</label>
+		<menu>
+			<button type="button" id="version-cancel">Cancel</button>
+			<button value="save" class="primary" id="version-save">Save version</button>
 		</menu>
 	</form>
 </dialog>

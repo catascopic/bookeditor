@@ -15,7 +15,9 @@ and it doesn't restart itself when code changes: start it again after editing a 
 """
 import argparse
 import json
+import os
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -41,12 +43,21 @@ EXPECTED = HERE / 'expected.json'
 SMOKE = '/api/smoke/'  # under /api, so the server never lets the browser cache it
 
 
+def _writable_then_again(function, path, error):
+	"""For rmtree: Git keeps its objects read-only, which Windows won't delete; anything still in use is left."""
+	try:
+		os.chmod(path, stat.S_IWRITE)
+		function(path)
+	except OSError:
+		pass
+
+
 def fresh_folder(folder: Path):
 	"""The documents folder as the smoke test expects it: the sample, with its pictures, and the
 	sequel, each a chapter in a folder of its own, and nothing else."""
 	# (the page being left may still be saving into it as it closes: wait for that to finish)
 	for _ in range(50):
-		shutil.rmtree(folder, ignore_errors=True)
+		shutil.rmtree(folder, onexc=_writable_then_again)
 		if not folder.exists():
 			break
 		time.sleep(0.05)
