@@ -35,6 +35,7 @@
 				<button role="menuitem" data-block="code" title="With body paragraphs selected, their text goes inside it">Code block<kbd>Ctrl+Alt+C</kbd></button>
 				<hr>
 				<button role="menuitem" data-block="figure" title="A picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture…</button>
+				<button role="menuitem" data-block="figures" title="Pictures in a row, each with its own caption: beside the picture you're in, or a new row of the ones you choose">Pictures side by side…</button>
 				<button role="menuitem" data-block="dinkus" title="Or type *** on an empty line">Dinkus<kbd>***</kbd></button>
 				<button role="menuitem" id="footnote" title="After the cursor; then type its note. Footnotes number themselves; click a number to go between the text and the note.">Footnote<kbd>Ctrl+Alt+F</kbd></button>
 			</div>
@@ -58,6 +59,7 @@
 	</nav>
 	<input type="file" id="import-file" accept=".rtf,application/rtf,text/rtf" hidden>
 	<input type="file" id="picture-file" accept="image/png,image/jpeg" hidden>
+	<input type="file" id="pictures-file" accept="image/png,image/jpeg" multiple hidden>
 	<div class="group">
 		<input id="doc-name" placeholder="Untitled" autocomplete="off" spellcheck="false" title="The document's name. Click to rename it.">
 	</div>

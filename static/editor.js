@@ -265,6 +265,33 @@ function showSmartQuotes() {
 	$('smart-quotes-item').setAttribute('aria-checked', String(smartQuotes)) // in the Tools menu
 }
 
+// Pictures side by side: a row of pictures, each with its own caption and size, shrunk
+// together if they would overflow the column (div.figure-row in bookdoc.to_css). A row of one
+// picture is just that picture, so a row left with one (or none) is tidied away.
+const FigureRow = Node.create({
+	name: 'figureRow',
+	group: 'block',
+	content: 'figure+',
+	isolating: true,
+	selectable: false,
+	parseHTML: () => [{ tag: 'div.figure-row' }],
+	renderHTML: () => ['div', { class: 'figure-row' }, 0],
+	addProseMirrorPlugins() {
+		return [new Plugin({
+			appendTransaction: (transactions, oldState, state) => {
+				if (!transactions.some(tr => tr.docChanged)) return null
+				const tr = state.tr
+				state.doc.forEach((node, offset) => {
+					if (node.type.name !== 'figureRow' || node.childCount > 1) return
+					const from = tr.mapping.map(offset), to = tr.mapping.map(offset + node.nodeSize)
+					tr.replaceWith(from, to, node.firstChild ? node.firstChild : state.schema.nodes.paragraph.create())
+				})
+				return tr.docChanged ? tr : null
+			},
+		})]
+	},
+})
+
 // ---------------------------------------------------------------- footnotes
 //
 // A footnote is a marker in the text (footnoteRef) and a note in the Footnotes section
@@ -714,15 +741,22 @@ const Figure = Node.create({
 			const { $from } = selection
 			if (!selection.empty || $from.depth === 0) return false
 			if (inCaption()) {
-				const edge = doc.resolve(direction < 0 ? $from.before() : $from.after())
+				// out past the picture, or past the whole row it sits in (left and right go along the row)
+				const edge = doc.resolve(direction < 0 ? $from.before(1) : $from.after(1))
 				view.dispatch(state.tr.setSelection(Selection.near(edge, direction)).scrollIntoView())
 				return true
 			}
 			if (!view.endOfTextblock(direction < 0 ? 'up' : 'down')) return false
 			const neighbour = doc.maybeChild($from.index(0) + direction)
-			if (!neighbour || neighbour.type.name !== 'figure') return false
-			const start = direction < 0 ? $from.before(1) - neighbour.nodeSize : $from.after(1)
-			return this.editor.commands.setTextSelection(start + 1 + neighbour.content.size)
+			if (!neighbour || (neighbour.type.name !== 'figure' && neighbour.type.name !== 'figureRow')) return false
+			let start = direction < 0 ? $from.before(1) - neighbour.nodeSize : $from.after(1)
+			let figure = neighbour
+			if (neighbour.type.name === 'figureRow') {
+				// into a row: the first picture's caption going down, the last one's going up
+				figure = direction > 0 ? neighbour.firstChild : neighbour.lastChild
+				start = direction > 0 ? start + 1 : start + neighbour.nodeSize - 1 - figure.nodeSize
+			}
+			return this.editor.commands.setTextSelection(start + 1 + figure.content.size)
 		}
 		return {
 			ArrowUp: arrow(-1),
@@ -730,7 +764,7 @@ const Figure = Node.create({
 			// Enter leaves the caption for a new paragraph below (rather than splitting the picture in two).
 			Enter: () => {
 				if (!inCaption()) return false
-				const after = this.editor.state.selection.$from.after()
+				const after = this.editor.state.selection.$from.after(1) // after the row, for a picture in one
 				return this.editor.chain()
 					.insertContentAt(after, { type: 'paragraph' })
 					.setTextSelection(after + 1)
@@ -742,8 +776,15 @@ const Figure = Node.create({
 				if (!inCaption() || !selection.empty || selection.$from.parentOffset > 0) return false
 				if (selection.$from.parent.content.size > 0) return true
 				const pos = selection.$from.before()
+				const size = selection.$from.parent.nodeSize
+				// in a row, the picture just leaves it (FigureRow tidies a row left with one)
+				if (selection.$from.node(-1).type.name === 'figureRow') return this.editor.commands.command(({ tr }) => {
+					tr.delete(pos, pos + size)
+					tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size)), -1))
+					return true
+				})
 				return this.editor.commands.command(({ tr }) => {
-					tr.replaceWith(pos, pos + selection.$from.parent.nodeSize, this.editor.schema.nodes.paragraph.create())
+					tr.replaceWith(pos, pos + size, this.editor.schema.nodes.paragraph.create())
 					tr.setSelection(TextSelection.create(tr.doc, pos + 1))
 					return true
 				})
@@ -752,17 +793,59 @@ const Figure = Node.create({
 	},
 })
 
+// A picture file stored in the documents folder; its src, or null (and a message) if it can't be.
+async function uploadPicture(file) {
+	try {
+		const response = await api('POST', `/api/image?name=${encodeURIComponent(file.name || 'picture')}`, file)
+		return (await response.json()).src
+	} catch (error) {
+		say(error.message.startsWith('415') ? 'Only PNG and JPEG pictures can be used' : `Could not add picture: ${error.message}`, true)
+		return null
+	}
+}
+
+// Pictures side by side: beside the picture the cursor is in (alone, it becomes a row with
+// them; in a row, they join it after it), or else a new row of their own below the block the
+// cursor is in. The cursor goes to the first new picture's caption.
+async function addPicturesSideBySide(files) {
+	const srcs = (await Promise.all(files.map(uploadPicture))).filter(Boolean)
+	if (!srcs.length) return false
+	const { state } = editor
+	const { $from } = state.selection
+	const { figure, figureRow, paragraph } = state.schema.nodes
+	const pictures = srcs.map(src => figure.create({ src }))
+	return editor.chain().focus().command(({ tr }) => {
+		let first // where the first new picture goes
+		if ($from.parent.type === figure && $from.node(-1).type === figureRow) {
+			first = $from.after()
+			tr.insert(first, pictures)
+		} else if ($from.parent.type === figure) {
+			const pos = $from.before()
+			tr.replaceWith(pos, pos + $from.parent.nodeSize, figureRow.create(null, [$from.parent, ...pictures]))
+			first = pos + 1 + $from.parent.nodeSize
+		} else {
+			const block = pictures.length > 1 ? figureRow.create(null, pictures) : pictures[0]
+			const top = $from.depth > 0 ? $from.node(1) : null
+			let pos
+			if ($from.depth === 1 && top.type === paragraph && top.content.size === 0) {
+				pos = $from.before(1)
+				tr.replaceWith(pos, pos + top.nodeSize, block)
+			} else {
+				pos = top ? $from.after(1) : state.selection.to
+				tr.insert(pos, block)
+			}
+			first = pictures.length > 1 ? pos + 1 : pos
+		}
+		tr.setSelection(TextSelection.create(tr.doc, first + 1))
+		return true
+	}).run()
+}
+
 // Upload a picture file to the documents folder, then put it in the document below the
 // block the cursor is in (or in place of that block, if it is an empty paragraph).
 async function addPicture(file) {
-	let src
-	try {
-		const response = await api('POST', `/api/image?name=${encodeURIComponent(file.name || 'picture')}`, file)
-		src = (await response.json()).src
-	} catch (error) {
-		say(error.message.startsWith('415') ? 'Only PNG and JPEG pictures can be used' : `Could not add picture: ${error.message}`, true)
-		return false
-	}
+	const src = await uploadPicture(file)
+	if (!src) return false
 	const { state } = editor
 	const { $from } = state.selection
 	const figure = state.schema.nodes.figure.create({ src })
@@ -799,7 +882,7 @@ function pictureFiles(dataTransfer) {
 
 const BOX_NAMES = { email: 'an email', journal: 'a journal entry', code: 'a code block' }
 // what text can't run into or out of: the boxes, and pictures and the footnotes too
-const BOXES = new Set(['email', 'journal', 'codeBlock', 'figure', 'footnotes'])
+const BOXES = new Set(['email', 'journal', 'codeBlock', 'figure', 'figureRow', 'footnotes'])
 
 function insertBox(kind) {
 	if (!editor) return false
@@ -959,6 +1042,11 @@ const BLOCKS = {
 		label: 'Picture',
 		active: e => e.isActive('figure'),
 		run: () => $('picture-file').click(),
+	},
+	figures: {
+		label: 'Pictures side by side',
+		active: e => e.isActive('figureRow'),
+		run: () => $('pictures-file').click(),
 	},
 	dinkus: {
 		label: 'Dinkus',
@@ -1159,6 +1247,7 @@ function createEditor(html) {
 			Notes,
 			SenderColors,
 			Figure,
+			FigureRow,
 			FootnoteRef,
 			Footnote,
 			Footnotes,
@@ -1576,6 +1665,11 @@ $('footnote').addEventListener('click', addFootnote)
 $('picture-file').addEventListener('change', async event => {
 	for (const file of event.target.files) await addPicture(file)
 	event.target.value = '' // so choosing the same file again still fires
+})
+$('pictures-file').addEventListener('change', async event => {
+	const files = [...event.target.files]
+	event.target.value = ''
+	if (files.length) await addPicturesSideBySide(files)
 })
 
 $('senders').addEventListener('click', openSenders)

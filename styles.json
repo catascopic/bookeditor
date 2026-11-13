@@ -41,8 +41,8 @@
 			"background": "#f3e9d2", "box_padding": 6
 		},
 		"figure": {
-			"_comment": "A picture with a caption. The caption takes its font and size from 'body', and indent_in holds it in from both margins. A picture can be as wide as the text column; a max_width_in here would limit it further.",
-			"indent_in": 0.5,
+			"_comment": "A picture with a caption. The caption takes its font and size from 'body', and indent_in holds it in from both margins. A picture can be as wide as the text column; a max_width_in here would limit it further. Pictures side by side sit row_gap_in apart, shrunk together if the row would be wider than the column.",
+			"indent_in": 0.5, "row_gap_in": 0.25,
 			"space_before": 10, "space_after": 10, "caption_gap": 6
 		},
 		"code": {

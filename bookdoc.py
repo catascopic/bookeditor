@@ -11,6 +11,7 @@ block per line, using only these shapes:
 	<pre><code>…</code></pre>       code block
 	<figure><img src="images/x.png" style="width: 3in"><figcaption>…</figcaption></figure>   picture with caption
 	(the width is optional: without one, a picture is its own size; either way, no wider than the style allows)
+	<div class="figure-row"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
 	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
@@ -98,7 +99,7 @@ def text_color_on(color: str) -> str:
 
 # ---------------------------------------------------------------- HTML -> blocks
 
-DIV_KINDS = ('email-from', 'email-to', 'email', 'journal', 'footnotes', 'footnote', 'footnote-text')
+DIV_KINDS = ('email-from', 'email-to', 'email', 'journal', 'footnotes', 'footnote', 'footnote-text', 'figure-row')
 
 
 def _id_after(prefix, value):
@@ -114,6 +115,7 @@ class _DocParser(HTMLParser):
 		self.blocks = []
 		self.container = None  # the email/journal/footnotes block being filled, if any
 		self.figure = None  # the picture block being filled, if any
+		self.row = None  # the row of pictures being filled, if any
 		self.runs = None  # runs of the text block being read, if any
 		self.kind = None
 		self.marks = []
@@ -141,6 +143,8 @@ class _DocParser(HTMLParser):
 				self.container = {'type': 'footnotes', 'notes': []}
 			elif kind == 'footnote':
 				self.note = {'id': _id_after('fn-', attrs.get('id')), 'paras': []}
+			elif kind == 'figure-row':
+				self.row = {'type': 'figures', 'figures': []}
 		elif tag == 'span' and 'footnote-text' in classes:
 			self._open('para')  # an older one-paragraph note
 		elif tag == 'sup' and 'fnref' in classes:
@@ -171,6 +175,10 @@ class _DocParser(HTMLParser):
 			kind = self.divs.pop() if self.divs else None
 			if kind in ('email-from', 'email-to'):
 				self._close()
+			elif kind == 'figure-row' and self.row is not None:
+				figures = self.row['figures']  # a row needs two pictures: one is just a picture
+				self.blocks.extend([self.row] if len(figures) > 1 else figures)
+				self.row = None
 			elif kind == 'footnote' and self.note is not None:
 				if self.note['id'] and self.container and self.container['type'] == 'footnotes':
 					self.container['notes'].append(self.note)
@@ -181,7 +189,7 @@ class _DocParser(HTMLParser):
 		elif tag == 'sup' and self.in_marker:
 			self.in_marker = False
 		elif tag == 'figure' and self.figure is not None:
-			self.blocks.append(self.figure)
+			(self.row['figures'] if self.row is not None else self.blocks).append(self.figure)
 			self.figure = None
 		elif tag in MARK_TAGS and self.kind != 'code' and MARK_TAGS[tag] in self.marks:
 			self.marks.remove(MARK_TAGS[tag])
@@ -224,7 +232,7 @@ def parse_html(html: str) -> list[dict]:
 	return parser.blocks
 
 
-_BLOCK_BREAK = re.compile(r'(</p>|</h1>|</h2>|</pre>|</div>|</figure>|<hr[^>]*>|<div\b[^>]*\bclass="(?:email|journal|footnotes)"[^>]*>)(?!\n)')
+_BLOCK_BREAK = re.compile(r'(</p>|</h1>|</h2>|</pre>|</div>|</figure>|<hr[^>]*>|<div\b[^>]*\bclass="(?:email|journal|footnotes|figure-row)"[^>]*>)(?!\n)')
 
 
 def tidy_html(html: str) -> str:
@@ -338,6 +346,8 @@ def _block_runs(block):
 		return block['paras']
 	if block['type'] in ('chapter', 'section', 'body', 'figure'):
 		return [block['runs']]
+	if block['type'] == 'figures':
+		return [figure['runs'] for figure in block['figures']]
 	return []
 
 
@@ -360,6 +370,12 @@ def blocks_to_html(blocks: list[dict]) -> str:
 	lines = []
 	numbers = footnote_numbers(blocks)
 	runs_html = lambda runs: _runs_html(runs, numbers)
+
+	def figure_html(block):
+		src = htmllib.escape(block['src'] or '', quote=True)
+		width = f' style="width: {block["width_in"]:g}in"' if block.get('width_in') else ''
+		return f'<figure><img src="{src}"{width}><figcaption>{runs_html(block["runs"])}</figcaption></figure>'
+
 	for block in blocks:
 		kind = block['type']
 		if kind == 'dinkus':
@@ -368,9 +384,11 @@ def blocks_to_html(blocks: list[dict]) -> str:
 			text = ''.join(text for text, _ in block['runs'])
 			lines.append(f'<pre><code>{htmllib.escape(text, quote=False)}</code></pre>')
 		elif kind == 'figure':
-			src = htmllib.escape(block['src'] or '', quote=True)
-			width = f' style="width: {block["width_in"]:g}in"' if block.get('width_in') else ''
-			lines.append(f'<figure><img src="{src}"{width}><figcaption>{runs_html(block["runs"])}</figcaption></figure>')
+			lines.append(figure_html(block))
+		elif kind == 'figures':
+			lines.append('<div class="figure-row">')
+			lines += [figure_html(figure) for figure in block['figures']]
+			lines.append('</div>')
 		elif kind == 'footnotes':
 			lines.append('<div class="footnotes">')
 			for note in block['notes']:
@@ -505,6 +523,33 @@ def picture_width(pixels: int, chosen_in, styles) -> float:
 	return min(chosen_in or pixels / SCREEN_DPI, limit)
 
 
+def load_picture(base_dir, src):
+	"""(bytes, (kind, width, height)) for a picture in the documents folder, or (None, None)."""
+	if not (base_dir and src and IMAGE_SRC_RE.match(src)):
+		return None, None
+	try:
+		data = (Path(base_dir) / src).read_bytes()
+	except OSError:
+		return None, None
+	info = image_info(data)
+	return (data, info) if info else (None, None)
+
+
+def row_widths(figures, base_dir, styles) -> list:
+	"""The width of each picture in a row, in inches, worked out as the browser lays the row out
+	(div.figure-row in to_css), so the editor, print and the exports agree: each picture at its
+	chosen width or else its own size, and if they and the gaps between them overflow the column,
+	all scaled down together in proportion."""
+	widths = []
+	for figure in figures:
+		_, info = load_picture(base_dir, figure.get('src'))
+		widths.append(figure.get('width_in') or (info[1] / SCREEN_DPI if info else 1.0))
+	room = column_width(styles) - (len(widths) - 1) * styles['blocks']['figure'].get('row_gap_in', 0.25)
+	if sum(widths) > room > 0:
+		widths = [width * room / sum(widths) for width in widths]
+	return widths
+
+
 IMAGE_SRC_RE = re.compile(r'^images/[\w\- .()]+\.(png|jpe?g)$', re.IGNORECASE)
 SCREEN_DPI = 96  # a picture's natural size on screen: 96 pixels to the inch
 
@@ -613,11 +658,15 @@ class _RtfBuilder:
 					self.para(style, self.runs(runs, style), after=after)
 
 	def para(self, style, content, before=0, after=0, font=None, bold=None, para_codes='', char_codes=''):
-		bold = style.get('bold') if bold is None else bold
 		# Space between two blocks is the larger of the first one's "after" and the second
 		# one's "before", not their sum. RTF adds them, so ask only for the difference.
 		before = max(0, (before or 0) - self.space_above)
 		self.space_above = after or 0
+		self.out.append(f"{self.para_codes(style, before, after, font, bold, para_codes, char_codes)} {content}\\par\n")
+
+	def para_codes(self, style, before, after, font=None, bold=None, para_codes='', char_codes=''):
+		"""The codes that start a paragraph."""
+		bold = style.get('bold') if bold is None else bold
 		codes = ['\\pard']
 		if style.get('keep_with_next'):
 			codes.append('\\keepn')
@@ -641,7 +690,34 @@ class _RtfBuilder:
 		if style.get('italic'):
 			codes.append('\\i')
 		codes.append(char_codes)
-		self.out.append(f"{''.join(codes)} {content}\\par\n")
+		return ''.join(codes)
+
+	def row(self, block):
+		"""Pictures side by side: a one-row table without borders, centred and kept on one page,
+		with a picture and its caption in each cell."""
+		style, body = self.blocks['figure'], self.blocks['body']
+		text = {
+			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
+			'align': 'center'}
+		gap = style.get('row_gap_in', 0.25)
+		widths = row_widths(block['figures'], self.base_dir, self.styles)
+		before = max(0, (style.get('space_before') or 0) - self.space_above)
+		edges, x = [], 0
+		for width in widths:
+			x += _twips_in(width + gap)
+			edges.append(f'\\clvertalt\\cellx{x}')
+		out = [f"\\trowd\\trqc\\trgaph{_twips_in(gap / 2)}\\trkeep{''.join(edges)}\n"]
+		for figure, width in zip(block['figures'], widths):
+			captioned = any(t.strip() for t, _ in figure['runs'])
+			picture_after = style.get('caption_gap') if captioned else style.get('space_after')
+			start = self.para_codes(text, before, picture_after, para_codes='\\intbl')
+			out.append(f"{start} {self.picture(figure['src'], style, width)}{'\\par' if captioned else '\\cell'}\n")
+			if captioned:
+				start = self.para_codes(text, 0, style.get('space_after'), para_codes='\\intbl')
+				out.append(f"{start} {self.runs(figure['runs'], text)}\\cell\n")
+		out.append('\\row\n')
+		self.out.append(''.join(out))
+		self.space_above = style.get('space_after') or 0
 
 	def shading(self, style):
 		"""Paragraph and character codes for a box on its own background (journals, code).
@@ -726,6 +802,8 @@ class _RtfBuilder:
 		kind = block['type']
 		if kind == 'figure':
 			return self.figure(block)
+		if kind == 'figures':
+			return self.row(block)
 		if kind == 'footnotes':
 			return self.notes(block)
 		style = self.blocks[kind]
@@ -865,12 +943,16 @@ class _DocxBuilder:
 
 	# -- paragraphs
 
-	def para(self, style, content, before=0, after=0, keep_next=None, keep_lines=False, page_break=False,
-			borders='', fill=None, tabs='', first_line=None):
+	def para(self, style, content, before=0, after=0, **options):
 		# Space between two blocks is the larger of the first one's "after" and the second
 		# one's "before", not their sum. Word adds them, so ask only for the difference.
 		before = max(0, (before or 0) - self.space_above)
 		self.space_above = after or 0
+		self.out.append(self.paragraph(style, content, before, after, **options))
+
+	def paragraph(self, style, content, before=0, after=0, keep_next=None, keep_lines=False, page_break=False,
+			borders='', fill=None, tabs='', first_line=None):
+		"""A <w:p>, with its spacing as given."""
 		props = []  # in the order the format requires
 		if style.get('keep_with_next') if keep_next is None else keep_next:
 			props.append('<w:keepNext/>')
@@ -890,7 +972,37 @@ class _DocxBuilder:
 		props.append(f'<w:ind {indent}/>')
 		if style.get('align') == 'center':
 			props.append('<w:jc w:val="center"/>')
-		self.out.append(f'<w:p><w:pPr>{"".join(props)}</w:pPr>{content}</w:p>')
+		return f'<w:p><w:pPr>{"".join(props)}</w:pPr>{content}</w:p>'
+
+	def row(self, block):
+		"""Pictures side by side: a one-row table without borders, centred and kept on one page,
+		with a picture and its caption in each cell (as Google Docs itself does it)."""
+		style, body = self.blocks['figure'], self.blocks['body']
+		text = {
+			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
+			'align': 'center'}
+		gap = style.get('row_gap_in', 0.25)
+		widths = row_widths(block['figures'], self.base_dir, self.styles)
+		before = max(0, (style.get('space_before') or 0) - self.space_above)
+		cells = []
+		for figure, width in zip(block['figures'], widths):
+			captioned = any(t.strip() for t, _ in figure['runs'])
+			paras = self.paragraph(
+				text, self.picture(figure['src'], style, text, width), before,
+				style.get('caption_gap') if captioned else style.get('space_after'),
+				keep_next=captioned, keep_lines=True, first_line=0)
+			if captioned:
+				paras += self.paragraph(text, self.runs(figure['runs'], text), 0, style.get('space_after'), first_line=0)
+			cells.append(f'<w:tc><w:tcPr><w:tcW w:w="{_twips_in(width + gap)}" w:type="dxa"/></w:tcPr>{paras}</w:tc>')
+		none = ''.join(f'<w:{side} w:val="nil"/>' for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'))
+		half = _twips_in(gap / 2)
+		self.out.append(
+			f'<w:tbl><w:tblPr><w:tblW w:w="{sum(_twips_in(w + gap) for w in widths)}" w:type="dxa"/>'
+			f'<w:jc w:val="center"/><w:tblBorders>{none}</w:tblBorders><w:tblLayout w:type="fixed"/>'
+			f'<w:tblCellMar><w:left w:w="{half}" w:type="dxa"/><w:right w:w="{half}" w:type="dxa"/></w:tblCellMar>'
+			f'</w:tblPr><w:tblGrid>{"".join(f"<w:gridCol w:w={chr(34)}{_twips_in(w + gap)}{chr(34)}/>" for w in widths)}</w:tblGrid>'
+			f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{"".join(cells)}</w:tr></w:tbl>')
+		self.space_above = style.get('space_after') or 0
 
 	@staticmethod
 	def box(color, width_pt, gap_pt):
@@ -1005,6 +1117,8 @@ class _DocxBuilder:
 		kind = block['type']
 		if kind == 'figure':
 			return self.figure(block)
+		if kind == 'figures':
+			return self.row(block)
 		if kind == 'footnotes':
 			return self.notes(block)
 		style = self.blocks[kind]
@@ -1028,6 +1142,8 @@ class _DocxBuilder:
 	def document(self, blocks) -> bytes:
 		for block in blocks:
 			self.block(block)
+		if self.out and self.out[-1].startswith('<w:tbl>'):
+			self.out.append('<w:p/>')  # Word wants a paragraph, not a table, last
 		page, body = self.styles['page'], self.blocks['body']
 		margin = _twips_in(page['margin_in'])
 		section = (
@@ -1192,6 +1308,13 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 		rules.append(f".ProseMirror .figure-frame {{ max-width: {cap}; }}")
 		rules.append(".ProseMirror figure img { max-width: 100%; }")
 	rules.append(f"{root} figcaption {{ padding: {f.get('caption_gap', 0)}pt {f.get('indent_in', 0)}in 0; }}")
+	# pictures side by side: each its own width, all shrunk together if the row would overflow
+	rules.append(
+		f"{root} div.figure-row {{ display: flex; justify-content: center; align-items: flex-start; "
+		f"gap: {f.get('row_gap_in', 0.25)}in; margin: {f.get('space_before', 0)}pt 0 {f.get('space_after', 0)}pt; }}")
+	rules.append(f"{root} div.figure-row > figure {{ flex: 0 1 auto; min-width: 0; margin: 0; }}")
+	# a caption wraps within its picture's width, rather than widen the picture's share of the row
+	rules.append(f"{root} div.figure-row figcaption {{ padding-left: 0; padding-right: 0; contain: inline-size; }}")
 	# Footnotes. The files hold only the numbers; any brackets around them come from the
 	# templates in styles.json. A short rule at the left sets the notes off from the text, as
 	# in a printed book; printed, they also start a new page. They are numbered like a list
@@ -1305,7 +1428,7 @@ def _print_css(page) -> str:
 		'\tbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n'
 		'\tbody h1, body h2 { break-after: avoid; }\n'
 		'\t/* a box stays on one page if it fits; a longer one runs on regardless */\n'
-		'\tbody div.email, body div.journal, body pre, body figure, body div.footnote { break-inside: avoid; }\n'
+		'\tbody div.email, body div.journal, body pre, body figure, body div.figure-row, body div.footnote { break-inside: avoid; }\n'
 		'}\n')
 
 

@@ -537,6 +537,7 @@ class Importer:
 				caption = self.inline(after, body['font'])
 				self.report.paragraphs -= 1  # picture and caption count as one
 				i += 1
+		figures = []
 		for n, picture in enumerate(para.pictures):
 			info = bookdoc.image_info(picture.data or b'')
 			if not info:
@@ -551,7 +552,9 @@ class Importer:
 			width_in = None
 			if picture.goal_width:
 				width_in = round(picture.goal_width * (picture.scale_x or 100) / 100 / TWIPS_PER_INCH, 2)
-			self.blocks.append({'type': 'figure', 'src': src, 'runs': caption if last else [], 'width_in': width_in})
+			figures.append({'type': 'figure', 'src': src, 'runs': caption if last else [], 'width_in': width_in})
+		# several pictures in one paragraph sit side by side: a row
+		self.blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)
 		if para.align != 'centered':
 			self.fixed(para, 'A picture that was not centred is now centred.')
 		else:
