@@ -117,6 +117,7 @@ class _DocParser(HTMLParser):
 		self.row = None  # the row of pictures being filled, if any
 		self.runs = None  # runs of the text block being read, if any
 		self.kind = None
+		self.import_note = None  # data-note on the text block being read: see the top of this file
 		self.marks = []
 		self.divs = []  # the kind of each open <div>, so each </div> closes the right thing
 		self.note = None  # the footnote being read: {'id', 'paras'}
@@ -126,7 +127,7 @@ class _DocParser(HTMLParser):
 		attrs = dict(attrs)
 		classes = (attrs.get('class') or '').split()
 		if tag in TEXT_TAGS:
-			self._open(TEXT_TAGS[tag])
+			self._open(TEXT_TAGS[tag], attrs.get('data-note'))
 		elif tag == 'div':
 			kind = next((k for k in DIV_KINDS if k in classes), None)
 			self.divs.append(kind)
@@ -201,14 +202,14 @@ class _DocParser(HTMLParser):
 		else:
 			self.runs.append((data, marks))
 
-	def _open(self, kind):
-		self.kind, self.runs, self.marks = kind, [], []
+	def _open(self, kind, import_note=None):
+		self.kind, self.runs, self.marks, self.import_note = kind, [], [], import_note
 
 	def _close(self):
 		if self.runs is None:
 			return
-		kind, runs = self.kind, self.runs
-		self.kind = self.runs = None
+		kind, runs, import_note = self.kind, self.runs, self.import_note
+		self.kind = self.runs = self.import_note = None
 		if kind == 'caption':
 			if self.figure is not None:
 				self.figure['runs'] = runs
@@ -220,7 +221,10 @@ class _DocParser(HTMLParser):
 		elif kind == 'para' and self.container is not None:
 			self.container['paras'].append(runs)
 		else:
-			self.blocks.append({'type': 'body' if kind == 'para' else kind, 'runs': runs})
+			block = {'type': 'body' if kind == 'para' else kind, 'runs': runs}
+			if import_note and kind == 'para':
+				block['note'] = import_note
+			self.blocks.append(block)
 
 
 def parse_html(html: str) -> list[dict]:

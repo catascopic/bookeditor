@@ -1,0 +1,139 @@
+"""The document format: reading it, writing it, and saving it as a complete file."""
+import re
+import unittest
+
+import bookdoc
+from tests.support import SAMPLE, make_folder, styles
+
+F = frozenset
+FOOTNOTE_IDS = ['k3x', 'q7', 'zz9']
+
+
+class ReadAndWrite(unittest.TestCase):
+	def test_writer_gives_back_the_file_it_read(self):
+		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(SAMPLE)), SAMPLE)
+
+	def test_every_shape_is_read(self):
+		blocks = bookdoc.parse_html(SAMPLE)
+		self.assertEqual([block['type'] for block in blocks], [
+			'chapter', 'section', 'body', 'body', 'body', 'body', 'dinkus', 'code', 'figure', 'figure',
+			'figures', 'journal', 'email', 'body', 'footnotes'])
+		_, section, marks, _, broken, noted, _, code, wide, tall, row, journal, email, _, notes = blocks
+		self.assertEqual(section['runs'], [('A section with ', F()), ('upright', F('i')), (' words', F())])
+		self.assertEqual(marks['runs'], [
+			('Plain text, ', F()), ('bold', F('b')), (', ', F()), ('italic', F('i')), (', ', F()),
+			('both', F('bi')), (' and ', F()), ('inline code', F({'code'})), ('.', F()), ('k3x', F({'fnref'}))])
+		self.assertEqual(broken['runs'], [('A line\nbroken in two.', F())])
+		self.assertEqual(noted['note'], 'Was Arial 11pt, left. Closest style: Body.')
+		self.assertEqual(code['runs'], [('for (i = 0; i < 10; i++) {\n\tprint("a \\\\ b & {c}")\n}', F())])
+		self.assertEqual((wide['src'], wide['width_in']), ('images/wide.png', 3.0))
+		self.assertEqual((tall['src'], tall['width_in'], tall['runs']), ('images/tall.png', None, []))
+		self.assertEqual([figure['runs'] for figure in row['figures']], [[('Left', F())], [('Right', F())]])
+		self.assertEqual(len(journal['paras']), 2)
+		self.assertEqual((email['from'], email['to'], len(email['paras'])), ([('ALICE', F())], [('BOB', F())], 2))
+		self.assertEqual([note['id'] for note in notes['notes']], FOOTNOTE_IDS)
+		self.assertEqual([len(note['paras']) for note in notes['notes']], [1, 2, 1])
+
+	def test_footnotes_are_numbered_by_their_markers(self):
+		blocks = bookdoc.parse_html(SAMPLE)
+		self.assertEqual(bookdoc.footnote_numbers(blocks), {'k3x': 1, 'q7': 2, 'zz9': 3})
+		# the numbers in a file are only for reading it: wrong ones are put right on writing
+		muddled = SAMPLE.replace('">1</a>', '">7</a>').replace('">3</a>', '">1</a>')
+		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(muddled)), SAMPLE)
+
+
+class SavedFile(unittest.TestCase):
+	"""What the server writes when the editor saves: wrap_document around the blocks."""
+
+	def setUp(self):
+		self.folder = make_folder(self)
+		self.styles = styles()
+		self.saved = self.save(SAMPLE)
+
+	def save(self, blocks_html, title='Fallback'):
+		return bookdoc.wrap_document(blocks_html, fallback_title=title, base_dir=self.folder, styles=self.styles)
+
+	def test_blocks_survive_saving(self):
+		self.assertEqual(bookdoc.parse_html(bookdoc.body_of(self.saved)), bookdoc.parse_html(SAMPLE))
+
+	def test_saving_again_changes_nothing(self):
+		self.assertEqual(self.save(bookdoc.body_of(self.saved)), self.saved)
+
+	def test_line_breaks_in_what_the_editor_sends_dont_matter(self):
+		# the editor sends its blocks all on one line; the file has one block a line either way
+		self.assertEqual(self.save(re.sub(r'>\n(?=<)', '>', SAMPLE)), self.saved)
+
+	def test_complete_page_linking_book_css(self):
+		self.assertTrue(self.saved.startswith('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'))
+		self.assertIn('<link rel="stylesheet" href="book.css">', self.saved)
+		self.assertTrue(self.saved.endswith('</body>\n</html>\n'))
+
+	def test_title_is_the_chapter_header(self):
+		self.assertIn('<title>The Sample Chapter</title>', self.saved)
+		self.assertIn('<title>Fallback</title>', self.save('<p>No header.</p>'))
+		marked = '<h1>Noted<sup class="fnref"><a id="fnref-a" href="#fn-a">1</a></sup> &amp; done</h1>'
+		self.assertIn('<title>Noted &amp; done</title>', self.save(marked))
+
+	def test_email_tagged_with_its_sender_for_book_css(self):
+		self.assertIn('<div class="email" data-from="alice">', self.saved)
+		self.assertEqual(self.save(bookdoc.body_of(self.saved)).count('data-from='), 1)
+
+	def test_picture_row_given_its_layout(self):
+		# wide.png is 2:1 and tall.png 1:2, so at one height across 6.25in (6.5in less one gap): 5in and 1.25in
+		self.assertIn(
+			'<div class="figure-row" style="grid-template-columns: minmax(0, 5fr) minmax(0, 1.25fr); width: 6.5in">',
+			self.saved)
+
+	def test_empty_document_is_one_empty_paragraph(self):
+		self.assertEqual(bookdoc.body_of(self.save('')), '<p></p>\n')
+
+
+class RowWidths(unittest.TestCase):
+	def setUp(self):
+		self.folder = make_folder(self)
+		self.styles = styles()
+
+	def widths(self, *figures):
+		return bookdoc.row_widths(
+			[{'src': src, 'width_in': width} for src, width in figures], self.folder, self.styles)
+
+	def test_all_one_height_filling_the_column(self):
+		self.assertEqual(self.widths(('images/wide.png', None), ('images/tall.png', None)), [5.0, 1.25])
+
+	def test_one_without_a_width_makes_them_all_one_height(self):
+		self.assertEqual(self.widths(('images/wide.png', 2), ('images/tall.png', None)), [5.0, 1.25])
+
+	def test_own_widths_kept(self):
+		self.assertEqual(self.widths(('images/wide.png', 2), ('images/tall.png', 1)), [2, 1])
+
+	def test_own_widths_shrunk_together_to_fit(self):
+		self.assertEqual(self.widths(('images/wide.png', 4), ('images/tall.png', 4)), [3.125, 3.125])
+
+	def test_unreadable_picture_counts_as_square(self):
+		self.assertEqual(self.widths(('images/gone.png', None), ('images/wide.png', None)), [6.25 / 3, 6.25 * 2 / 3])
+
+
+class Typography(unittest.TestCase):
+	"""What the importer and the exports do to text, as the editor does when it is typed."""
+
+	def test_thin_space_between_touching_quotes(self):
+		space = bookdoc.space_quotes
+		self.assertEqual(space([('“‘Hi,’ he said.”', F())]), [('“ ‘Hi,’ he said.”', F())])
+		self.assertEqual(space([('“ ‘Hi’ ”', F())]), [('“ ‘Hi’ ”', F())])  # already spaced
+		self.assertEqual(space([('He said “', F()), ('‘no’', F('i'))]), [('He said “', F()), (' ‘no’', F('i'))])
+		self.assertEqual(space([('“‘', F({'code'}))]), [('“‘', F({'code'}))])  # code is left alone
+
+	def test_spaces_at_the_edges_of_bold_and_italic_made_plain(self):
+		plain = bookdoc.plain_edge_spaces
+		self.assertEqual(plain([('bold ', F('b')), ('text', F())]), [('bold', F('b')), (' text', F())])
+		self.assertEqual(plain([('two words', F('i'))]), [('two words', F('i'))])
+		self.assertEqual(plain([('a', F('i')), (' ', F('i')), ('b', F('i'))]), [('a b', F('i'))])
+
+	def test_rtf_text(self):
+		self.assertEqual(bookdoc._escape_text('T-junction, well-known'), 'T\\_junction, well-known')
+		self.assertEqual(bookdoc._escape('{a\\b}\tc\nd'), '\\{a\\\\b\\}\\tab c\\line d')
+		self.assertEqual(bookdoc._escape('é😀'), '\\u233?\\u-10179?\\u-8704?')  # beyond 16 bits: a surrogate pair
+
+
+if __name__ == '__main__':
+	unittest.main()
