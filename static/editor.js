@@ -607,14 +607,21 @@ const Figure = Node.create({
 	defining: true,
 	isolating: true,
 	addAttributes() {
-		return { src: { default: null } }
+		// width: inches, as chosen with the resize handle; null for the picture's own size
+		return { src: { default: null }, width: { default: null } }
 	},
 	parseHTML: () => [{
 		tag: 'figure',
 		contentElement: 'figcaption',
-		getAttrs: element => ({ src: element.querySelector('img')?.getAttribute('src') }),
+		getAttrs: element => {
+			const image = element.querySelector('img')
+			const width = /^([\d.]+)in$/.exec(image?.style.width || '')
+			return { src: image?.getAttribute('src'), width: width ? Number(width[1]) : null }
+		},
 	}],
-	renderHTML: ({ node }) => ['figure', ['img', { src: node.attrs.src }], ['figcaption', 0]],
+	renderHTML: ({ node }) => ['figure',
+		['img', { src: node.attrs.src, style: node.attrs.width ? `width: ${node.attrs.width}in` : null }],
+		['figcaption', 0]],
 	// The caption is optional. While it is empty and the cursor is elsewhere it takes up no
 	// room; clicking the picture puts the cursor in it, which opens it up for typing.
 	addNodeView() {
@@ -627,10 +634,14 @@ const Figure = Node.create({
 			image.src = node.attrs.src
 			image.draggable = false
 			image.title = 'Click to add or edit the caption'
+			if (node.attrs.width) image.style.width = `${node.attrs.width}in`
 			const remove = Object.assign(document.createElement('button'), {
 				type: 'button', className: 'figure-remove', textContent: 'Remove picture',
 			})
-			frame.append(image, remove)
+			const resize = Object.assign(document.createElement('span'), {
+				className: 'figure-resize', title: 'Drag to resize. Double-click for the picture\u2019s own size.',
+			})
+			frame.append(image, remove, resize)
 			const caption = document.createElement('figcaption')
 			dom.append(frame, caption)
 
@@ -644,6 +655,26 @@ const Figure = Node.create({
 			caption.addEventListener('mousedown', event => {
 				if (current().content.size === 0) toCaption(event)
 			})
+			// Resizing: the width follows the pointer (both edges move, the picture being centred) and
+			// the height follows the width. The style's max_width_in caps it, as the CSS does here.
+			const setWidth = width => {
+				const pos = getPos()
+				editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, null, { ...current().attrs, width }))
+			}
+			resize.addEventListener('mousedown', event => {
+				event.preventDefault()
+				const scale = image.getBoundingClientRect().width / image.offsetWidth || 1 // the page's zoom
+				const startX = event.clientX, startWidth = image.offsetWidth
+				const follow = move => {
+					image.style.width = `${Math.max(48, startWidth + 2 * (move.clientX - startX) / scale)}px`
+				}
+				document.addEventListener('mousemove', follow)
+				document.addEventListener('mouseup', () => {
+					document.removeEventListener('mousemove', follow)
+					setWidth(Math.round(image.offsetWidth / 96 * 100) / 100) // as drawn, so within the limit
+				}, { once: true })
+			})
+			resize.addEventListener('dblclick', () => setWidth(null))
 			remove.addEventListener('mousedown', event => event.preventDefault())
 			remove.addEventListener('click', () => {
 				const pos = getPos()

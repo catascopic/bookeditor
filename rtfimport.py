@@ -547,7 +547,11 @@ class Importer:
 				continue
 			src = self.store_picture(picture.data, info[0]) if self.store_picture else 'images/(not saved)'
 			last = n == len(para.pictures) - 1
-			self.blocks.append({'type': 'figure', 'src': src, 'runs': caption if last else []})
+			# the size it was shown at in the RTF, if it says (in twips, and scaled by a percentage)
+			width_in = None
+			if picture.goal_width:
+				width_in = round(picture.goal_width * (picture.scale_x or 100) / 100 / TWIPS_PER_INCH, 2)
+			self.blocks.append({'type': 'figure', 'src': src, 'runs': caption if last else [], 'width_in': width_in})
 		if para.align != 'centered':
 			self.fixed(para, 'A picture that was not centred is now centred.')
 		else:

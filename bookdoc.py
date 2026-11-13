@@ -9,7 +9,8 @@ block per line, using only these shapes:
 	<p>…</p>                        body paragraph
 	<hr>                            dinkus
 	<pre><code>…</code></pre>       code block
-	<figure><img src="images/x.png"><figcaption>…</figcaption></figure>   picture with caption
+	<figure><img src="images/x.png" style="width: 3in"><figcaption>…</figcaption></figure>   picture with caption
+	(the width is optional: without one, a picture is its own size; either way, no wider than the style allows)
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
 	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
@@ -151,7 +152,9 @@ class _DocParser(HTMLParser):
 		elif tag == 'figure':
 			self.figure = {'type': 'figure', 'src': None, 'runs': []}
 		elif tag == 'img' and self.figure is not None:
-			self.figure['src'] = dict(attrs).get('src')
+			self.figure['src'] = attrs.get('src')
+			width = re.search(r'(?:^|;)\s*width\s*:\s*([\d.]+)in', attrs.get('style') or '')
+			self.figure['width_in'] = float(width.group(1)) if width else None
 		elif tag == 'figcaption':
 			self._open('caption')
 		elif tag == 'hr':
@@ -366,7 +369,8 @@ def blocks_to_html(blocks: list[dict]) -> str:
 			lines.append(f'<pre><code>{htmllib.escape(text, quote=False)}</code></pre>')
 		elif kind == 'figure':
 			src = htmllib.escape(block['src'] or '', quote=True)
-			lines.append(f'<figure><img src="{src}"><figcaption>{runs_html(block["runs"])}</figcaption></figure>')
+			width = f' style="width: {block["width_in"]:g}in"' if block.get('width_in') else ''
+			lines.append(f'<figure><img src="{src}"{width}><figcaption>{runs_html(block["runs"])}</figcaption></figure>')
 		elif kind == 'footnotes':
 			lines.append('<div class="footnotes">')
 			for note in block['notes']:
@@ -491,6 +495,13 @@ def _escape(text: str) -> str:
 			for i in range(0, len(data), 2):
 				out.append(f"\\u{int.from_bytes(data[i:i + 2], 'little', signed=True)}?")
 	return ''.join(out)
+
+
+def picture_width(pixels: int, chosen_in, style) -> float:
+	"""How wide a picture is, in inches: as chosen in the editor, or else its own size (at
+	96 pixels an inch), and never wider than the figure style's max_width_in."""
+	width = chosen_in or pixels / SCREEN_DPI
+	return min(width, style.get('max_width_in') or width)
 
 
 IMAGE_SRC_RE = re.compile(r'^images/[\w\- .()]+\.(png|jpe?g)$', re.IGNORECASE)
@@ -676,8 +687,8 @@ class _RtfBuilder:
 		self.para(style, header, before=style.get('space_before'), **band)
 		self.container(style, block['paras'], first_before=0, para_codes=box)
 
-	def picture(self, src, style):
-		"""The RTF for an embedded picture, scaled down if it is wider than the style allows."""
+	def picture(self, src, style, chosen_in=None):
+		"""The RTF for an embedded picture, at the width chosen for it (see picture_width)."""
 		data = None
 		if self.base_dir and src and IMAGE_SRC_RE.match(src):
 			try:
@@ -688,7 +699,7 @@ class _RtfBuilder:
 		if not info:
 			return _escape(f'[missing picture: {src}]')
 		kind, width, height = info
-		width_in = min(width / SCREEN_DPI, style.get('max_width_in') or width / SCREEN_DPI)
+		width_in = picture_width(width, chosen_in, style)
 		height_in = width_in * height / width
 		digits = data.hex()
 		lines = '\n'.join(digits[i:i + 128] for i in range(0, len(digits), 128))
@@ -704,7 +715,7 @@ class _RtfBuilder:
 			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
 		captioned = any(t.strip() for t, _ in block['runs'])
 		self.para(
-			{**text, 'keep_with_next': captioned}, self.picture(block['src'], style),
+			{**text, 'keep_with_next': captioned}, self.picture(block['src'], style, block.get('width_in')),
 			before=style.get('space_before'), after=style.get('caption_gap') if captioned else style.get('space_after'))
 		if captioned:
 			self.para(text, self.runs(block['runs'], text), after=style.get('space_after'))
@@ -918,7 +929,7 @@ class _DocxBuilder:
 			keep_next=True, keep_lines=True, borders=borders, fill=color)
 		self.container(style, block['paras'], first_before=0, borders=borders)
 
-	def picture(self, src, style, text_style):
+	def picture(self, src, style, text_style, chosen_in=None):
 		data = None
 		if self.base_dir and src and IMAGE_SRC_RE.match(src):
 			try:
@@ -929,7 +940,7 @@ class _DocxBuilder:
 		if not info:
 			return self.run(self.text(f'[missing picture: {src}]', True), text_style['font'], text_style['size'])
 		kind, width, height = info
-		width_in = min(width / SCREEN_DPI, style.get('max_width_in') or width / SCREEN_DPI)
+		width_in = picture_width(width, chosen_in, style)
 		height_in = width_in * height / width
 		n = len(self.media) + 1
 		name = f'image{n}.{"png" if kind == "png" else "jpeg"}'
@@ -952,7 +963,7 @@ class _DocxBuilder:
 			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
 		captioned = any(t.strip() for t, _ in block['runs'])
 		self.para(
-			text, self.picture(block['src'], style, text), before=style.get('space_before'),
+			text, self.picture(block['src'], style, text, block.get('width_in')), before=style.get('space_before'),
 			after=style.get('caption_gap') if captioned else style.get('space_after'),
 			keep_next=captioned, keep_lines=True, first_line=0)
 		if captioned:
