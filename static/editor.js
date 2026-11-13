@@ -1183,30 +1183,43 @@ function recall(key) {
 // ---------------------------------------------------------------- wiring
 
 for (const button of document.querySelectorAll('[data-block]')) {
-	button.addEventListener('mousedown', event => event.preventDefault()) // keep the text selection
 	button.addEventListener('click', () => {
-		closeStyleMenu()
 		if (button.closest('#style-menu')) applyStyle(button.dataset.block)
 		else if (inFootnote()) say('Pictures and dinkuses go in the text, not in a footnote.')
 		else BLOCKS[button.dataset.block].run(editor)
 	})
 }
 
-function closeStyleMenu() {
-	$('style-menu').hidden = true
-	$('style-button').setAttribute('aria-expanded', 'false')
+// Menus (File, Insert, Style): a button that opens a list. Choosing an item, clicking
+// elsewhere or Escape closes it; while one is open, pointing at another menu opens that
+// one instead, as in a menu bar. Mouse presses in menus don't take the focus, so the
+// text selection stays put for the item to act on.
+const menus = [...document.querySelectorAll('.menu')]
+
+function openMenu(menu, open) {
+	for (const other of menus) {
+		const show = other === menu && open
+		other.querySelector('[role=menu]').hidden = !show
+		other.querySelector('.menu-button').setAttribute('aria-expanded', String(show))
+	}
 }
-$('style-button').addEventListener('mousedown', event => event.preventDefault())
-$('style-button').addEventListener('click', () => {
-	const opening = $('style-menu').hidden
-	$('style-menu').hidden = !opening
-	$('style-button').setAttribute('aria-expanded', String(opening))
-})
+const closeMenus = () => openMenu(null, false)
+
+for (const menu of menus) {
+	const button = menu.querySelector('.menu-button')
+	const list = menu.querySelector('[role=menu]')
+	menu.addEventListener('mousedown', event => event.preventDefault())
+	button.addEventListener('click', () => openMenu(menu, list.hidden))
+	button.addEventListener('mouseenter', () => {
+		if (menus.some(other => other !== menu && !other.querySelector('[role=menu]').hidden)) openMenu(menu, true)
+	})
+	list.addEventListener('click', event => { if (event.target.closest('[role=menuitem]')) closeMenus() })
+}
 document.addEventListener('mousedown', event => {
-	if (!event.target.closest('.style-picker')) closeStyleMenu()
+	if (!event.target.closest('.menu')) closeMenus()
 })
 document.addEventListener('keydown', event => {
-	if (event.key === 'Escape') closeStyleMenu()
+	if (event.key === 'Escape') closeMenus()
 })
 // Bold and italic can't sit inside inline code, so applying one there takes the code off first.
 function applyMark(mark) {
@@ -1224,7 +1237,6 @@ $('smart-quotes').addEventListener('mousedown', event => event.preventDefault())
 $('smart-quotes').addEventListener('click', toggleSmartQuotes)
 showSmartQuotes()
 
-$('footnote').addEventListener('mousedown', event => event.preventDefault())
 $('footnote').addEventListener('click', addFootnote)
 
 $('picture-file').addEventListener('change', async event => {

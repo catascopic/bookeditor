@@ -11,36 +11,47 @@
 </head>
 <body>
 <header class="toolbar">
+	<nav class="group menubar">
+		<div class="menu">
+			<button class="menu-button" aria-haspopup="true" aria-expanded="false">File</button>
+			<div class="menu-list" role="menu" hidden>
+				<button role="menuitem" id="new" title="Create a new document">New…</button>
+				<button role="menuitem" id="save" title="Save the document">Save<kbd>Ctrl+S</kbd></button>
+				<hr>
+				<button role="menuitem" id="import" title="Bring in an RTF chapter and check it against the book's styles">Import RTF…</button>
+				<button role="menuitem" id="export" title="Save, then write an .rtf file next to the document">Export RTF</button>
+			</div>
+		</div>
+		<div class="menu">
+			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Insert</button>
+			<div class="menu-list" role="menu" hidden>
+				<button role="menuitem" data-block="email" title="With body paragraphs selected, they go inside it">Email<kbd>Ctrl+Alt+E</kbd></button>
+				<button role="menuitem" data-block="journal" title="With body paragraphs selected, they go inside it">Journal entry<kbd>Ctrl+Alt+J</kbd></button>
+				<button role="menuitem" data-block="code" title="With body paragraphs selected, their text goes inside it">Code block<kbd>Ctrl+Alt+C</kbd></button>
+				<hr>
+				<button role="menuitem" data-block="figure" title="A picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture…</button>
+				<button role="menuitem" data-block="dinkus" title="Or type *** on an empty line">Dinkus<kbd>***</kbd></button>
+				<button role="menuitem" id="footnote" title="After the cursor; then type its note. Footnotes number themselves; click a number to go between the text and the note.">Footnote<kbd>Ctrl+Alt+F</kbd></button>
+			</div>
+		</div>
+	</nav>
+	<input type="file" id="import-file" accept=".rtf,application/rtf,text/rtf" hidden>
+	<input type="file" id="picture-file" accept="image/png,image/jpeg" hidden>
 	<div class="group">
 		<select id="file" title="Open a document"></select>
-		<button id="new" title="Create a new document">New</button>
-		<button id="import" title="Bring in an RTF chapter and check it against the book's styles">Import RTF…</button>
-		<input type="file" id="import-file" accept=".rtf,application/rtf,text/rtf" hidden>
-		<button id="save" title="Save (Ctrl+S)">Save</button>
-		<button id="export" title="Save, then write an .rtf file next to the document">Export RTF</button>
 	</div>
 	<div class="group" id="blocks">
 		<span class="label">Style</span>
-		<div class="style-picker">
-			<button id="style-button" aria-haspopup="true" aria-expanded="false" title="The style of the paragraph the cursor is in. Click to change it.">
+		<div class="menu style-picker">
+			<button id="style-button" class="menu-button" aria-haspopup="true" aria-expanded="false" title="The style of the paragraph the cursor is in. Click to change it.">
 				<span id="style-current">Body</span><span class="chevron" aria-hidden="true">▾</span>
 			</button>
-			<div id="style-menu" role="menu" hidden>
+			<div id="style-menu" class="menu-list" role="menu" hidden>
 				<button role="menuitem" data-block="body">Body<kbd>Ctrl+Alt+0</kbd></button>
 				<button role="menuitem" data-block="chapter">Chapter<kbd>Ctrl+Alt+1</kbd></button>
 				<button role="menuitem" data-block="section">Section<kbd>Ctrl+Alt+2</kbd></button>
 			</div>
 		</div>
-	</div>
-	<div class="group" id="insert">
-		<span class="label">Insert</span>
-		<button data-block="email" title="An email (Ctrl+Alt+E). With body paragraphs selected, they go inside it.">Email</button>
-		<button data-block="journal" title="A journal entry (Ctrl+Alt+J). With body paragraphs selected, they go inside it.">Journal</button>
-		<button data-block="code" title="A code block (Ctrl+Alt+C). With body paragraphs selected, their text goes inside it.">Code</button>
-		<button data-block="figure" title="Insert a picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture</button>
-		<input type="file" id="picture-file" accept="image/png,image/jpeg" hidden>
-		<button data-block="dinkus" title="Insert a dinkus (or type *** on an empty line)">✻ ✻ ✻</button>
-		<button id="footnote" title="Add a footnote after the cursor and type its note (Ctrl+Alt+F). Footnotes number themselves; click a number to go between the text and the note.">Footnote</button>
 	</div>
 	<div class="group" id="marks">
 		<span class="label">Inline</span>
