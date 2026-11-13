@@ -107,20 +107,22 @@ button:disabled { opacity: 0.45; cursor: default; }
 .toolbar [data-mark] { min-width: 30px; font-size: 14px; }
 .toolbar [data-mark="code"] { font-size: 12px; background: #f1efea; border-style: dashed; }
 .toolbar [data-mark="code"].active { background: var(--accent-soft); }
-/* the document's name: reads as a title, and is edited in place to rename the document */
+/* the document's name: a white box, set apart from the menus, edited in place to rename it */
 #doc-name {
 	width: 16em;
 	height: 28px;
-	padding: 0 6px;
+	margin-left: 6px;
+	padding: 0 8px;
 	font: inherit;
 	font-size: 14px;
 	color: inherit;
-	background: transparent;
-	border: 1px solid transparent;
+	background: var(--paper);
+	border: 1px solid var(--line);
 	border-radius: 4px;
+	box-shadow: inset 0 1px 2px rgb(0 0 0 / 6%);
 }
-#doc-name:hover { border-color: var(--line); }
-#doc-name:focus { background: var(--paper); border-color: var(--accent); outline: none; }
+#doc-name:hover { border-color: var(--muted); }
+#doc-name:focus { border-color: var(--accent); outline: 2px solid var(--accent-soft); }
 #doc-name::placeholder { color: var(--muted); font-style: italic; }
 
 /* ---- page ---- */
