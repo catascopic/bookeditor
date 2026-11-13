@@ -278,6 +278,21 @@ const FigureRow = Node.create({
 	addAttributes: () => ({ width: { default: null, parseHTML: element => parseFloat(/^([\d.]+)in$/.exec(element.style.width)?.[1]) || null, renderHTML: () => ({}) } }),
 	parseHTML: () => [{ tag: 'div.figure-row' }],
 	renderHTML: ({ node }) => ['div', { class: 'figure-row', style: node.attrs.width ? `width: ${node.attrs.width}in` : null }, 0],
+	// A view of its own, so that the width a picture's handle sets while dragging (see Figure) is
+	// left alone: ProseMirror would otherwise redraw the row at its old width as the mouse moves.
+	addNodeView() {
+		return ({ node }) => {
+			const dom = Object.assign(document.createElement('div'), { className: 'figure-row' })
+			const width = attrs => { dom.style.width = attrs.width ? `${attrs.width}in` : '' }
+			width(node.attrs)
+			return {
+				dom,
+				contentDOM: dom,
+				update: next => next.type.name === 'figureRow' && (width(next.attrs), true),
+				ignoreMutation: mutation => mutation.type === 'attributes' && mutation.target === dom,
+			}
+		}
+	},
 	addProseMirrorPlugins() {
 		return [new Plugin({
 			appendTransaction: (transactions, oldState, state) => {
@@ -677,7 +692,15 @@ const Figure = Node.create({
 			const resize = Object.assign(document.createElement('span'), {
 				className: 'figure-resize', title: 'Drag to resize. Double-click for the picture\u2019s own size.',
 			})
-			frame.append(image, remove, resize)
+			// the width in inches, to type rather than drag (for a picture in a row, the row's width)
+			const size = Object.assign(document.createElement('label'), { className: 'figure-size' })
+			const sizeName = document.createElement('span')
+			const sizeField = Object.assign(document.createElement('input'), {
+				type: 'text', inputMode: 'decimal', spellcheck: false, autocomplete: 'off',
+				title: 'Width in inches, then Enter. Empty: the picture\u2019s own size (for a row, the full column).',
+			})
+			size.append(sizeName, sizeField, document.createTextNode('in'))
+			frame.append(image, remove, size, resize)
 			const caption = document.createElement('figcaption')
 			dom.append(frame, caption)
 
@@ -702,6 +725,7 @@ const Figure = Node.create({
 			}
 			const setWidth = (what, width) => {
 				editor.view.dispatch(editor.state.tr.setNodeMarkup(what.pos, null, { ...what.node.attrs, width }))
+				setTimeout(() => showSize(true)) // (a picture in a row stays on screen as the row changes)
 			}
 			resize.addEventListener('mousedown', event => {
 				event.preventDefault()
@@ -719,6 +743,38 @@ const Figure = Node.create({
 				}, { once: true })
 			})
 			resize.addEventListener('dblclick', () => setWidth(target(), null))
+
+			const inches = element => Math.round(element.offsetWidth / 96 * 100) / 100
+			// shows the current width; while the box is being typed in, only when asked (force)
+			const showSize = (force = false) => {
+				const what = target()
+				sizeName.textContent = what.node.type.name === 'figureRow' ? 'Row width' : 'Width'
+				if ((force || document.activeElement !== sizeField) && what.dom.offsetWidth) sizeField.value = inches(what.dom)
+			}
+			image.addEventListener('load', () => showSize())
+			image.addEventListener('mousedown', () => setTimeout(showSize)) // selected: the box shows
+			sizeField.addEventListener('focus', () => { showSize(true); sizeField.select() })
+			const applySize = () => {
+				const what = target(), text = sizeField.value.trim()
+				if (!text) return setWidth(what, null)
+				const wanted = parseFloat(text)
+				if (!(wanted > 0)) return showSize()
+				const least = what.node.type.name === 'figureRow' ? 0.5 * what.node.childCount : 0.5
+				const most = editor.view.dom.clientWidth / 96 // the text column
+				const width = Math.round(Math.min(Math.max(wanted, least), most) * 100) / 100
+				if (width !== what.node.attrs.width) setWidth(what, width)
+			}
+			sizeField.addEventListener('keydown', event => {
+				if (event.key === 'Enter') {
+					event.preventDefault()
+					applySize()
+					editor.view.focus()
+				} else if (event.key === 'Escape') {
+					event.preventDefault()
+					showSize()
+					editor.view.focus()
+				}
+			})
 			remove.addEventListener('mousedown', event => event.preventDefault())
 			remove.addEventListener('click', () => {
 				const pos = getPos()
