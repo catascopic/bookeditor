@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core'
-import { $, editor, say } from './common.js'
+import { editor, say } from './common.js'
 import { addFootnote, goToFootnote, inFootnote, noteAround } from './footnotes.js'
 import { insertBox } from './boxes.js'
 import { clearNotes } from './problems.js'
@@ -18,7 +18,9 @@ export function canStyle() {
 	return ok
 }
 
-export const BLOCKS = {
+// The Style picker's styles. (The Insert menu's are INSERTS, in boxes.js.) label: what the
+// status bar calls it; active: whether the cursor is in it; run: give the selection the style.
+export const STYLES = {
 	body: {
 		label: 'Body',
 		active: e => e.isActive('paragraph') && !e.isActive('journal') && !e.isActive('email'),
@@ -34,42 +36,6 @@ export const BLOCKS = {
 		active: e => e.isActive('heading', { level: 2 }),
 		run: e => e.chain().focus().toggleHeading({ level: 2 }).run(),
 	},
-	email: {
-		label: 'Email',
-		active: e => e.isActive('email'),
-		run: () => insertBox('email'),
-	},
-	journal: {
-		label: 'Journal entry',
-		active: e => e.isActive('journal'),
-		run: () => insertBox('journal'),
-	},
-	code: {
-		label: 'Code block',
-		active: e => e.isActive('codeBlock'),
-		run: () => insertBox('code'),
-	},
-	figure: {
-		label: 'Picture',
-		active: e => e.isActive('figure'),
-		run: () => $('picture-file').click(),
-	},
-	figures: {
-		label: 'Pictures side by side',
-		active: e => e.isActive('figureRow'),
-		run: () => $('pictures-file').click(),
-	},
-	dinkus: {
-		label: 'Dinkus',
-		active: e => e.isActive('horizontalRule'),
-		run: e => {
-			const { $from } = e.state.selection
-			// in body text or a header it goes at the cursor; in a box or caption, below it
-			if ($from.depth <= 1 && ($from.depth === 0 || $from.parent.type.name === 'paragraph' || $from.parent.type.name === 'heading'))
-				return e.chain().focus().setHorizontalRule().run()
-			return e.chain().focus().insertContentAt($from.after(1), { type: 'horizontalRule' }).run()
-		},
-	},
 }
 
 // Choosing a style for a paragraph (Body included) answers its note.
@@ -80,7 +46,7 @@ export function applyStyle(key) {
 		: 'Styles are for body text and headers. Text in a box stays there: cut and paste to move it out.'), false
 	const { from, to } = editor.state.selection
 	clearNotes(from, to)
-	return BLOCKS[key].run(editor)
+	return STYLES[key].run(editor)
 }
 
 // Shortcuts for the styles and boxes. TipTap has its own Ctrl+Alt+0, 1, 2 and C; ours keep

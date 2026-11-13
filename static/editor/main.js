@@ -1,8 +1,9 @@
 import { $, editor, recall, remember, say } from './common.js'
 import { showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from './typing.js'
-import { addFootnote, inFootnote } from './footnotes.js'
+import { addFootnote } from './footnotes.js'
 import { showImportReport } from './problems.js'
-import { BLOCKS, applyMark, applyStyle } from './styles.js'
+import { applyMark, applyStyle } from './styles.js'
+import { insert } from './boxes.js'
 import { NEW_SENDER_COLORS, loadSenders, openSenders, saveSenders, senderRow } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
 import { commitName, currentFile, dirty, displayName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, setDirty, showOpenDialog } from './documents.js'
@@ -15,8 +16,7 @@ import { commitName, currentFile, dirty, displayName, exportAs, importRtf, listF
 for (const button of document.querySelectorAll('[data-block]')) {
 	button.addEventListener('click', () => {
 		if (button.closest('#style-menu')) applyStyle(button.dataset.block)
-		else if (inFootnote()) say('Pictures and dinkuses go in the text, not in a footnote.')
-		else BLOCKS[button.dataset.block].run(editor)
+		else insert(button.dataset.block)
 	})
 }
 

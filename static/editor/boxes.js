@@ -1,10 +1,10 @@
 import { Extension, Node } from '@tiptap/core'
 import { Selection, TextSelection } from '@tiptap/pm/state'
-import { editor, newBlockRange, say } from './common.js'
+import { $, editor, newBlockRange, say } from './common.js'
 import { inFootnote } from './footnotes.js'
 
 // Emails, journal entries and code blocks: boxes in the text (see "boxes" below), and the
-// Insert menu's way of adding them.
+// Insert menu, which adds them, pictures and dinkuses (see INSERTS, at the end).
 
 export const Journal = Node.create({
 	name: 'journal',
@@ -213,3 +213,52 @@ export const BoxEdges = Extension.create({
 		}
 	},
 })
+
+// ---------------------------------------------------------------- the Insert menu
+//
+// What its items add (all but Footnote: see footnotes.js). label: what the status bar calls
+// the block the cursor is in; active: whether it is in one; run: add one.
+
+export const INSERTS = {
+	email: {
+		label: 'Email',
+		active: e => e.isActive('email'),
+		run: () => insertBox('email'),
+	},
+	journal: {
+		label: 'Journal entry',
+		active: e => e.isActive('journal'),
+		run: () => insertBox('journal'),
+	},
+	code: {
+		label: 'Code block',
+		active: e => e.isActive('codeBlock'),
+		run: () => insertBox('code'),
+	},
+	figure: {
+		label: 'Picture',
+		active: e => e.isActive('figure'),
+		run: () => $('picture-file').click(),
+	},
+	figures: {
+		label: 'Pictures side by side',
+		active: e => e.isActive('figureRow'),
+		run: () => $('pictures-file').click(),
+	},
+	dinkus: {
+		label: 'Dinkus',
+		active: e => e.isActive('horizontalRule'),
+		run: e => {
+			const { $from } = e.state.selection
+			// in body text or a header it goes at the cursor; in a box or caption, below it
+			if ($from.depth <= 1 && ($from.depth === 0 || $from.parent.type.name === 'paragraph' || $from.parent.type.name === 'heading'))
+				return e.chain().focus().setHorizontalRule().run()
+			return e.chain().focus().insertContentAt($from.after(1), { type: 'horizontalRule' }).run()
+		},
+	},
+}
+
+export function insert(key) {
+	if (inFootnote()) return say('Pictures and dinkuses go in the text, not in a footnote.'), false
+	return INSERTS[key].run(editor)
+}

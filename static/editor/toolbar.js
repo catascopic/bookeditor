@@ -1,6 +1,7 @@
 import { $, editor } from './common.js'
 import { canAddFootnote, inFootnote } from './footnotes.js'
-import { BLOCKS, canStyle } from './styles.js'
+import { STYLES, canStyle } from './styles.js'
+import { INSERTS } from './boxes.js'
 import { refreshPictureTools } from './pictures.js'
 
 // The toolbar and status bar, kept in step with where the cursor is (after every change).
@@ -9,7 +10,7 @@ export function refreshToolbar() {
 	let current = ''
 	let currentItem = null
 	for (const button of document.querySelectorAll('[data-block]')) {
-		const block = BLOCKS[button.dataset.block]
+		const block = STYLES[button.dataset.block] || INSERTS[button.dataset.block]
 		const active = block.active(editor)
 		button.classList.toggle('active', active)
 		if (active) {
