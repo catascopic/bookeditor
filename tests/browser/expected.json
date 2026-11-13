@@ -1,6 +1,6 @@
 {
 	"loaded": {
-		"file": "Sample",
+		"file": "Sample · All changes saved",
 		"words": "116 words",
 		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
 		"markers": [
@@ -310,6 +310,26 @@
 		"Sample",
 		"file as written"
 	],
+	"autosave": {
+		"before": "Sample · All changes saved",
+		"typed": [
+			"Sample · Saving…",
+			true
+		],
+		"saved": [
+			"Sample · All changes saved",
+			false,
+			true
+		],
+		"undone": [
+			"Sample · All changes saved",
+			false
+		],
+		"leftFor": [
+			"Sequel · All changes saved",
+			true
+		]
+	},
 	"senderImport": {
 		"choices": [
 			"Import colors from another chapter…",
@@ -384,11 +404,11 @@
 		"title": "Untitled",
 		"reportHidden": true,
 		"saved": [
-			"Smoke Test",
-			"Saved as Smoke Test"
+			"Smoke Test · All changes saved",
+			"Saved as Smoke Test. From now on it saves itself as you go."
 		],
 		"renamed": [
-			"Smoke Renamed",
+			"Smoke Renamed · All changes saved",
 			"Renamed to Smoke Renamed",
 			"Smoke Renamed"
 		]

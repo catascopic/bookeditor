@@ -6,7 +6,7 @@ import { applyMark, applyStyle } from './styles.js'
 import { insert } from './boxes.js'
 import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, senderRow, showImportChoices } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
-import { commitName, currentName, dirty, displayName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, setDirty, showOpenDialog } from './documents.js'
+import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, setDirty, showOpenDialog, showStatus } from './documents.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -115,7 +115,7 @@ $('new').addEventListener('click', newFile)
 $('open').addEventListener('click', showOpenDialog)
 $('doc-name').addEventListener('focus', event => event.target.select())
 $('doc-name').addEventListener('change', commitName)
-$('doc-name').addEventListener('input', () => setDirty(dirty)) // a new document's tab title follows the name
+$('doc-name').addEventListener('input', showStatus) // a new document's tab title follows the name
 $('doc-name').addEventListener('keydown', event => {
 	if (event.key === 'Enter') {
 		event.preventDefault()
@@ -174,8 +174,12 @@ document.addEventListener('keydown', event => {
 	if (zoomKey) stepZoom(zoomKey)
 	else applyZoom(1)
 })
+// saved as the page goes out of sight, and as it closes (asking first only if it can't be)
+document.addEventListener('visibilitychange', () => {
+	if (document.visibilityState === 'hidden') savePageHidden()
+})
 window.addEventListener('beforeunload', event => {
-	if (dirty) event.preventDefault()
+	if (saveOnClosing()) event.preventDefault()
 })
 
 applyZoom(recall('zoom') || 1)
@@ -188,4 +192,4 @@ if (chapters.length) {
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
 // for the browser smoke test (tests/browser/smoke.js), and handy in the browser console
-window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders }
+window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders, AUTOSAVE }

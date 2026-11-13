@@ -56,6 +56,7 @@ async function run() {
 		try { out[name] = await fn() } catch (error) { out[name] = `ERROR ${error.message}` }
 	}
 	window.confirm = () => true // "Discard unsaved changes?"
+	window.bookEditor.AUTOSAVE.delay = 0 // off, so the steps' changes stay in the editor: the autosave step turns it on
 	// settings this browser may have remembered from another run
 	if ($('status-zoom').textContent !== '100%') $('zoom-reset').click()
 	if ($('smart-quotes-item').getAttribute('aria-checked') !== 'true') $('smart-quotes-item').click()
@@ -302,6 +303,31 @@ async function run() {
 		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
 		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
+	})
+	// a saved chapter saves itself a moment after the changes stop, and before another chapter is opened
+	await step('autosave', async () => {
+		const onDisk = async () => (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
+		const status = () => $('status-file').textContent
+		Object.assign(window.bookEditor.AUTOSAVE, { delay: 200, maxWait: 2000 })
+		const r = { before: status() }
+		cursor('The last paragraph', 0)
+		typeText('Autosaved. ')
+		r.typed = [status(), document.title.startsWith('•')]
+		await wait(800)
+		r.saved = [status(), document.title.startsWith('•'), (await onDisk()).includes('<p>Autosaved. The last paragraph.</p>')]
+		undoAll(); await wait(800)
+		r.undone = [status(), (await onDisk()).includes('Autosaved.')]
+		window.bookEditor.AUTOSAVE.delay = 0 // and before leaving, even with autosave off:
+		cursor('The last paragraph', 0)
+		typeText('Left. ')
+		$('open').click(); await wait(300)
+		;[...document.querySelectorAll('#open-list button')].find(b => b.textContent === 'Sequel').click(); await wait(600)
+		r.leftFor = [status(), (await onDisk()).includes('<p>Left. The last paragraph.</p>')]
+		// the sample back as it was, for the steps after
+		await fetch(`/api/doc/${SAMPLE}`, { method: 'PUT', body: await (await fetch('/api/smoke/sample-source')).text() })
+		await window.bookEditor.openFile({ id: SAMPLE, name: 'Sample' })
+		Object.assign(window.bookEditor.AUTOSAVE, { delay: 0, maxWait: 30000 })
+		return r
 	})
 	// the colors of the sample's senders are its own table: importing another chapter's brings the
 	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document

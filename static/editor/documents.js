@@ -16,7 +16,7 @@ import { refreshToolbar } from './toolbar.js'
 // document's shapes are defined in the other modules.
 
 export let currentName = null // the open chapter's name, or null for a new one not yet named and saved
-export let dirty = false
+export let dirty = false // whether there are changes not yet on disk
 
 function createEditor(html) {
 	if (editor) editor.destroy()
@@ -89,28 +89,142 @@ function createEditor(html) {
 				return true
 			},
 		},
-		content: html,
-		autofocus: 'start',
 		onUpdate: () => setDirty(true),
 		onTransaction: () => {
 			refreshToolbar()
 			refreshProblems()
 		},
 	}))
+	// The chapter goes in once the editor is built. Given to it as its content, the chapter would
+	// first be drawn without the picture view, and each picture fetched from a path that isn't there.
+	editor.chain().setMeta('addToHistory', false).setContent(html, false).focus('start').run()
 	// number the footnotes of the document as loaded (not an edit: it can't be undone, and isn't unsaved)
 	editor.view.dispatch(editor.state.tr.setMeta(footnotesKey, true).setMeta('addToHistory', false))
 	applySpellcheck()
+	clearTimeout(timer)
+	timer = firstUnsaved = null
+	edits = savedEdits = 0
+	failed = null
 	setDirty(false)
 	refreshToolbar()
 	refreshProblems()
 }
 
-export function setDirty(value) {
-	dirty = value
-	$('status-file').textContent = currentName !== null
-		? currentName + (dirty ? ' (unsaved changes)' : '')
-		: 'Not saved yet: give it a name'
-	document.title = (dirty ? '• ' : '') + (displayName() || 'Untitled')
+// ---- saving
+//
+// A chapter saves itself: AUTOSAVE.delay after the last change, or if the changes don't stop,
+// AUTOSAVE.maxWait after the first one not yet saved. It is also saved straight away before
+// another chapter is opened, and when the page is hidden (another tab, the window minimized)
+// or closed. A new chapter is saved once it has a name. Save (Ctrl+S) saves straight away.
+//
+// Changes are counted rather than just noted, so that typing while a save is on its way to the
+// server is never taken to be in it: a save covers the changes made before it was sent.
+
+export const AUTOSAVE = { delay: 2000, maxWait: 30000, retry: 10000 } // ms; a delay of 0 turns it off (the smoke test does)
+let edits = 0 // changes made to the open chapter since it was opened
+let savedEdits = 0 // how many of them are on disk
+let firstUnsaved = null // when the first change not yet saved was made
+let timer = null // the autosave waiting to happen, if any
+let saving = null // the save on its way to the server, if any
+let failed = null // why the last save failed, until one works
+
+// Note a change (true), or that everything is saved (false), and show it.
+export function setDirty(changed) {
+	if (changed) edits++
+	else savedEdits = edits
+	refreshDirty()
+	if (changed) scheduleAutosave()
+}
+
+function refreshDirty() {
+	dirty = edits !== savedEdits
+	if (!dirty) firstUnsaved = null
+	showStatus()
+}
+
+// The status bar: the chapter's name, and whether it is saved.
+export function showStatus() {
+	$('status-file').textContent = currentName === null
+		? 'Not saved yet: give it a name'
+		: currentName + (failed && dirty ? ' \u00b7 Not saved' : saving || dirty ? ' \u00b7 Saving\u2026' : ' \u00b7 All changes saved')
+	$('status-file').classList.toggle('error', Boolean(failed && dirty))
+	document.title = (dirty ? '\u2022 ' : '') + (displayName() || 'Untitled')
+}
+
+function scheduleAutosave() {
+	clearTimeout(timer)
+	timer = null
+	if (currentName === null || !dirty || !AUTOSAVE.delay) return
+	firstUnsaved ??= Date.now()
+	const wait = Math.min(AUTOSAVE.delay, firstUnsaved + AUTOSAVE.maxWait - Date.now())
+	timer = setTimeout(autosaveNow, Math.max(0, wait))
+}
+
+async function autosaveNow() {
+	clearTimeout(timer)
+	timer = null
+	if (currentName === null || !dirty) return
+	if (await writeChapter()) {
+		if (dirty) scheduleAutosave() // changes made while it was saving
+	} else if (failed?.status !== 400 && AUTOSAVE.delay) {
+		timer = setTimeout(autosaveNow, AUTOSAVE.retry) // the server may be back by then; a refusal waits for the next change
+	}
+}
+
+// Write the open chapter (a saved one) to disk: one save at a time, then whatever is still unsaved.
+async function writeChapter() {
+	while (saving) await saving.catch(() => {})
+	if (!dirty) return true
+	const id = chapterId, sent = edits
+	saving = api('PUT', `/api/doc/${id}`, withSenders(editor.getHTML()))
+	showStatus()
+	try {
+		await saving
+		if (id === chapterId) {
+			savedEdits = Math.max(savedEdits, sent)
+			failed = null
+		}
+		return true
+	} catch (error) {
+		if (id === chapterId) {
+			failed = error
+			say(`Could not save ${currentName}: ${error.message}. ` +
+				(error.status === 400 ? 'Your changes are still here; it will try again after the next one.' : 'It will try again shortly.'), true)
+		}
+		return false
+	} finally {
+		saving = null
+		if (id === chapterId) refreshDirty()
+	}
+}
+
+// Before the editor leaves this chapter for another: save it, and say whether to go on.
+async function readyToLeave() {
+	clearTimeout(timer)
+	timer = null
+	if (!dirty) return true
+	if (currentName === null) return confirm("This document has no name yet, so it isn't saved. Discard it?")
+	if (await writeChapter()) return true
+	return confirm(`${currentName} could not be saved (${failed?.message}). Leave it anyway, and lose the latest changes?`)
+}
+
+// The page is going out of sight: save now rather than in a moment.
+export function savePageHidden() {
+	if (dirty && currentName !== null && AUTOSAVE.delay) autosaveNow()
+}
+
+// The page is closing, so there is no waiting for a reply: the save is sent to go on regardless
+// (keepalive, which a browser allows for a request up to 64 KB). Whether to warn about leaving:
+// only when the changes can't be sent that way.
+export function saveOnClosing() {
+	if (!dirty) return false
+	if (currentName === null) return true
+	const text = withSenders(editor.getHTML())
+	if (new Blob([text]).size > 60000) return true
+	const sent = edits
+	fetch(`/api/doc/${chapterId}`, { method: 'PUT', body: text, keepalive: true })
+		.then(response => { if (response.ok) savedEdits = Math.max(savedEdits, sent) }, () => {})
+	return false
 }
 
 export async function listFiles() {
@@ -158,7 +272,7 @@ export async function commitName() {
 	const name = asName(field.value)
 	if (currentName === null) {
 		if (name) await save()
-		return setDirty(dirty)
+		return showStatus()
 	}
 	const old = displayName()
 	if (name === old || !nameIsUsable(name)) return (field.value = old)
@@ -171,22 +285,19 @@ export async function commitName() {
 	}
 	currentName = name
 	field.value = name
-	setDirty(dirty)
+	showStatus()
 	say(`Renamed to ${name}`)
 }
 
+// Save straight away (Save, Ctrl+S; and before printing or exporting).
 export async function save() {
 	if (!editor) return false
 	if (currentName === null) return saveNew()
-	try {
-		await api('PUT', `/api/doc/${chapterId}`, withSenders(editor.getHTML()))
-		setDirty(false)
-		say(`Saved ${new Date().toLocaleTimeString()}`)
-		return true
-	} catch (error) {
-		say(`Save failed: ${error.message}`, true)
-		return false
-	}
+	clearTimeout(timer)
+	timer = null
+	const saved = await writeChapter()
+	if (saved) say(`Saved ${new Date().toLocaleTimeString()}`)
+	return saved
 }
 
 // ---- printing and exporting
@@ -275,14 +386,14 @@ async function saveNew() {
 	field.value = name
 	remember('lastChapter', chapterId)
 	setDirty(false)
-	say(`Saved as ${name}`)
+	say(`Saved as ${name}. From now on it saves itself as you go.`)
 	return true
 }
 
 // New: an empty document straight away, "Untitled" until it is given a name (which saves it).
 // It starts with the sender colors of the document that was open, so a new chapter matches it.
 export async function newFile() {
-	if (dirty && !confirm('Discard unsaved changes?')) return
+	if (!(await readyToLeave())) return
 	setChapterId(await newChapterId())
 	currentName = null
 	showImportReport(null)
@@ -331,14 +442,14 @@ export async function showOpenDialog() {
 async function chooseFile(chapter) {
 	$('open-dialog').close()
 	if (currentName !== null && chapter.id === chapterId) return editor?.view.focus()
-	if (dirty && !confirm('Discard unsaved changes?')) return
+	if (!(await readyToLeave())) return
 	await openFile(chapter)
 }
 
 // Import RTF: the chapter read into the editor's blocks by the server, with its report (see
 // problems.js). Not on disk until saved, under the RTF's name unless it is changed first.
 export async function importRtf(file) {
-	if (dirty && !confirm('Discard unsaved changes?')) return
+	if (!(await readyToLeave())) return
 	const name = file.name.replace(/\.rtf$/i, '')
 	let result, id
 	try {

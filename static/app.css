@@ -315,7 +315,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	font-size: 12px;
 }
 #status-message { margin-left: auto; color: var(--ink); }
-#status-message.error { color: #a12626; }
+#status-message.error, #status-file.error { color: #a12626; }
 #smart-quotes, #status-zoom { height: auto; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; }
 #smart-quotes:hover, #status-zoom:hover { color: var(--ink); text-decoration: underline; }
 #smart-quotes.off { color: var(--flag); }

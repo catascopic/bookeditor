@@ -18,6 +18,7 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from flask import jsonify, request, send_from_directory
@@ -43,7 +44,12 @@ SMOKE = '/api/smoke/'  # under /api, so the server never lets the browser cache 
 def fresh_folder(folder: Path):
 	"""The documents folder as the smoke test expects it: the sample, with its pictures, and the
 	sequel, each a chapter in a folder of its own, and nothing else."""
-	shutil.rmtree(folder, ignore_errors=True)
+	# (the page being left may still be saving into it as it closes: wait for that to finish)
+	for _ in range(50):
+		shutil.rmtree(folder, ignore_errors=True)
+		if not folder.exists():
+			break
+		time.sleep(0.05)
 	folder.mkdir(parents=True)
 	for chapter_id, name, text in ((SAMPLE_ID, 'Sample', SAMPLE), (SEQUEL_ID, 'Sequel', SEQUEL)):
 		(folder / chapter_id / 'images').mkdir(parents=True)
