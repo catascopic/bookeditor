@@ -1009,16 +1009,7 @@ function showImportReport(report) {
 
 async function importRtf(file) {
 	if (dirty && !confirm('Discard unsaved changes?')) return
-	const files = await refreshFiles()
-	let name = file.name.replace(/\.rtf$/i, '')
-	for (;;) {
-		name = prompt('Name for the imported document:', name)
-		if (!name) return
-		name = name.trim().replace(/\.html$/i, '')
-		if (!/^[\w\- .()]+$/.test(name)) alert('Use only letters, numbers, spaces, and - _ . ( ) in the name.')
-		else if (files.includes(name + '.html')) alert(`"${name}" already exists. Choose another name.`)
-		else break
-	}
+	const name = file.name.replace(/\.rtf$/i, '')
 	let result
 	try {
 		const response = await fetch(`/api/import?name=${encodeURIComponent(name)}`, { method: 'POST', body: file })
@@ -1027,13 +1018,13 @@ async function importRtf(file) {
 	} catch (error) {
 		return say(`Could not import ${file.name}: ${error.message}`, true)
 	}
-	currentFile = name + '.html'
-	$('file').add(new Option(name, currentFile))
-	$('file').value = currentFile
+	// not on disk until saved, under the RTF's name unless it is changed first
+	currentFile = null
+	$('doc-name').value = name
 	createEditor(result.html)
-	setDirty(true) // nothing is on disk until Save
+	setDirty(true)
 	showImportReport(result.report)
-	say(`Imported ${file.name}. Not saved yet.`)
+	say(`Imported ${file.name}. Not saved yet: check its name, top left, then save.`)
 }
 
 // Shortcuts for the styles that TipTap doesn't already give one (it has Ctrl+Alt+1, 2 and C).
@@ -1068,7 +1059,7 @@ const StyleShortcuts = Extension.create({
 
 const $ = id => document.getElementById(id)
 let editor = null
-let currentFile = null
+let currentFile = null // the document's file in the folder, or null for a new one not yet named and saved
 let dirty = false
 
 function createEditor(html) {
@@ -1191,8 +1182,10 @@ function refreshToolbar() {
 
 function setDirty(value) {
 	dirty = value
-	$('status-file').textContent = currentFile ? currentFile + (dirty ? ' (unsaved changes)' : '') : ''
-	document.title = (dirty ? '• ' : '') + (currentFile || 'Book Editor')
+	$('status-file').textContent = currentFile
+		? currentFile + (dirty ? ' (unsaved changes)' : '')
+		: 'Not saved yet: give it a name'
+	document.title = (dirty ? '• ' : '') + (displayName() || 'Untitled')
 }
 
 function say(message, isError = false) {
@@ -1208,27 +1201,64 @@ async function api(method, url, body) {
 	return response
 }
 
-async function refreshFiles() {
-	const { files, folder } = await (await api('GET', '/api/files')).json()
-	const select = $('file')
-	select.replaceChildren(...files.map(name => new Option(name.replace(/\.html$/, ''), name)))
-	select.title = `Documents in ${folder}`
-	if (currentFile) select.value = currentFile
-	return files
+async function listFiles() {
+	return (await api('GET', '/api/files')).json() // { files, folder }
 }
 
 async function openFile(name) {
 	const html = await (await api('GET', `/api/doc/${encodeURIComponent(name)}`)).text()
 	showImportReport(null)
 	currentFile = name
-	$('file').value = name
+	$('doc-name').value = displayName()
 	createEditor(html)
 	remember('lastFile', name)
-	say(`Opened ${name}`)
+	say(`Opened ${displayName()}`)
+}
+
+// ---- the name field (top left): the document's name, edited in place
+//
+// Renaming a saved document renames its file. A new document has no file until it has a
+// name: giving it one saves it, and so does Save once it has one.
+
+const NAME_OK = /^[\w\- .()]+$/
+const asName = text => text.trim().replace(/\.html$/i, '')
+
+function displayName() {
+	return currentFile ? currentFile.replace(/\.html$/i, '') : asName($('doc-name').value)
+}
+
+function nameIsUsable(name) {
+	if (!name) return say('A document needs a name.', true), false
+	if (!NAME_OK.test(name)) return say('Use only letters, numbers, spaces, and - _ . ( ) in a name.', true), false
+	return true
+}
+
+async function commitName() {
+	const field = $('doc-name')
+	const name = asName(field.value)
+	if (!currentFile) {
+		if (name) await save()
+		return setDirty(dirty)
+	}
+	const old = displayName()
+	if (name === old || !nameIsUsable(name)) return (field.value = old)
+	try {
+		await api('POST', `/api/rename/${encodeURIComponent(currentFile)}?to=${encodeURIComponent(name + '.html')}`)
+	} catch (error) {
+		say(error.message.startsWith('409') ? `There is already a document called \u201c${name}\u201d.` : `Could not rename: ${error.message}`, true)
+		field.value = old
+		return
+	}
+	currentFile = name + '.html'
+	field.value = name
+	remember('lastFile', currentFile)
+	setDirty(dirty)
+	say(`Renamed to ${name}`)
 }
 
 async function save() {
-	if (!currentFile) return false
+	if (!editor) return false
+	if (!currentFile) return saveNew()
 	try {
 		await api('PUT', `/api/doc/${encodeURIComponent(currentFile)}`, editor.getHTML())
 		setDirty(false)
@@ -1279,18 +1309,86 @@ async function exportRtf() {
 	}
 }
 
-async function newFile() {
-	if (dirty && !confirm('Discard unsaved changes?')) return
-	let name = prompt('Name for the new document:')
-	if (!name) return
-	name = name.trim().replace(/\.html$/i, '') + '.html'
-	try {
-		await api('PUT', `/api/doc/${encodeURIComponent(name)}?new=1`, '<p></p>')
-	} catch (error) {
-		return say(`Could not create "${name}": ${error.message}`, true)
+// A document's first save: under the name in the name field, which must be a new one.
+async function saveNew() {
+	const field = $('doc-name')
+	const name = asName(field.value)
+	if (!name) {
+		say('Give the document a name (top left) to save it.')
+		field.focus()
+		return false
 	}
-	await refreshFiles()
-	await openFile(name)
+	if (!nameIsUsable(name)) return field.focus(), false
+	try {
+		await api('PUT', `/api/doc/${encodeURIComponent(name + '.html')}?new=1`, editor.getHTML())
+	} catch (error) {
+		say(error.message.startsWith('409')
+			? `There is already a document called \u201c${name}\u201d. Choose another name.`
+			: `Save failed: ${error.message}`, true)
+		field.focus()
+		field.select()
+		return false
+	}
+	currentFile = name + '.html'
+	field.value = name
+	remember('lastFile', currentFile)
+	setDirty(false)
+	say(`Saved as ${name}`)
+	return true
+}
+
+// New: an empty document straight away, "Untitled" until it is given a name (which saves it).
+function newFile() {
+	if (dirty && !confirm('Discard unsaved changes?')) return
+	currentFile = null
+	showImportReport(null)
+	$('doc-name').value = ''
+	createEditor('<p></p>')
+	editor.view.focus() // straight into the text (TipTap's own focus waits for the next frame)
+	say('New document. Give it a name, top left, to save it.')
+}
+
+// Open: the documents in the folder, with a box to narrow them down by name.
+async function showOpenDialog() {
+	const { files, folder } = await listFiles()
+	const fill = () => {
+		const wanted = $('open-filter').value.trim().toLowerCase()
+		const shown = files.filter(file => file.toLowerCase().includes(wanted))
+		$('open-list').replaceChildren(...shown.map((file, index) => {
+			const button = Object.assign(document.createElement('button'), {
+				type: 'button', textContent: file.replace(/\.html$/i, ''),
+				className: (file === currentFile ? 'current ' : '') + (index === 0 && wanted ? 'first' : ''),
+			})
+			button.addEventListener('click', () => chooseFile(file))
+			const item = document.createElement('li')
+			item.append(button)
+			return item
+		}))
+		if (!shown.length) {
+			const item = Object.assign(document.createElement('li'), { className: 'empty', textContent: files.length ? 'No document has that in its name.' : 'No documents yet.' })
+			$('open-list').append(item)
+		}
+		return shown
+	}
+	$('open-folder').textContent = `In ${folder}`
+	$('open-filter').value = ''
+	$('open-filter').oninput = fill
+	$('open-filter').onkeydown = event => {
+		if (event.key !== 'Enter') return
+		event.preventDefault() // rather than close the dialog
+		const [first] = fill()
+		if (first) chooseFile(first)
+	}
+	fill()
+	$('open-dialog').showModal()
+	$('open-filter').focus()
+}
+
+async function chooseFile(file) {
+	$('open-dialog').close()
+	if (file === currentFile) return editor?.view.focus()
+	if (dirty && !confirm('Discard unsaved changes?')) return
+	await openFile(file)
 }
 
 // localStorage is only a convenience; the app works without it
@@ -1408,12 +1506,19 @@ $('import-report-close').addEventListener('click', () => showImportReport(null))
 $('save').addEventListener('click', save)
 $('export').addEventListener('click', exportRtf)
 $('new').addEventListener('click', newFile)
-$('file').addEventListener('change', async event => {
-	if (dirty && !confirm('Discard unsaved changes?')) {
-		event.target.value = currentFile
-		return
+$('open').addEventListener('click', showOpenDialog)
+$('doc-name').addEventListener('focus', event => event.target.select())
+$('doc-name').addEventListener('change', commitName)
+$('doc-name').addEventListener('input', () => setDirty(dirty)) // a new document's tab title follows the name
+$('doc-name').addEventListener('keydown', event => {
+	if (event.key === 'Enter') {
+		event.preventDefault()
+		editor?.view.focus() // leaving the field commits the name
+	} else if (event.key === 'Escape') {
+		event.preventDefault()
+		event.target.value = currentFile ? displayName() : ''
+		editor?.view.focus()
 	}
-	await openFile(event.target.value)
 })
 
 // Zoom (View menu, Ctrl+= / Ctrl+- / Ctrl+0, the status bar): the page only, not the toolbar,
@@ -1448,6 +1553,10 @@ document.addEventListener('keydown', event => {
 		event.preventDefault()
 		save()
 	}
+	if (event.key.toLowerCase() === 'o' && !event.shiftKey) {
+		event.preventDefault()
+		showOpenDialog()
+	}
 	// zoom the page rather than the whole window, as the browser would
 	const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[event.code]
 	if (zoomKey === undefined || (zoomKey === 0 && event.shiftKey)) return
@@ -1461,12 +1570,12 @@ window.addEventListener('beforeunload', event => {
 
 applyZoom(recall('zoom') || 1)
 await loadSenders()
-const files = await refreshFiles()
+const { files } = await listFiles()
 if (files.length) {
 	const last = recall('lastFile')
 	await openFile(files.includes(last) ? last : files[0])
 } else {
-	say('No documents yet. Click New to start one.')
-	createEditor('<p></p>')
+	newFile()
+	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
 window.bookEditor = { get editor() { return editor }, addPicture, importRtf } // handy in the browser console

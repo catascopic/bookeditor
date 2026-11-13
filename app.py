@@ -116,6 +116,19 @@ def save_doc(name):
 	return jsonify(saved=str(path))
 
 
+@app.post('/api/rename/<name>')
+def rename_doc(name):
+	"""Give a document a new name (?to=new.html): the file moves, and its <title> is written afresh."""
+	path, target = doc_path(name), doc_path(request.args.get('to') or '')
+	if not path.exists():
+		abort(404)
+	if target.exists() and not os.path.samefile(path, target):  # (the same file: only the capitals change)
+		abort(409, 'a document with that name already exists')
+	os.replace(path, target)
+	write_atomic(target, bookdoc.wrap_document(bookdoc.body_of(target.read_text(encoding='utf-8')), fallback_title=target.stem))
+	return jsonify(renamed=target.name)
+
+
 @app.get('/documents/<path:name>')
 def read_document_file(name):
 	# the folder exactly as it is on disk: a saved chapter here looks as it would opened from Explorer

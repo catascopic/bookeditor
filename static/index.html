@@ -15,7 +15,8 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">File</button>
 			<div class="menu-list" role="menu" hidden>
-				<button role="menuitem" id="new" title="Create a new document">New…</button>
+				<button role="menuitem" id="new" title="A new, empty document. Give it a name to save it.">New</button>
+				<button role="menuitem" id="open" title="Open another document from the folder">Open…<kbd>Ctrl+O</kbd></button>
 				<button role="menuitem" id="save" title="Save the document">Save<kbd>Ctrl+S</kbd></button>
 				<hr>
 				<button role="menuitem" id="import" title="Bring in an RTF chapter and check it against the book's styles">Import RTF…</button>
@@ -54,7 +55,7 @@
 	<input type="file" id="import-file" accept=".rtf,application/rtf,text/rtf" hidden>
 	<input type="file" id="picture-file" accept="image/png,image/jpeg" hidden>
 	<div class="group">
-		<select id="file" title="Open a document"></select>
+		<input id="doc-name" placeholder="Untitled" autocomplete="off" spellcheck="false" title="The document's name. Click to rename it.">
 	</div>
 	<div class="group" id="blocks">
 		<span class="label">Style</span>
@@ -102,6 +103,17 @@
 	<button id="status-zoom" title="Zoom: Ctrl+= and Ctrl+&minus;. Click or press Ctrl+0 to go back to 100%."></button>
 	<button id="smart-quotes" title="Typed quotes become curly ones. Click or press Ctrl+Shift+&quot; to turn this on or off."></button>
 </footer>
+<dialog id="open-dialog">
+	<form method="dialog">
+		<h2>Open a document</h2>
+		<p class="hint" id="open-folder"></p>
+		<input type="search" id="open-filter" placeholder="Find by name" autocomplete="off" spellcheck="false">
+		<ul id="open-list"></ul>
+		<menu>
+			<button value="cancel">Cancel</button>
+		</menu>
+	</form>
+</dialog>
 <dialog id="senders-dialog">
 	<form method="dialog">
 		<h2>Email senders</h2>

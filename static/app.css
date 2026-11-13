@@ -107,7 +107,21 @@ button:disabled { opacity: 0.45; cursor: default; }
 .toolbar [data-mark] { min-width: 30px; font-size: 14px; }
 .toolbar [data-mark="code"] { font-size: 12px; background: #f1efea; border-style: dashed; }
 .toolbar [data-mark="code"].active { background: var(--accent-soft); }
-#file { min-width: 180px; max-width: 320px; }
+/* the document's name: reads as a title, and is edited in place to rename the document */
+#doc-name {
+	width: 16em;
+	height: 28px;
+	padding: 0 6px;
+	font: inherit;
+	font-size: 14px;
+	color: inherit;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 4px;
+}
+#doc-name:hover { border-color: var(--line); }
+#doc-name:focus { background: var(--paper); border-color: var(--accent); outline: none; }
+#doc-name::placeholder { color: var(--muted); font-style: italic; }
 
 /* ---- page ---- */
 
@@ -261,6 +275,17 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 #smart-quotes, #status-zoom { height: auto; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; }
 #smart-quotes:hover, #status-zoom:hover { color: var(--ink); text-decoration: underline; }
 #smart-quotes.off { color: var(--flag); }
+
+/* ---- open dialog ---- */
+
+#open-dialog { width: 360px; }
+#open-folder { overflow-wrap: anywhere; } /* a long folder path wraps rather than widen the dialog */
+#open-filter { width: 100%; height: 28px; padding: 0 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }
+#open-list { max-height: 50vh; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+#open-list button { display: block; width: 100%; height: 30px; text-align: left; border: 0; background: none; }
+#open-list button:hover, #open-list li:first-child button.first { background: var(--chrome); }
+#open-list button.current { font-weight: 600; }
+#open-list .empty { padding: 6px 10px; color: var(--muted); }
 
 /* ---- senders dialog ---- */
 
