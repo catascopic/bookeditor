@@ -1,4 +1,5 @@
-"""The book document format: read the saved HTML, and turn it into RTF or editor CSS.
+"""The book document format: read the saved HTML (the master copy), and turn it into a
+printable page that stands alone, a .docx for Google Docs, RTF, or the editor's CSS.
 
 A document on disk is an ordinary HTML file: a short fixed <head>, then a <body> with one
 block per line, using only these shapes:
@@ -33,12 +34,15 @@ export ignores them.
 
 Can also be run directly:  python bookdoc.py chapter.html  ->  writes chapter.rtf
 """
+import base64
 import colorsys
 import html as htmllib
+import io
 import json
 import re
 import struct
 import sys
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -753,6 +757,323 @@ def html_to_rtf(html: str, styles=None, base_dir=None) -> str:
 	return to_rtf(parse_html(html), styles, base_dir)
 
 
+# ---------------------------------------------------------------- blocks -> DOCX
+#
+# Word's .docx, for Google Docs, which turns one into a Doc more faithfully than any other
+# format it reads (fonts, indents, borders, shading, pictures). The same blocks and layout
+# rules as the RTF export, written as WordprocessingML. Each box (email, journal, code,
+# picture) is kept on one page where it fits: its paragraphs keep with the next and aren't
+# split, and Word and Docs let a box longer than a page run on regardless.
+
+_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+_WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+_A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+_PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
+_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+EMU_PER_INCH = 914400
+DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+
+def _x(text: str) -> str:
+	"""Text for XML: escaped, without the control characters XML doesn't allow."""
+	return htmllib.escape(re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text), quote=True)
+
+
+def _hex(color: str) -> str:
+	return color.lstrip('#').upper()
+
+
+class _DocxBuilder:
+	def __init__(self, styles, base_dir=None):
+		self.base_dir = Path(base_dir) if base_dir else None
+		self.styles = styles
+		self.blocks = styles['blocks']
+		self.senders = {sender_key(s['name']): s['color'] for s in load_senders(base_dir)} if base_dir else {}
+		self.out = []
+		self.space_above = 0  # the space after the paragraph written last, in points
+		self.footnotes = {}  # footnote ID -> number, filled in as the markers are written
+		self.media = []  # (file name, bytes) of the pictures
+
+	# -- text
+
+	def text(self, text, keep_hyphens=False):
+		"""A run's content: text, line breaks, tabs, and the T-junction hyphens made non-breaking."""
+		nobreak = set() if keep_hyphens else {m.end(1) for m in SHORT_PREFIX_HYPHEN.finditer(text)}
+		out, pending = [], []
+
+		def flush():
+			if pending:
+				out.append(f'<w:t xml:space="preserve">{_x("".join(pending))}</w:t>')
+				pending.clear()
+		for i, char in enumerate(text):
+			if char in '\n\t' or i in nobreak:
+				flush()
+				out.append({'\n': '<w:br/>', '\t': '<w:tab/>'}.get(char, '<w:noBreakHyphen/>'))
+			else:
+				pending.append(char)
+		flush()
+		return ''.join(out)
+
+	def run(self, content, font, size, bold=False, italic=False, color=None, superscript=False):
+		props = [f'<w:rFonts w:ascii="{_x(font)}" w:hAnsi="{_x(font)}" w:cs="{_x(font)}" w:eastAsia="{_x(font)}"/>']
+		if bold:
+			props.append('<w:b/><w:bCs/>')
+		if italic:
+			props.append('<w:i/><w:iCs/>')
+		if color:
+			props.append(f'<w:color w:val="{_hex(color)}"/>')
+		props.append(f'<w:sz w:val="{round(size * 2)}"/><w:szCs w:val="{round(size * 2)}"/>')
+		if superscript:
+			props.append('<w:vertAlign w:val="superscript"/>')
+		return f'<w:r><w:rPr>{"".join(props)}</w:rPr>{content}</w:r>'
+
+	def runs(self, runs, style, typeset=True, font=None, bold=None, color=None):
+		"""Runs of text. typeset=False is for code, which goes out exactly as written."""
+		font = font or style['font']
+		bold = style.get('bold') if bold is None else bold
+		color = color or style.get('color')
+		inline_code = self.styles['inline_code']
+		out = []
+		for text, marks in plain_edge_spaces(space_quotes(runs)) if typeset else runs:
+			if 'fnref' in marks:
+				number = self.footnotes.setdefault(text, len(self.footnotes) + 1)
+				marker = footnote_text(self.blocks['footnotes']['marker'], number)
+				out.append(self.run(self.text(marker, True), font, style['size'], bold, style.get('italic'), color, True))
+				continue
+			code = 'code' in marks
+			out.append(self.run(
+				self.text(text, keep_hyphens=code or not typeset),
+				inline_code['font'] if code else font, style['size'],
+				bold=bold or 'b' in marks or (code and inline_code.get('bold')),
+				italic=bool(style.get('italic')) != ('i' in marks),  # emphasis inside italic text goes upright
+				color=color))
+		return ''.join(out)
+
+	# -- paragraphs
+
+	def para(self, style, content, before=0, after=0, keep_next=None, keep_lines=False, page_break=False,
+			borders='', fill=None, tabs='', first_line=None):
+		# Space between two blocks is the larger of the first one's "after" and the second
+		# one's "before", not their sum. Word adds them, so ask only for the difference.
+		before = max(0, (before or 0) - self.space_above)
+		self.space_above = after or 0
+		props = []  # in the order the format requires
+		if style.get('keep_with_next') if keep_next is None else keep_next:
+			props.append('<w:keepNext/>')
+		if keep_lines:
+			props.append('<w:keepLines/>')
+		if page_break:
+			props.append('<w:pageBreakBefore/>')
+		props.append(borders)
+		if fill:
+			props.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{_hex(fill)}"/>')
+		props.append(tabs)
+		props.append(f'<w:spacing w:before="{_twips_pt(before)}" w:after="{_twips_pt(after)}" w:line="240" w:lineRule="auto"/>')
+		first = style.get('first_line_in') if first_line is None else first_line
+		indent = f'w:left="{_twips_in(style.get("indent_in"))}" w:right="{_twips_in(style.get("right_indent_in"))}"'
+		if first:
+			indent += f' w:hanging="{_twips_in(-first)}"' if first < 0 else f' w:firstLine="{_twips_in(first)}"'
+		props.append(f'<w:ind {indent}/>')
+		if style.get('align') == 'center':
+			props.append('<w:jc w:val="center"/>')
+		self.out.append(f'<w:p><w:pPr>{"".join(props)}</w:pPr>{content}</w:p>')
+
+	@staticmethod
+	def box(color, width_pt, gap_pt):
+		"""The same border on all four sides: Word and Docs join neighbours that share it into one box."""
+		size, gap = max(2, round((width_pt or 0) * 8)), min(31, round(gap_pt or 0))
+		sides = ''.join(
+			f'<w:{side} w:val="single" w:sz="{size}" w:space="{gap}" w:color="{_hex(color)}"/>'
+			for side in ('top', 'left', 'bottom', 'right'))
+		return f'<w:pBdr>{sides}</w:pBdr>'
+
+	def shading(self, style):
+		"""A box on its own background (journals, code), as for emails: border and fill in its colour."""
+		if not style.get('background'):
+			return {}
+		return {'borders': self.box(style['background'], 0.75, style.get('box_padding')), 'fill': style['background']}
+
+	def container(self, style, paras, first_before, **extra):
+		"""Paragraphs of an email or journal, kept together on one page if they fit."""
+		for i, runs in enumerate(paras):
+			last = i == len(paras) - 1
+			self.para(
+				style, self.runs(runs, style), before=first_before if i == 0 else 0,
+				after=style.get('space_after') if last else style.get('para_spacing'),
+				keep_next=not last, keep_lines=True, **extra)
+
+	def email(self, block, style):
+		sender = sender_key(''.join(text for text, _ in block['from']))
+		color = self.senders.get(sender) or style.get('default_color') or '#000000'
+		paper = text_color_on(color)
+		borders = self.box(color, style.get('border_width', 1), style.get('box_padding'))
+		font, bold = style.get('header_font') or style['font'], style.get('header_bold')
+		label = lambda text: self.run(self.text(text, True), font, style['size'], bold, False, paper)
+		header = (
+			label(style['from_label']) + self.runs(block['from'], style, font=font, bold=bold, color=paper)
+			+ label(style['to_label']) + self.runs(block['to'], style, font=font, bold=bold, color=paper))
+		self.para(
+			{**style, 'italic': False}, header, before=style.get('space_before'),
+			keep_next=True, keep_lines=True, borders=borders, fill=color)
+		self.container(style, block['paras'], first_before=0, borders=borders)
+
+	def picture(self, src, style, text_style):
+		data = None
+		if self.base_dir and src and IMAGE_SRC_RE.match(src):
+			try:
+				data = (self.base_dir / src).read_bytes()
+			except OSError:
+				pass
+		info = data and image_info(data)
+		if not info:
+			return self.run(self.text(f'[missing picture: {src}]', True), text_style['font'], text_style['size'])
+		kind, width, height = info
+		width_in = min(width / SCREEN_DPI, style.get('max_width_in') or width / SCREEN_DPI)
+		height_in = width_in * height / width
+		n = len(self.media) + 1
+		name = f'image{n}.{"png" if kind == "png" else "jpeg"}'
+		self.media.append((name, data))
+		cx, cy = round(width_in * EMU_PER_INCH), round(height_in * EMU_PER_INCH)
+		return (
+			f'<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+			f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{n}" name="Picture {n}"/>'
+			f'<a:graphic xmlns:a="{_A}"><a:graphicData uri="{_PIC}"><pic:pic xmlns:pic="{_PIC}">'
+			f'<pic:nvPicPr><pic:cNvPr id="{n}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
+			f'<pic:blipFill><a:blip r:embed="rIdImage{n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+			f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+			f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+			f'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
+
+	def figure(self, block):
+		style, body = self.blocks['figure'], self.blocks['body']
+		text = {
+			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
+			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
+		captioned = any(t.strip() for t, _ in block['runs'])
+		self.para(
+			text, self.picture(block['src'], style, text), before=style.get('space_before'),
+			after=style.get('caption_gap') if captioned else style.get('space_after'),
+			keep_next=captioned, keep_lines=True, first_line=0)
+		if captioned:
+			self.para(text, self.runs(block['runs'], text), after=style.get('space_after'), first_line=0)
+
+	def notes(self, block):
+		"""The footnotes on a page of their own, numbered like a list (see _RtfBuilder.notes)."""
+		style = self.blocks['footnotes']
+		notes = sorted(
+			((self.footnotes[note['id']], note) for note in block['notes'] if note['id'] in self.footnotes),
+			key=lambda pair: pair[0])
+		if not notes:
+			return
+		heading = self.run(self.text(style['heading'], True), style['font'], style['size'], style.get('heading_bold'))
+		self.para(
+			{**style, 'indent_in': 0}, heading, before=style.get('space_before'),
+			after=style.get('space_after'), keep_next=True, page_break=True)
+		hang = style.get('indent_in') or 0
+		tabs = f'<w:tabs><w:tab w:val="right" w:pos="{max(0, _twips_in(hang) - 100)}"/></w:tabs>'
+		for number, note in notes:
+			tab = self.run('<w:tab/>', style['font'], style['size'])
+			label = self.run(
+				self.text(footnote_text(style['label'], number), True), style['font'], style['size'], style.get('label_bold'))
+			paras = note['paras'] or [[]]
+			for i, runs in enumerate(paras):
+				last = i == len(paras) - 1
+				after = style.get('space_after') if last else style.get('para_spacing')
+				if i == 0:
+					self.para(
+						style, tab + label + tab + self.runs(runs, style), after=after,
+						keep_next=not last, tabs=tabs, first_line=-hang)
+				else:
+					self.para(style, self.runs(runs, style), after=after, keep_next=not last, first_line=0)
+
+	def block(self, block):
+		kind = block['type']
+		if kind == 'figure':
+			return self.figure(block)
+		if kind == 'footnotes':
+			return self.notes(block)
+		style = self.blocks[kind]
+		before, after = style.get('space_before'), style.get('space_after')
+		if kind == 'dinkus':
+			symbol = style.get('symbol_font') or style['font']
+			content = ''.join(
+				self.run(self.text(c, True), style['font'] if c == ' ' else symbol, style['size']) for c in style['text'])
+			self.para(style, content, before, after)
+		elif kind == 'email':
+			self.email(block, style)
+		elif kind == 'journal':
+			self.container(style, block['paras'], first_before=before, **self.shading(style))
+		elif kind == 'code':
+			self.para(
+				style, self.runs(block['runs'], style, typeset=False), before, after,
+				keep_lines=True, **self.shading(style))
+		else:
+			self.para(style, self.runs(block['runs'], style), before, after)
+
+	def document(self, blocks) -> bytes:
+		for block in blocks:
+			self.block(block)
+		page, body = self.styles['page'], self.blocks['body']
+		margin = _twips_in(page['margin_in'])
+		section = (
+			f'<w:sectPr><w:pgSz w:w="{_twips_in(page["width_in"])}" w:h="{_twips_in(page["height_in"])}"/>'
+			f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" '
+			f'w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>')
+		xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+		document = (
+			f'{xml}<w:document xmlns:w="{_W}" xmlns:r="{_R}" xmlns:wp="{_WP}"><w:body>'
+			+ ''.join(self.out) + section + '</w:body></w:document>')
+		font = _x(body['font'])
+		styles = (
+			f'{xml}<w:styles xmlns:w="{_W}"><w:docDefaults><w:rPrDefault><w:rPr>'
+			f'<w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}" w:eastAsia="{font}"/>'
+			f'<w:sz w:val="{round(body["size"] * 2)}"/><w:szCs w:val="{round(body["size"] * 2)}"/><w:lang w:val="en-US"/>'
+			f'</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>'
+			f'</w:pPr></w:pPrDefault></w:docDefaults>'
+			f'<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>')
+		relations = (
+			f'{xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+			f'<Relationship Id="rIdStyles" Type="{_REL}/styles" Target="styles.xml"/>'
+			+ ''.join(
+				f'<Relationship Id="rIdImage{n}" Type="{_REL}/image" Target="media/{name}"/>'
+				for n, (name, _) in enumerate(self.media, 1))
+			+ '</Relationships>')
+		content_types = (
+			f'{xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+			'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+			'<Default Extension="xml" ContentType="application/xml"/>'
+			'<Default Extension="png" ContentType="image/png"/>'
+			'<Default Extension="jpeg" ContentType="image/jpeg"/>'
+			'<Override PartName="/word/document.xml" '
+			'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+			'<Override PartName="/word/styles.xml" '
+			'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+			'</Types>')
+		package = (
+			f'{xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+			f'<Relationship Id="rId1" Type="{_REL}/officeDocument" Target="word/document.xml"/></Relationships>')
+		buffer = io.BytesIO()
+		with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as docx:
+			docx.writestr('[Content_Types].xml', content_types)
+			docx.writestr('_rels/.rels', package)
+			docx.writestr('word/document.xml', document)
+			docx.writestr('word/styles.xml', styles)
+			docx.writestr('word/_rels/document.xml.rels', relations)
+			for name, data in self.media:
+				docx.writestr(f'word/media/{name}', data)
+		return buffer.getvalue()
+
+
+def to_docx(blocks: list[dict], styles=None, base_dir=None) -> bytes:
+	"""base_dir is the folder the document lives in; pictures are found relative to it."""
+	return _DocxBuilder(styles or load_styles(), base_dir).document(blocks)
+
+
+def html_to_docx(html: str, styles=None, base_dir=None) -> bytes:
+	return to_docx(parse_html(html), styles, base_dir)
+
+
 # ---------------------------------------------------------------- styles -> CSS
 
 def _generic(font):
@@ -929,6 +1250,71 @@ def book_css(senders=(), styles=None) -> str:
 		+ to_css(styles, root='body', chrome=False) + '\n'.join(rules) + ('\n' if rules else '')
 		# last, so it wins over the screen rules for the footnotes above
 		+ '@media print { body div.footnotes { margin-top: 0; padding-top: 0; border-top: 0; break-before: page; } }\n')
+
+
+# ---------------------------------------------------------------- printable page
+#
+# The document as one page that stands alone, for printing or saving as PDF: book.css (the
+# same look the editor has, from styles.json), the fonts and pictures inside it, and print
+# rules for the page size, margins and page breaks.
+
+FONTS_DIR = Path(__file__).parent / 'vendor' / 'fonts'
+_FONT_URL = re.compile(r'url\("/fonts/([\w.\-]+)"\)')
+_IMG_SRC = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")')
+
+
+def _embedded_fonts() -> str:
+	"""The editor's own fonts as CSS, the font files inside it."""
+	try:
+		css = (FONTS_DIR / 'fonts.css').read_text(encoding='utf-8')
+	except OSError:
+		return ''
+
+	def inline(match):
+		try:
+			data = (FONTS_DIR / match.group(1)).read_bytes()
+		except OSError:
+			return match.group(0)
+		return f'url("data:font/woff2;base64,{base64.b64encode(data).decode("ascii")}")'
+	return _FONT_URL.sub(inline, css)
+
+
+def _print_css(page) -> str:
+	return (
+		f"@page {{ size: {page['width_in']}in {page['height_in']}in; margin: {page['margin_in']}in; }}\n"
+		'@media print {\n'
+		'\tbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n'
+		'\tbody h1, body h2 { break-after: avoid; }\n'
+		'\t/* a box stays on one page if it fits; a longer one runs on regardless */\n'
+		'\tbody div.email, body div.journal, body pre, body figure, body div.footnote { break-inside: avoid; }\n'
+		'}\n')
+
+
+def printable_html(document: str, base_dir, styles=None, fallback_title='', print_now=False) -> str:
+	"""A saved document as a page that stands alone. print_now opens the print dialog once it has loaded."""
+	styles = styles or load_styles()
+	base_dir = Path(base_dir)
+	html = wrap_document(body_of(document), fallback_title=fallback_title)
+
+	def embed(match):
+		src = htmllib.unescape(match.group(2))
+		if not IMAGE_SRC_RE.match(src):
+			return match.group(0)
+		try:
+			data = (base_dir / src).read_bytes()
+		except OSError:
+			return match.group(0)
+		info = image_info(data)
+		if not info:
+			return match.group(0)
+		kind = 'image/png' if info[0] == 'png' else 'image/jpeg'
+		return f'{match.group(1)}data:{kind};base64,{base64.b64encode(data).decode("ascii")}{match.group(3)}'
+	html = _IMG_SRC.sub(embed, html)
+	css = _embedded_fonts() + book_css(load_senders(base_dir), styles) + _print_css(styles['page'])
+	html = html.replace(f'<link rel="stylesheet" href="{BOOK_CSS}">', f'<style>\n{css}</style>')
+	if print_now:
+		html = html.replace('</body>', '<script>addEventListener("load", () => print())</script>\n</body>')
+	return html
 
 
 if __name__ == '__main__':

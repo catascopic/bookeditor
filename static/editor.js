@@ -1313,20 +1313,41 @@ async function save() {
 	}
 }
 
-// Export RTF: ask where to put it (the browser's Save dialog, which remembers the folder used
-// last time), save the document, have the server turn it into RTF, and write that there.
+// ---- printing and exporting
+//
+// The master copy is the document's own HTML in the folder. From it come: a printout or PDF
+// (the print view: US Letter pages, looking as the document does here); the same page as a
+// file that stands alone; a .docx, the format Google Docs converts most faithfully; and RTF.
+
+// Print / Save as PDF: the print view in a new tab, which opens the print dialog itself.
+async function printDocument() {
+	// the tab is opened now, while this still counts as the user's click: later, it would be a pop-up
+	const view = window.open('about:blank', '_blank')
+	if (!(await save())) return view?.close()
+	if (!view) return say('The print view was blocked. Allow pop-ups for this page, then try again.', true)
+	view.location = `/print/${encodeURIComponent(currentFile)}`
+	say('Print view opened. To make a PDF, choose Save as PDF in the print dialog.')
+}
+
+const EXPORTS = {
+	html: { ext: '.html', type: 'text/html', description: 'Web page' },
+	docx: { ext: '.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', description: 'Word document' },
+	rtf: { ext: '.rtf', type: 'application/rtf', description: 'Rich Text Format' },
+}
+
+// Export: ask where to put the file (the browser's Save dialog, which remembers the folder
+// used last time), save the document, have the server make the file, and write it there.
 // A browser without the dialog (Firefox) downloads the file instead.
-async function exportRtf() {
-	if (!currentFile) return
-	const suggestedName = currentFile.replace(/\.html$/i, '.rtf')
+async function exportAs(format) {
+	const { ext, type, description } = EXPORTS[format]
+	if (!currentFile) return save() // which asks for a name first
+	const suggestedName = currentFile.replace(/\.html$/i, ext)
 	let target = null
 	if (window.showSaveFilePicker) {
 		try {
 			// asked first, while this still counts as the user's click: only then may the dialog open
 			target = await window.showSaveFilePicker({
-				id: 'rtf-export',
-				suggestedName,
-				types: [{ description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } }],
+				id: `export-${format}`, suggestedName, types: [{ description, accept: { [type]: [ext] } }],
 			})
 		} catch (error) {
 			if (error.name === 'AbortError') return say('Export cancelled')
@@ -1335,14 +1356,14 @@ async function exportRtf() {
 	}
 	if (!(await save())) return
 	try {
-		const rtf = await (await api('POST', `/api/export/${encodeURIComponent(currentFile)}`)).blob()
+		const file = await (await api('POST', `/api/export/${encodeURIComponent(currentFile)}?format=${format}`)).blob()
 		if (target) {
-			const file = await target.createWritable()
-			await file.write(rtf)
-			await file.close()
-			say(`Exported ${target.name}`)
+			const writer = await target.createWritable()
+			await writer.write(file)
+			await writer.close()
+			say(`Exported ${target.name}` + (format === 'docx' ? '. In Google Drive, upload it and choose Open with Google Docs.' : ''))
 		} else {
-			const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(rtf), download: suggestedName })
+			const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: suggestedName })
 			link.click()
 			setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 			say(`Exported ${suggestedName} to your downloads`)
@@ -1547,7 +1568,10 @@ $('import-file').addEventListener('change', async event => {
 $('import-report-close').addEventListener('click', () => showImportReport(null))
 
 $('save').addEventListener('click', save)
-$('export').addEventListener('click', exportRtf)
+$('print').addEventListener('click', printDocument)
+for (const item of document.querySelectorAll('[data-export]')) {
+	item.addEventListener('click', () => exportAs(item.dataset.export))
+}
 $('new').addEventListener('click', newFile)
 $('open').addEventListener('click', showOpenDialog)
 $('doc-name').addEventListener('focus', event => event.target.select())
@@ -1599,6 +1623,10 @@ document.addEventListener('keydown', event => {
 	if (event.key.toLowerCase() === 'o' && !event.shiftKey) {
 		event.preventDefault()
 		showOpenDialog()
+	}
+	if (event.key.toLowerCase() === 'p' && !event.shiftKey) {
+		event.preventDefault() // the print view, rather than a printout of the editor itself
+		printDocument()
 	}
 	// zoom the page rather than the whole window, as the browser would
 	const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[event.code]

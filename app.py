@@ -4,7 +4,8 @@
 
 then open http://127.0.0.1:8765 in a browser.  The server restarts itself when a .py file
 changes, and on Ctrl+C (press it twice to quit).  Documents are the .html files in the folder
-(default: documents).  "Export RTF" asks where to save the .rtf.
+(default: documents).  The File menu prints (or saves a PDF), and exports a page that stands
+alone (.html), a .docx for Google Docs, or RTF, each saved wherever you choose.
 """
 import argparse
 import json
@@ -183,20 +184,40 @@ def import_rtf():
 	return jsonify(html=bookdoc.blocks_to_html(blocks), report=report.to_dict())
 
 
+# ?format= for /api/export: (media type, document text and path -> the file's bytes)
+EXPORTS = {
+	'html': ('text/html', lambda html, path: bookdoc.printable_html(html, path.parent, fallback_title=path.stem).encode('utf-8')),
+	'docx': (bookdoc.DOCX_TYPE, lambda html, path: bookdoc.html_to_docx(html, base_dir=path.parent)),
+	'rtf': ('application/rtf', lambda html, path: bookdoc.html_to_rtf(html, base_dir=path.parent).encode('ascii')),
+}
+
+
 @app.post('/api/export/<name>')
 def export_doc(name):
-	"""The document as RTF. The editor saves it wherever the user chooses; nothing is written here."""
+	"""The document as a printable page, a .docx or RTF. The editor saves it where the user chooses."""
 	path = doc_path(name)
 	if not path.exists():
 		abort(404)
-	rtf = bookdoc.html_to_rtf(path.read_text(encoding='utf-8'), base_dir=path.parent)
-	return Response(rtf.encode('ascii'), mimetype='application/rtf')
+	if request.args.get('format', 'rtf') not in EXPORTS:
+		abort(400, 'unknown format')
+	kind, make = EXPORTS[request.args.get('format', 'rtf')]
+	return Response(make(path.read_text(encoding='utf-8'), path), mimetype=kind)
+
+
+@app.get('/print/<name>')
+def print_doc(name):
+	"""The document as a page to print or save as PDF; the print dialog opens once it has loaded."""
+	path = doc_path(name)
+	if not path.exists():
+		abort(404)
+	html = bookdoc.printable_html(path.read_text(encoding='utf-8'), path.parent, fallback_title=path.stem, print_now=True)
+	return Response(html, mimetype='text/html')
 
 
 @app.after_request
 def no_cache(response):
 	# the documents folder changes as you work (chapters, book.css), so it is never cached either
-	live = ('/api', '/styles.css', '/static', '/images', '/documents')
+	live = ('/api', '/styles.css', '/static', '/images', '/documents', '/print')
 	response.headers['Cache-Control'] = 'no-store' if request.path.startswith(live) or request.path == '/' else 'max-age=86400'
 	return response
 
