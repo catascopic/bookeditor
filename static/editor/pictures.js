@@ -173,7 +173,7 @@ async function uploadPicture(file) {
 		const response = await api('POST', `/api/image?name=${encodeURIComponent(file.name || 'picture')}`, file)
 		return (await response.json()).src
 	} catch (error) {
-		say(error.message.startsWith('415') ? 'Only PNG and JPEG pictures can be used' : `Could not add picture: ${error.message}`, true)
+		say(error.status === 415 ? 'Only PNG and JPEG pictures can be used' : `Could not add picture: ${error.message}`, true)
 		return null
 	}
 }

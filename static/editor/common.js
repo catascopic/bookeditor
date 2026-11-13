@@ -27,13 +27,13 @@ export function say(message, isError = false) {
 	$('status-message').classList.toggle('error', isError)
 }
 
-// The response to a request, or an error starting with its status ("409 …"), saying why if
-// the server did (as JSON: { error })
+// The response to a request; or an error with the response's status (error.status) and a
+// message saying why, if the server did (as JSON: { error }), or else the status.
 export async function api(method, url, body) {
 	const response = await fetch(url, { method, body })
 	if (!response.ok) {
 		const why = await response.json().then(data => data.error, () => null)
-		throw new Error(`${response.status} ${why || response.statusText}`)
+		throw Object.assign(new Error(why || `${response.status} ${response.statusText}`), { status: response.status })
 	}
 	return response
 }

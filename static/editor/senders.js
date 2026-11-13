@@ -105,11 +105,7 @@ export async function saveSenders() {
 		.map(row => ({ color: row.children[0].value, name: row.children[1].value.trim() }))
 		.filter(sender => sender.name)
 	try {
-		const response = await fetch('/api/senders', {
-			method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(list),
-		})
-		if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
-		senders = (await response.json()).senders
+		senders = (await (await api('PUT', '/api/senders', JSON.stringify(list))).json()).senders
 		editor.view.dispatch(editor.state.tr) // redraw the emails in their new colours
 		say('Senders saved')
 	} catch (error) {

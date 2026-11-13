@@ -25,6 +25,7 @@ from flask import jsonify, request, send_from_directory
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent.parent))
 import app  # noqa: E402  (the editor's server, run here on the test folder)
+import bookdoc  # noqa: E402
 from tests.support import PICTURES, SAMPLE, SENDERS, png  # noqa: E402
 
 EXPECTED = HERE / 'expected.json'
@@ -58,6 +59,12 @@ def add_smoke_test(response):
 		page = response.get_data(as_text=True)
 		response.set_data(page.replace('</body>', f'<script type="module" src="{SMOKE}smoke.js"></script>\n</body>'))
 	return response
+
+
+@app.app.get(f'{SMOKE}sample-as-written')
+def sample_as_written():
+	"""The sample as bookdoc writes it: what the editor's save of it should come to, exactly."""
+	return bookdoc.document_html(bookdoc.parse_html(SAMPLE), 'Sample', base_dir=app.docs_dir)
 
 
 @app.app.get(f'{SMOKE}<path:name>')

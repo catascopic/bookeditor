@@ -18,9 +18,10 @@ export function refreshToolbar() {
 			currentItem = button.closest('#style-menu') ? button : null
 		}
 	}
+	// A note's paragraphs count as body text above, but a footnote has no styles of its own.
+	if (inFootnote()) [current, currentItem] = ['Footnote', null]
 	// The style button names the style the cursor is in, drawn in that style's own font.
 	const look = currentItem ? getComputedStyle(currentItem) : null
-	if (inFootnote()) current = 'Footnote'
 	$('style-current').textContent = currentItem?.firstChild.textContent || current || 'No style'
 	Object.assign($('style-current').style, {
 		fontFamily: look?.fontFamily ?? '', fontWeight: look?.fontWeight ?? '', fontStyle: look?.fontStyle ?? '',

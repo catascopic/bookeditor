@@ -116,7 +116,7 @@
 		"markerClick": "A note of one paragraph.",
 		"backClick": "A wide picture, thre",
 		"inNoteFootnoteDisabled": true,
-		"inNoteStatus": "Body"
+		"inNoteStatus": "Footnote"
 	},
 	"pictures": {
 		"lone": {
@@ -306,7 +306,8 @@
 	},
 	"save": [
 		"Saved TIME",
-		"Sample"
+		"Sample",
+		"file as written"
 	],
 	"importRtf": {
 		"summary": "23 paragraphs: 23 match, 0 need a style.",

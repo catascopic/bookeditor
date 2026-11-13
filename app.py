@@ -220,7 +220,8 @@ def import_rtf():
 	return jsonify(html=bookdoc.blocks_to_html(blocks), report=report.to_dict())
 
 
-# ?format= for /api/export: (media type, document text and path -> the file's bytes)
+# ?format= for /api/export: (media type, document text and path -> the file's bytes). The
+# editor's Save dialog names the same formats and types (EXPORTS in static/editor/documents.js).
 EXPORTS = {
 	'html': ('text/html', lambda html, path: bookdoc.printable_html(html, path.parent, fallback_title=path.stem).encode('utf-8')),
 	'docx': (bookdoc.DOCX_TYPE, lambda html, path: bookdoc.html_to_docx(html, base_dir=path.parent)),

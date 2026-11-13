@@ -157,7 +157,7 @@ export async function commitName() {
 	try {
 		await api('POST', `/api/rename/${encodeURIComponent(currentFile)}?to=${encodeURIComponent(name + '.html')}`)
 	} catch (error) {
-		say(error.message.startsWith('409') ? `There is already a document called \u201c${name}\u201d.` : `Could not rename: ${error.message}`, true)
+		say(error.status === 409 ? `There is already a document called \u201c${name}\u201d.` : `Could not rename: ${error.message}`, true)
 		field.value = old
 		return
 	}
@@ -198,6 +198,8 @@ export async function printDocument() {
 	say('Print view opened. To make a PDF, choose Save as PDF in the print dialog.')
 }
 
+// What the Save dialog offers for each format (the server makes the files: EXPORTS in app.py,
+// whose media types these must match).
 const EXPORTS = {
 	html: { ext: '.html', type: 'text/html', description: 'Web page' },
 	docx: { ext: '.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', description: 'Word document' },
@@ -255,7 +257,7 @@ async function saveNew() {
 	try {
 		await api('PUT', `/api/doc/${encodeURIComponent(name + '.html')}?new=1`, editor.getHTML())
 	} catch (error) {
-		say(error.message.startsWith('409')
+		say(error.status === 409
 			? `There is already a document called \u201c${name}\u201d. Choose another name.`
 			: `Save failed: ${error.message}`, true)
 		field.focus()
@@ -331,9 +333,7 @@ export async function importRtf(file) {
 	const name = file.name.replace(/\.rtf$/i, '')
 	let result
 	try {
-		const response = await fetch(`/api/import?name=${encodeURIComponent(name)}`, { method: 'POST', body: file })
-		result = await response.json()
-		if (!response.ok) throw new Error(result.error || response.statusText)
+		result = await (await api('POST', `/api/import?name=${encodeURIComponent(name)}`, file)).json()
 	} catch (error) {
 		return say(`Could not import ${file.name}: ${error.message}`, true)
 	}

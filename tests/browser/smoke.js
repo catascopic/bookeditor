@@ -297,7 +297,10 @@ async function run() {
 	})
 	await step('save', async () => {
 		$('save').click(); await wait(400)
-		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title]
+		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample
+		const saved = await (await fetch('/documents/Sample.html', { cache: 'no-store' })).text()
+		const written = await (await fetch('/api/smoke/sample-as-written')).text()
+		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
 	})
 	await step('importRtf', async () => {
 		const rtf = await (await fetch('/api/export/Sample.html?format=rtf', { method: 'POST' })).blob()

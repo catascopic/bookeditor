@@ -184,4 +184,5 @@ if (files.length) {
 	newFile()
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
-window.bookEditor = { get editor() { return editor }, addPicture, importRtf } // handy in the browser console
+// for the browser smoke test (tests/browser/smoke.js), and handy in the browser console
+window.bookEditor = { get editor() { return editor }, addPicture, importRtf }
