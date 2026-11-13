@@ -753,7 +753,7 @@ const Figure = Node.create({
 			const sizeName = document.createElement('span')
 			const sizeField = Object.assign(document.createElement('input'), {
 				type: 'text', inputMode: 'decimal', spellcheck: false, autocomplete: 'off',
-				title: 'Width in inches, then Enter. Up and Down arrows: 0.1in bigger or smaller (with Shift, 0.5in).',
+				title: 'Width in inches, then Enter. Up and Down arrows: to the next 0.1in (with Shift, the next 0.5in).',
 			})
 			size.append(sizeName, sizeField, document.createTextNode('in'))
 			frame.append(image, remove, size, resize)
@@ -879,11 +879,15 @@ const Figure = Node.create({
 			}
 			sizeField.addEventListener('keydown', event => {
 				if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-					// a step bigger or smaller (Shift: a bigger step), drawn at once
+					// up or down to the next whole step (0.1in; with Shift, 0.5in), drawn at once: 1.23
+					// goes to 1.3 or 1.2. (Worked in hundredths of an inch, which add up exactly.)
 					event.preventDefault()
-					const step = (event.shiftKey ? 0.5 : 0.1) * (event.key === 'ArrowUp' ? 1 : -1)
-					const now = image.offsetWidth / 96
-					const width = Math.min(Math.max((now + step) * 96, 48), room(row()))
+					const step = event.shiftKey ? 50 : 10
+					const now = Math.round(image.offsetWidth / 96 * 100)
+					const next = event.key === 'ArrowUp'
+						? (Math.floor(now / step) + 1) * step
+						: (Math.ceil(now / step) - 1) * step
+					const width = Math.min(Math.max(next / 100 * 96, 48), room(row()))
 					if (Math.abs(width - image.offsetWidth) >= 0.5) setWidth(width)
 				} else if (event.key === 'Enter') {
 					event.preventDefault()
