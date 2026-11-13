@@ -225,6 +225,38 @@ def tidy_html(html: str) -> str:
 	return _BLOCK_BREAK.sub(r'\1\n', html.strip()) if html.strip() else '<p></p>\n'
 
 
+# ---------------------------------------------------------------- typography
+
+QUOTE_GAP = '\u202f'  # narrow no-break space
+_DOUBLE, _SINGLE = '\u201c\u201d', '\u2018\u2019'
+_QUOTES_TOUCHING = re.compile(f'(?<=[{_DOUBLE}])(?=[{_SINGLE}])|(?<=[{_SINGLE}])(?=[{_DOUBLE}])')
+
+
+def _quote_kind(char):
+	return 'double' if char in _DOUBLE else 'single' if char in _SINGLE else None
+
+
+def space_quotes(runs):
+	"""runs with a thin no-break space wherever a single and a double curly quote touch.
+
+	The editor puts one in as such quotes are typed (“‘ becomes “ ‘); this does the same for
+	text that came another way, also where the two are in differently formatted runs. Quotes
+	already spaced are left as they are, and so are inline code and footnote markers.
+	"""
+	out = []
+	for text, marks in runs:
+		if 'code' in marks or 'fnref' in marks:
+			out.append((text, marks))
+			continue
+		text = _QUOTES_TOUCHING.sub(QUOTE_GAP, text)
+		if text and out and 'code' not in out[-1][1] and 'fnref' not in out[-1][1] and out[-1][0]:
+			before, after = _quote_kind(out[-1][0][-1]), _quote_kind(text[0])
+			if before and after and before != after:
+				text = QUOTE_GAP + text
+		out.append((text, marks))
+	return out
+
+
 # ---------------------------------------------------------------- blocks -> HTML
 
 def _marker_html(marker, number) -> str:
@@ -454,9 +486,10 @@ class _RtfBuilder:
 			self.fonts.append(name)
 		return self.fonts.index(name)
 
-	def runs(self, runs, style):
+	def runs(self, runs, style, typeset=True):
+		"""RTF for runs of text. typeset=False is for code, which goes out exactly as written."""
 		parts = []
-		for text, marks in runs:
+		for text, marks in space_quotes(runs) if typeset else runs:
 			if 'fnref' in marks:
 				parts.append(self.marker(text))
 				continue
@@ -638,7 +671,7 @@ class _RtfBuilder:
 		elif kind == 'journal':
 			self.container(style, block['paras'], first_before=before, **self.shading(style))
 		elif kind == 'code':
-			self.para(style, self.runs(block['runs'], style), before, after, **self.shading(style))
+			self.para(style, self.runs(block['runs'], style, typeset=False), before, after, **self.shading(style))
 		else:
 			self.para(style, self.runs(block['runs'], style), before, after)
 
