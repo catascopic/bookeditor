@@ -274,8 +274,10 @@ const FigureRow = Node.create({
 	content: 'figure+',
 	isolating: true,
 	selectable: false,
+	// width: inches for the whole row (chosen with a picture's resize handle); null to fill the column
+	addAttributes: () => ({ width: { default: null, parseHTML: element => parseFloat(/^([\d.]+)in$/.exec(element.style.width)?.[1]) || null, renderHTML: () => ({}) } }),
 	parseHTML: () => [{ tag: 'div.figure-row' }],
-	renderHTML: () => ['div', { class: 'figure-row' }, 0],
+	renderHTML: ({ node }) => ['div', { class: 'figure-row', style: node.attrs.width ? `width: ${node.attrs.width}in` : null }, 0],
 	addProseMirrorPlugins() {
 		return [new Plugin({
 			appendTransaction: (transactions, oldState, state) => {
@@ -691,24 +693,32 @@ const Figure = Node.create({
 			})
 			// Resizing: the width follows the pointer (both edges move, the picture being centred) and
 			// the height follows the width. The style's max_width_in caps it, as the CSS does here.
-			const setWidth = width => {
-				const pos = getPos()
-				editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, null, { ...current().attrs, width }))
+			// A picture in a row resizes the whole row, its pictures staying one height.
+			const target = () => {
+				const $pos = editor.state.doc.resolve(getPos())
+				return $pos.parent.type.name === 'figureRow'
+					? { pos: $pos.before(), node: $pos.parent, dom: dom.closest('.figure-row') }
+					: { pos: getPos(), node: current(), dom: image }
+			}
+			const setWidth = (what, width) => {
+				editor.view.dispatch(editor.state.tr.setNodeMarkup(what.pos, null, { ...what.node.attrs, width }))
 			}
 			resize.addEventListener('mousedown', event => {
 				event.preventDefault()
-				const scale = image.getBoundingClientRect().width / image.offsetWidth || 1 // the page's zoom
-				const startX = event.clientX, startWidth = image.offsetWidth
+				const what = target(), sized = what.dom
+				const scale = sized.getBoundingClientRect().width / sized.offsetWidth || 1 // the page's zoom
+				const startX = event.clientX, startWidth = sized.offsetWidth
+				const least = what.node.type.name === 'figureRow' ? 48 * what.node.childCount : 48
 				const follow = move => {
-					image.style.width = `${Math.max(48, startWidth + 2 * (move.clientX - startX) / scale)}px`
+					sized.style.width = `${Math.max(least, startWidth + 2 * (move.clientX - startX) / scale)}px`
 				}
 				document.addEventListener('mousemove', follow)
 				document.addEventListener('mouseup', () => {
 					document.removeEventListener('mousemove', follow)
-					setWidth(Math.round(image.offsetWidth / 96 * 100) / 100) // as drawn, so within the limit
+					setWidth(what, Math.round(sized.offsetWidth / 96 * 100) / 100) // as drawn, so within the limit
 				}, { once: true })
 			})
-			resize.addEventListener('dblclick', () => setWidth(null))
+			resize.addEventListener('dblclick', () => setWidth(target(), null))
 			remove.addEventListener('mousedown', event => event.preventDefault())
 			remove.addEventListener('click', () => {
 				const pos = getPos()

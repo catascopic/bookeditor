@@ -11,8 +11,8 @@ block per line, using only these shapes:
 	<pre><code>…</code></pre>       code block
 	<figure><img src="images/x.png" style="width: 3in"><figcaption>…</figcaption></figure>   picture with caption
 	(the width is optional: without one, a picture is its own size; either way, no wider than the style allows)
-	<div class="figure-row"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
-	(a row fills the column, its pictures all one height; on save, each <figure> in a row is
+	<div class="figure-row" style="width: 5in"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
+	(a row is centred, as wide as its width or else the column, its pictures all one height; on save, each <figure> in a row is
 	given its share of the width as style="flex: …", from its picture's proportions)
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
@@ -146,7 +146,8 @@ class _DocParser(HTMLParser):
 			elif kind == 'footnote':
 				self.note = {'id': _id_after('fn-', attrs.get('id')), 'paras': []}
 			elif kind == 'figure-row':
-				self.row = {'type': 'figures', 'figures': []}
+				width = re.search(r'(?:^|;)\s*width\s*:\s*([\d.]+)in', attrs.get('style') or '')
+				self.row = {'type': 'figures', 'figures': [], 'width_in': float(width.group(1)) if width else None}
 		elif tag == 'span' and 'footnote-text' in classes:
 			self._open('para')  # an older one-paragraph note
 		elif tag == 'sup' and 'fnref' in classes:
@@ -388,7 +389,8 @@ def blocks_to_html(blocks: list[dict]) -> str:
 		elif kind == 'figure':
 			lines.append(figure_html(block))
 		elif kind == 'figures':
-			lines.append('<div class="figure-row">')
+			width = f' style="width: {block["width_in"]:g}in"' if block.get('width_in') else ''
+			lines.append(f'<div class="figure-row"{width}>')
 			lines += [figure_html(figure) for figure in block['figures']]
 			lines.append('</div>')
 		elif kind == 'footnotes':
@@ -467,7 +469,7 @@ def _tag_sender(match):
 		f'<div class="email-from">{sender}</div>')
 
 
-_FIGURE_ROW = re.compile(r'<div class="figure-row">.*?</div>', re.DOTALL)
+_FIGURE_ROW = re.compile(r'<div class="figure-row"[^>]*>.*?</div>', re.DOTALL)
 _ROW_FIGURE = re.compile(r'<figure>(?=<img\b[^>]*?\bsrc="([^"]*)")')
 
 
@@ -559,13 +561,15 @@ def picture_ratio(base_dir, src) -> float:
 	return info[1] / info[2] if info and info[2] else 1.0
 
 
-def row_widths(figures, base_dir, styles) -> list:
-	"""The width of each picture in a row, in inches. A row fills the text column (less the gaps
-	between its pictures) with its pictures all the same height, so each one's share is in
-	proportion to its width over its height. The same rule as div.figure-row in to_css, so the
-	editor, print and the exports agree."""
+def row_widths(figures, base_dir, styles, row_width_in=None) -> list:
+	"""The width of each picture in a row, in inches. A row is as wide as row_width_in (chosen in
+	the editor) or else the text column, and never wider; less the gaps between its pictures, that
+	is shared out with the pictures all the same height, so each one's share is in proportion to
+	its width over its height. The same rule as div.figure-row in to_css, so the editor, print and
+	the exports agree."""
 	ratios = [picture_ratio(base_dir, figure.get('src')) for figure in figures]
-	room = column_width(styles) - (len(ratios) - 1) * styles['blocks']['figure'].get('row_gap_in', 0.25)
+	width = min(row_width_in or column_width(styles), column_width(styles))
+	room = width - (len(ratios) - 1) * styles['blocks']['figure'].get('row_gap_in', 0.25)
 	return [room * ratio / sum(ratios) for ratio in ratios]
 
 
@@ -719,7 +723,7 @@ class _RtfBuilder:
 			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
 			'align': 'center'}
 		gap = style.get('row_gap_in', 0.25)
-		widths = row_widths(block['figures'], self.base_dir, self.styles)
+		widths = row_widths(block['figures'], self.base_dir, self.styles, block.get('width_in'))
 		before = max(0, (style.get('space_before') or 0) - self.space_above)
 		edges, x = [], 0
 		for width in widths:
@@ -1001,7 +1005,7 @@ class _DocxBuilder:
 			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
 			'align': 'center'}
 		gap = style.get('row_gap_in', 0.25)
-		widths = row_widths(block['figures'], self.base_dir, self.styles)
+		widths = row_widths(block['figures'], self.base_dir, self.styles, block.get('width_in'))
 		before = max(0, (style.get('space_before') or 0) - self.space_above)
 		cells = []
 		for figure, width in zip(block['figures'], widths):
@@ -1329,8 +1333,8 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} figcaption {{ padding: {f.get('caption_gap', 0)}pt {f.get('indent_in', 0)}in 0; }}")
 	# pictures side by side: each its own width, all shrunk together if the row would overflow
 	rules.append(
-		f"{root} div.figure-row {{ display: flex; align-items: flex-start; "
-		f"gap: {f.get('row_gap_in', 0.25)}in; margin: {f.get('space_before', 0)}pt 0 {f.get('space_after', 0)}pt; }}")
+		f"{root} div.figure-row {{ display: flex; align-items: flex-start; max-width: 100%; "
+		f"gap: {f.get('row_gap_in', 0.25)}in; margin: {f.get('space_before', 0)}pt auto {f.get('space_after', 0)}pt; }}")
 	# all one height: each picture's share of the width (flex-grow, from style="flex: …" on each
 	# figure, see _row_shares) is its width over its height; and it fills its share
 	rules.append(f"{root} div.figure-row > figure {{ flex: 1 1 0; min-width: 0; margin: 0; }}")
