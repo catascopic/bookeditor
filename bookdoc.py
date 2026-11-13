@@ -533,7 +533,11 @@ def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles
 		'</html>\n')
 
 
-# ---------------------------------------------------------------- blocks -> RTF
+# ---------------------------------------------------------------- blocks -> word-processor files
+#
+# The RTF and .docx exports lay a document out the same way, in _Builder: the paragraphs,
+# their spacing, what is kept together on a page, the boxes, the pictures and the footnotes.
+# Each format's builder only writes those down in its own markup.
 
 def _twips_in(inches):
 	return round((inches or 0) * 1440)
@@ -541,25 +545,6 @@ def _twips_in(inches):
 
 def _twips_pt(points):
 	return round((points or 0) * 20)
-
-
-def _escape(text: str) -> str:
-	out = []
-	for ch in text:
-		if ch in '\\{}':
-			out.append('\\' + ch)
-		elif ch == '\n':
-			out.append('\\line ')
-		elif ch == '\t':
-			out.append('\\tab ')
-		elif ord(ch) < 128:
-			out.append(ch)
-		else:
-			# \uN takes a signed 16-bit number; characters beyond that go out as a surrogate pair.
-			data = ch.encode('utf-16-le')
-			for i in range(0, len(data), 2):
-				out.append(f"\\u{int.from_bytes(data[i:i + 2], 'little', signed=True)}?")
-	return ''.join(out)
 
 
 def picture_width(pixels: int, chosen_in, styles) -> float:
@@ -630,57 +615,175 @@ def footnote_text(template: str, number) -> str:
 	return template.replace('{n}', str(number))
 
 
-class _RtfBuilder:
+class _Builder:
+	"""A document's blocks laid out as the paragraphs of a word-processor file.
+
+	This decides what the paragraphs are and how they sit: their styles, the space between them
+	(see add), what is kept together on one page, the boxes round emails, journals and code,
+	pictures alone and side by side, and the footnotes. A box is kept on one page if it fits
+	(its paragraphs keep with the next and aren't split); one longer than a page runs on.
+
+	Each format's builder writes it down, with:
+
+		runs(runs, style, typeset, look)          text with its bold, italic, code and markers
+		label(text, style, look, font, bold)      plain text: a label, a heading, a tab
+		paragraph(style, content, before, after, look, **layout)    one paragraph's markup
+		picture_markup(data, info, width_in, height_in)
+		table(widths, gap, rows)                  a borderless table: rows of (align, [cells])
+		finish()                                  the whole file
+
+	look is formatting for a whole paragraph (font, bold, color), which each format puts where
+	it belongs: RTF on the paragraph, .docx on each run. layout is keep_next, keep_lines,
+	page_break, box (colour, border width in points or None for a hairline, padding in
+	points), fill (a background colour) and tab_stop (in twips, right-aligned).
+	"""
+
 	def __init__(self, styles, base_dir=None):
 		self.base_dir = Path(base_dir) if base_dir else None
 		self.styles = styles
 		self.blocks = styles['blocks']
-		self.fonts = []
-		self.colors = []
 		self.senders = {sender_key(s['name']): s['color'] for s in load_senders(base_dir)} if base_dir else {}
 		self.out = []
 		self.space_above = 0  # the space after the paragraph written last, in points
 		self.footnotes = {}  # footnote ID -> number, filled in as the markers are written
 
-	def color(self, color):
-		"""Index of a #rrggbb colour in the RTF colour table (which counts from 1; 0 is 'automatic')."""
-		if color not in self.colors:
-			self.colors.append(color)
-		return self.colors.index(color) + 1
+	def document(self, blocks):
+		for block in blocks:
+			self.block(block)
+		return self.finish()
 
-	def font(self, name):
-		if name not in self.fonts:
-			self.fonts.append(name)
-		return self.fonts.index(name)
+	# -- what every format uses
 
-	def runs(self, runs, style, typeset=True):
-		"""RTF for runs of text. typeset=False is for code, which goes out exactly as written."""
-		parts = []
-		for text, marks in plain_edge_spaces(space_quotes(runs)) if typeset else runs:
-			if 'fnref' in marks:
-				parts.append(self.marker(text))
-				continue
-			codes = ''
-			inline_code = self.styles['inline_code']
-			if 'b' in marks or ('code' in marks and inline_code.get('bold')):
-				codes += '\\b'
-			if 'i' in marks:
-				# emphasis inside already-italic text goes upright
-				codes += '\\i0' if style.get('italic') else '\\i'
-			if 'code' in marks:
-				codes += f"\\f{self.font(inline_code['font'])}"
-			escaped = _escape_text(text) if typeset and 'code' not in marks else _escape(text)
-			parts.append(f'{{{codes} {escaped}}}' if codes else escaped)
-		return ''.join(parts)
+	def spacing(self, before, after):
+		"""The space to ask for before a paragraph. Space between two blocks is the larger of the
+		first one's "after" and the second one's "before", not their sum; word processors add
+		them, so only the difference is asked for."""
+		before = max(0, (before or 0) - self.space_above)
+		self.space_above = after or 0
+		return before
 
-	def marker(self, marker):
-		"""A footnote marker, in superscript.
+	def add(self, style, content, before=0, after=0, look=None, **layout):
+		self.out.append(self.paragraph(style, content, self.spacing(before, after), after, look, **layout))
 
-		Plain text rather than a link to the note: the RTF parser behind the importer reads
-		link text without its formatting, so a linked marker would not come back as one.
-		"""
+	@staticmethod
+	def typeset(runs, typeset=True):
+		"""runs as they are written: with quotes spaced and edge spaces plain, except in code."""
+		return plain_edge_spaces(space_quotes(runs)) if typeset else runs
+
+	def marker_text(self, marker):
+		"""A footnote marker's text ("[3]"); footnotes are numbered as their markers are written."""
 		number = self.footnotes.setdefault(marker, len(self.footnotes) + 1)
-		return f"{{\\super {_escape(footnote_text(self.blocks['footnotes']['marker'], number))}}}"
+		return footnote_text(self.blocks['footnotes']['marker'], number)
+
+	@staticmethod
+	def captioned(runs):
+		return any(text.strip() for text, _ in runs)
+
+	def caption_style(self, held_in=True):
+		"""Captions are centred, in the body's font; held in from both margins, except in a row."""
+		figure, body = self.blocks['figure'], self.blocks['body']
+		style = {'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'), 'align': 'center'}
+		if held_in:
+			style.update(indent_in=figure.get('indent_in'), right_indent_in=figure.get('indent_in'))
+		return style
+
+	def picture(self, src, text_style, chosen_in=None):
+		"""A picture at the width chosen for it (see picture_width), or a note that it's missing."""
+		data, info = load_picture(self.base_dir, src)
+		if not info:
+			return self.label(f'[missing picture: {src}]', text_style)
+		width_in = picture_width(info[1], chosen_in, self.styles)
+		return self.picture_markup(data, info, width_in, width_in * info[2] / info[1])
+
+	# -- the blocks
+
+	def block(self, block):
+		kind = block['type']
+		if kind == 'figure':
+			return self.figure(block)
+		if kind == 'figures':
+			return self.row(block)
+		if kind == 'footnotes':
+			return self.notes(block)
+		style = self.blocks[kind]
+		before, after = style.get('space_before'), style.get('space_after')
+		if kind == 'dinkus':
+			symbol = style.get('symbol_font') or style['font']
+			self.add(style, ''.join(self.label(c, style, font=None if c == ' ' else symbol) for c in style['text']), before, after)
+		elif kind == 'email':
+			self.email(block, style)
+		elif kind == 'journal':
+			self.container(style, block['paras'], first_before=before, **self.shading(style))
+		elif kind == 'code':
+			self.add(style, self.runs(block['runs'], style, typeset=False), before, after, keep_lines=True, **self.shading(style))
+		else:
+			self.add(style, self.runs(block['runs'], style), before, after)
+
+	def shading(self, style):
+		"""A box on its own background (journals, code), made as for emails: a hairline border in
+		the background's colour round every paragraph, the box's padding as the gap, and the
+		paragraph shaded."""
+		if not style.get('background'):
+			return {}
+		layout = {'box': (style['background'], None, style.get('box_padding')), 'fill': style['background']}
+		if style.get('color'):
+			layout['look'] = {'color': style['color']}
+		return layout
+
+	def container(self, style, paras, first_before, look=None, **layout):
+		"""Paragraphs of an email or journal: spaced apart, with the block's own space at the ends."""
+		for i, runs in enumerate(paras):
+			last = i == len(paras) - 1
+			self.add(
+				style, self.runs(runs, style, look=look), first_before if i == 0 else 0,
+				style.get('space_after') if last else style.get('para_spacing'), look,
+				keep_next=not last, keep_lines=True, **layout)
+
+	def email(self, block, style):
+		"""A box in the sender's colour, with From and To on a band of that colour across the top.
+
+		Neither format has boxes as such: each paragraph gets the same border on all four sides,
+		and word processors that honour paragraph borders (Word and Docs do) join neighbours
+		that share one into one box.
+		"""
+		color = self.senders.get(sender_key(_plain(block['from']))) or style.get('default_color') or '#000000'
+		box = (color, style.get('border_width', 1), style.get('box_padding'))
+		look = {'font': style.get('header_font') or style['font'], 'bold': style.get('header_bold'), 'color': text_color_on(color)}
+		header = (
+			self.label(style['from_label'], style, look) + self.runs(block['from'], style, look=look)
+			+ self.label(style['to_label'], style, look) + self.runs(block['to'], style, look=look))
+		self.add(style, header, style.get('space_before'), 0, look, keep_next=True, keep_lines=True, box=box, fill=color)
+		self.container(style, block['paras'], first_before=0, box=box)
+
+	def figure(self, block):
+		style, text = self.blocks['figure'], self.caption_style()
+		captioned = self.captioned(block['runs'])
+		self.add(  # the picture may use the whole column; the caption is held in
+			{**text, 'indent_in': 0, 'right_indent_in': 0}, self.picture(block['src'], text, block.get('width_in')),
+			style.get('space_before'), style.get('caption_gap') if captioned else style.get('space_after'),
+			keep_next=captioned, keep_lines=True)
+		if captioned:
+			self.add(text, self.runs(block['runs'], text), after=style.get('space_after'))
+
+	def row(self, block):
+		"""Pictures side by side: a table without borders, centred and kept on one page. Its first
+		row holds the pictures, standing on one bottom edge; its second, their captions, starting
+		on one line."""
+		style, text = self.blocks['figure'], self.caption_style(held_in=False)
+		figures = block['figures']
+		widths = row_widths(figures, self.base_dir, self.styles)
+		captioned = any(self.captioned(figure['runs']) for figure in figures)
+		before = self.spacing(style.get('space_before'), style.get('space_after'))
+		rows = [('bottom', [
+			dict(
+				style=text, content=self.picture(figure['src'], text, width), before=before,
+				after=style.get('caption_gap') if captioned else style.get('space_after'), keep_next=captioned, keep_lines=True)
+			for figure, width in zip(figures, widths)])]
+		if captioned:
+			rows.append(('top', [
+				dict(style=text, content=self.runs(figure['runs'], text), before=0, after=style.get('space_after'))
+				for figure in figures]))
+		self.out.append(self.table(widths, style.get('row_gap_in', 0.25), rows))
 
 	def notes(self, block):
 		"""The footnotes, on a page of their own under a heading, in the order of their markers.
@@ -694,38 +797,102 @@ class _RtfBuilder:
 			key=lambda pair: pair[0])
 		if not notes:
 			return
-		self.para(
-			{**style, 'indent_in': 0}, _escape(style['heading']), before=style.get('space_before'),
-			after=style.get('space_after'), bold=style.get('heading_bold'), para_codes='\\pagebb')
+		look = {'bold': style.get('heading_bold')}
+		self.add(
+			{**style, 'indent_in': 0}, self.label(style['heading'], style, look), style.get('space_before'),
+			style.get('space_after'), look, keep_next=True, page_break=True)
 		hang = style.get('indent_in') or 0
-		number_stop = max(0, _twips_in(hang) - 100)  # a little short of the text
+		stop = max(0, _twips_in(hang) - 100)  # a little short of the text
 		for number, note in notes:
-			label = _escape(footnote_text(style['label'], number))
-			if style.get('label_bold'):
-				label = f'{{\\b {label}}}'
 			paras = note['paras'] or [[]]
 			for i, runs in enumerate(paras):
-				after = style.get('space_after') if i == len(paras) - 1 else style.get('para_spacing')
+				last = i == len(paras) - 1
+				after = style.get('space_after') if last else style.get('para_spacing')
 				if i == 0:
-					self.para(
-						{**style, 'first_line_in': -hang}, f'\\tab {label}\\tab ' + self.runs(runs, style),
-						after=after, para_codes=f'\\tqr\\tx{number_stop}')
+					label = (
+						self.label('\t', style) + self.label(footnote_text(style['label'], number), style, bold=style.get('label_bold'))
+						+ self.label('\t', style))
+					self.add({**style, 'first_line_in': -hang}, label + self.runs(runs, style), after=after, keep_next=not last, tab_stop=stop)
 				else:
-					self.para(style, self.runs(runs, style), after=after)
+					self.add(style, self.runs(runs, style), after=after, keep_next=not last)
 
-	def para(self, style, content, before=0, after=0, font=None, bold=None, para_codes='', char_codes=''):
-		# Space between two blocks is the larger of the first one's "after" and the second
-		# one's "before", not their sum. RTF adds them, so ask only for the difference.
-		before = max(0, (before or 0) - self.space_above)
-		self.space_above = after or 0
-		self.out.append(f"{self.para_codes(style, before, after, font, bold, para_codes, char_codes)} {content}\\par\n")
 
-	def para_codes(self, style, before, after, font=None, bold=None, para_codes='', char_codes=''):
-		"""The codes that start a paragraph."""
-		bold = style.get('bold') if bold is None else bold
+# ---------------------------------------------------------------- RTF
+
+def _escape(text: str) -> str:
+	out = []
+	for ch in text:
+		if ch in '\\{}':
+			out.append('\\' + ch)
+		elif ch == '\n':
+			out.append('\\line ')
+		elif ch == '\t':
+			out.append('\\tab ')
+		elif ord(ch) < 128:
+			out.append(ch)
+		else:
+			# \uN takes a signed 16-bit number; characters beyond that go out as a surrogate pair.
+			data = ch.encode('utf-16-le')
+			for i in range(0, len(data), 2):
+				out.append(f"\\u{int.from_bytes(data[i:i + 2], 'little', signed=True)}?")
+	return ''.join(out)
+
+
+class _RtfBuilder(_Builder):
+	HAIRLINE = 20  # twips: the border of a box on its own background
+
+	def __init__(self, styles, base_dir=None):
+		super().__init__(styles, base_dir)
+		self.fonts = []
+		self.colors = []
+
+	def color(self, color):
+		"""Index of a #rrggbb colour in the RTF colour table (which counts from 1; 0 is 'automatic')."""
+		if color not in self.colors:
+			self.colors.append(color)
+		return self.colors.index(color) + 1
+
+	def font(self, name):
+		if name not in self.fonts:
+			self.fonts.append(name)
+		return self.fonts.index(name)
+
+	def runs(self, runs, style, typeset=True, look=None):
+		"""RTF for runs of text. typeset=False is for code, which goes out exactly as written.
+		(look is on the paragraph: see paragraph.)"""
+		parts = []
+		inline_code = self.styles['inline_code']
+		for text, marks in self.typeset(runs, typeset):
+			if 'fnref' in marks:
+				# plain text rather than a link to the note: the RTF parser behind the importer
+				# reads link text without its formatting, so a linked marker wouldn't come back as one
+				parts.append(f'{{\\super {_escape(self.marker_text(text))}}}')
+				continue
+			codes = ''
+			if 'b' in marks or ('code' in marks and inline_code.get('bold')):
+				codes += '\\b'
+			if 'i' in marks:
+				# emphasis inside already-italic text goes upright
+				codes += '\\i0' if style.get('italic') else '\\i'
+			if 'code' in marks:
+				codes += f"\\f{self.font(inline_code['font'])}"
+			escaped = _escape_text(text) if typeset and 'code' not in marks else _escape(text)
+			parts.append(f'{{{codes} {escaped}}}' if codes else escaped)
+		return ''.join(parts)
+
+	def label(self, text, style, look=None, font=None, bold=False):
+		codes = (f'\\f{self.font(font)}' if font else '') + ('\\b' if bold else '')
+		return f'{{{codes} {_escape(text)}}}' if codes else _escape(text)
+
+	def paragraph(self, style, content, before=0, after=0, look=None, keep_next=None, keep_lines=False,
+			page_break=False, box=None, fill=None, tab_stop=None, in_cell=False):
+		look = look or {}
+		bold = style.get('bold') if look.get('bold') is None else look['bold']
 		codes = ['\\pard']
-		if style.get('keep_with_next'):
+		if style.get('keep_with_next') if keep_next is None else keep_next:
 			codes.append('\\keepn')
+		if keep_lines:
+			codes.append('\\keep')
 		codes.append('\\nowidctlpar')
 		for word, value in (
 			('fi', _twips_in(style.get('first_line_in'))),
@@ -736,158 +903,52 @@ class _RtfBuilder:
 		):
 			if value:
 				codes.append(f'\\{word}{value}')
-		codes.append(para_codes)
+		if in_cell:
+			codes.append('\\intbl')
+		if page_break:
+			codes.append('\\pagebb')
+		if tab_stop is not None:
+			codes.append(f'\\tqr\\tx{tab_stop}')
+		if box:
+			color, width, gap = box
+			ink, width = self.color(color), self.HAIRLINE if width is None else _twips_pt(width)
+			codes.append(''.join(f'\\brdr{side}\\brdrs\\brdrw{width}\\brsp{_twips_pt(gap)}\\brdrcf{ink}' for side in 'tlbr'))
+		if fill:
+			codes.append(f'\\cbpat{self.color(fill)}')
 		codes.append('\\sl240\\slmult1')
 		if style.get('align') == 'center':
 			codes.append('\\qc')
-		codes.append(f"\\plain\\f{self.font(font or style['font'])}\\fs{round(style['size'] * 2)}")
+		codes.append(f"\\plain\\f{self.font(look.get('font') or style['font'])}\\fs{round(style['size'] * 2)}")
 		if bold:
 			codes.append('\\b')
 		if style.get('italic'):
 			codes.append('\\i')
-		codes.append(char_codes)
-		return ''.join(codes)
+		if look.get('color'):
+			codes.append(f"\\cf{self.color(look['color'])}")
+		end = '\\cell' if in_cell else '\\par'
+		return f"{''.join(codes)} {content}{end}\n"
 
-	def row(self, block):
-		"""Pictures side by side: a table without borders, centred and kept on one page. Its first
-		row holds the pictures, standing on one bottom edge; its second, their captions."""
-		style, body = self.blocks['figure'], self.blocks['body']
-		text = {
-			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
-			'align': 'center'}
-		gap = style.get('row_gap_in', 0.25)
-		figures = block['figures']
-		widths = row_widths(figures, self.base_dir, self.styles)
-		captioned = any(any(t.strip() for t, _ in figure['runs']) for figure in figures)
-		before = max(0, (style.get('space_before') or 0) - self.space_above)
-
-		def table_row(align):
-			edges, x = [], 0
-			for width in widths:
-				x += _twips_in(width + gap)
-				edges.append(f'\\clvert{align}\\cellx{x}')
-			return f"\\trowd\\trqc\\trgaph{_twips_in(gap / 2)}\\trkeep{''.join(edges)}\n"
-		out = [table_row('alb')]
-		picture_after = style.get('caption_gap') if captioned else style.get('space_after')
-		for figure, width in zip(figures, widths):
-			start = self.para_codes(
-				text, before, picture_after, para_codes='\\intbl' + ('\\keepn' if captioned else ''))
-			out.append(f"{start} {self.picture(figure['src'], style, width)}\\cell\n")
-		out.append('\\row\n')
-		if captioned:
-			out.append(table_row('alt'))
-			for figure in figures:
-				start = self.para_codes(text, 0, style.get('space_after'), para_codes='\\intbl')
-				out.append(f"{start} {self.runs(figure['runs'], text)}\\cell\n")
-			out.append('\\row\n')
-		self.out.append(''.join(out))
-		self.space_above = style.get('space_after') or 0
-
-	def shading(self, style):
-		"""Paragraph and character codes for a box on its own background (journals, code).
-
-		Done as for emails: a border in the background's colour round every paragraph, with
-		the box's padding as the gap, and the paragraph shaded. Word joins them into one box.
-		"""
-		if not style.get('background'):
-			return {}
-		ink = self.color(style['background'])
-		gap = _twips_pt(style.get('box_padding'))
-		box = ''.join(f'\\brdr{side}\\brdrs\\brdrw20\\brsp{gap}\\brdrcf{ink}' for side in 'tlbr')
-		codes = {'para_codes': f'{box}\\cbpat{ink}'}
-		if style.get('color'):
-			codes['char_codes'] = f"\\cf{self.color(style['color'])}"
-		return codes
-
-	def container(self, style, paras, first_before, **extra):
-		"""Paragraphs of an email or journal: spaced apart, with the block's own space at the ends."""
-		for i, runs in enumerate(paras):
-			last = i == len(paras) - 1
-			self.para(
-				style, self.runs(runs, style),
-				before=first_before if i == 0 else 0,
-				after=style.get('space_after') if last else style.get('para_spacing'), **extra)
-
-	def email(self, block, style):
-		"""A box in the sender's colour, with From/To on a band of that colour across the top.
-
-		RTF has no boxes as such: each paragraph gets the same border on all four sides, and
-		word processors that honour paragraph borders (Word does) join neighbours into one box.
-		"""
-		sender = sender_key(''.join(text for text, _ in block['from']))
-		color = self.senders.get(sender) or style.get('default_color') or '#000000'
-		ink, paper = self.color(color), self.color(text_color_on(color))
-		width, gap = _twips_pt(style.get('border_width', 1)), _twips_pt(style.get('box_padding'))
-		box = ''.join(f'\\brdr{side}\\brdrs\\brdrw{width}\\brsp{gap}\\brdrcf{ink}' for side in 'tlbr')
-		band = dict(
-			font=style.get('header_font'), bold=style.get('header_bold'),
-			para_codes=f'{box}\\cbpat{ink}', char_codes=f'\\cf{paper}')
-		header = (
-			_escape(style['from_label']) + self.runs(block['from'], style)
-			+ _escape(style['to_label']) + self.runs(block['to'], style))
-		self.para(style, header, before=style.get('space_before'), **band)
-		self.container(style, block['paras'], first_before=0, para_codes=box)
-
-	def picture(self, src, style, chosen_in=None):
-		"""The RTF for an embedded picture, at the width chosen for it (see picture_width)."""
-		data = None
-		if self.base_dir and src and IMAGE_SRC_RE.match(src):
-			try:
-				data = (self.base_dir / src).read_bytes()
-			except OSError:
-				pass
-		info = data and image_info(data)
-		if not info:
-			return _escape(f'[missing picture: {src}]')
+	def picture_markup(self, data, info, width_in, height_in):
 		kind, width, height = info
-		width_in = picture_width(width, chosen_in, self.styles)
-		height_in = width_in * height / width
 		digits = data.hex()
 		lines = '\n'.join(digits[i:i + 128] for i in range(0, len(digits), 128))
 		return (
 			f'{{\\pict\\{kind}blip\\picw{width}\\pich{height}'
 			f'\\picwgoal{_twips_in(width_in)}\\pichgoal{_twips_in(height_in)}\n{lines}}}')
 
-	def figure(self, block):
-		style, body = self.blocks['figure'], self.blocks['body']
-		# centred, in the body's font; the picture may use the whole column, the caption is held in
-		text = {
-			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
-			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
-		captioned = any(t.strip() for t, _ in block['runs'])
-		self.para(
-			{**text, 'indent_in': 0, 'right_indent_in': 0, 'keep_with_next': captioned},
-			self.picture(block['src'], style, block.get('width_in')),
-			before=style.get('space_before'), after=style.get('caption_gap') if captioned else style.get('space_after'))
-		if captioned:
-			self.para(text, self.runs(block['runs'], text), after=style.get('space_after'))
+	def table(self, widths, gap, rows):
+		out = []
+		for align, cells in rows:
+			edges, x, vertical = [], 0, {'bottom': 'alb', 'top': 'alt'}[align]
+			for width in widths:
+				x += _twips_in(width + gap)
+				edges.append(f'\\clvert{vertical}\\cellx{x}')
+			out.append(f"\\trowd\\trqc\\trgaph{_twips_in(gap / 2)}\\trkeep{''.join(edges)}\n")
+			out += [self.paragraph(**cell, in_cell=True) for cell in cells]
+			out.append('\\row\n')
+		return ''.join(out)
 
-	def block(self, block):
-		kind = block['type']
-		if kind == 'figure':
-			return self.figure(block)
-		if kind == 'figures':
-			return self.row(block)
-		if kind == 'footnotes':
-			return self.notes(block)
-		style = self.blocks[kind]
-		before, after = style.get('space_before'), style.get('space_after')
-		if kind == 'dinkus':
-			symbol = self.font(style.get('symbol_font') or style['font'])
-			content = ''.join(c if c == ' ' else f'{{\\f{symbol} {_escape(c)}}}' for c in style['text'])
-			self.para(style, content, before, after)
-		elif kind == 'email':
-			self.email(block, style)
-		elif kind == 'journal':
-			self.container(style, block['paras'], first_before=before, **self.shading(style))
-		elif kind == 'code':
-			self.para(style, self.runs(block['runs'], style, typeset=False), before, after, **self.shading(style))
-		else:
-			self.para(style, self.runs(block['runs'], style), before, after)
-
-	def document(self, blocks):
-		for block in blocks:
-			self.block(block)
+	def finish(self):
 		fonts = ''.join(f'{{\\f{i}\\fnil\\fcharset0 {name};}}' for i, name in enumerate(self.fonts))
 		colors = ''.join(
 			f'\\red{int(c[1:3], 16)}\\green{int(c[3:5], 16)}\\blue{int(c[5:7], 16)};' for c in self.colors)
@@ -912,13 +973,10 @@ def html_to_rtf(html: str, styles=None, base_dir=None) -> str:
 	return to_rtf(parse_html(html), styles, base_dir)
 
 
-# ---------------------------------------------------------------- blocks -> DOCX
+# ---------------------------------------------------------------- DOCX
 #
 # Word's .docx, for Google Docs, which turns one into a Doc more faithfully than any other
-# format it reads (fonts, indents, borders, shading, pictures). The same blocks and layout
-# rules as the RTF export, written as WordprocessingML. Each box (email, journal, code,
-# picture) is kept on one page where it fits: its paragraphs keep with the next and aren't
-# split, and Word and Docs let a box longer than a page run on regardless.
+# format it reads (fonts, indents, borders, shading, pictures), written as WordprocessingML.
 
 _W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 _R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -939,20 +997,16 @@ def _hex(color: str) -> str:
 	return color.lstrip('#').upper()
 
 
-class _DocxBuilder:
+class _DocxBuilder(_Builder):
+	HAIRLINE = 0.75  # points: the border of a box on its own background
+
 	def __init__(self, styles, base_dir=None):
-		self.base_dir = Path(base_dir) if base_dir else None
-		self.styles = styles
-		self.blocks = styles['blocks']
-		self.senders = {sender_key(s['name']): s['color'] for s in load_senders(base_dir)} if base_dir else {}
-		self.out = []
-		self.space_above = 0  # the space after the paragraph written last, in points
-		self.footnotes = {}  # footnote ID -> number, filled in as the markers are written
+		super().__init__(styles, base_dir)
 		self.media = []  # (file name, bytes) of the pictures
 
 	# -- text
 
-	def text(self, text, keep_hyphens=False):
+	def xml_text(self, text, keep_hyphens=False):
 		"""A run's content: text, line breaks, tabs, and the T-junction hyphens made non-breaking."""
 		nobreak = set() if keep_hyphens else {m.end(1) for m in SHORT_PREFIX_HYPHEN.finditer(text)}
 		out, pending = [], []
@@ -983,40 +1037,39 @@ class _DocxBuilder:
 			props.append('<w:vertAlign w:val="superscript"/>')
 		return f'<w:r><w:rPr>{"".join(props)}</w:rPr>{content}</w:r>'
 
-	def runs(self, runs, style, typeset=True, font=None, bold=None, color=None):
+	def runs(self, runs, style, typeset=True, look=None):
 		"""Runs of text. typeset=False is for code, which goes out exactly as written."""
-		font = font or style['font']
-		bold = style.get('bold') if bold is None else bold
-		color = color or style.get('color')
+		look = look or {}
+		font = look.get('font') or style['font']
+		bold = style.get('bold') if look.get('bold') is None else look['bold']
+		color = look.get('color') or style.get('color')
 		inline_code = self.styles['inline_code']
 		out = []
-		for text, marks in plain_edge_spaces(space_quotes(runs)) if typeset else runs:
+		for text, marks in self.typeset(runs, typeset):
 			if 'fnref' in marks:
-				number = self.footnotes.setdefault(text, len(self.footnotes) + 1)
-				marker = footnote_text(self.blocks['footnotes']['marker'], number)
-				out.append(self.run(self.text(marker, True), font, style['size'], bold, style.get('italic'), color, True))
+				out.append(self.run(
+					self.xml_text(self.marker_text(text), True), font, style['size'], bold, style.get('italic'), color, True))
 				continue
 			code = 'code' in marks
 			out.append(self.run(
-				self.text(text, keep_hyphens=code or not typeset),
+				self.xml_text(text, keep_hyphens=code or not typeset),
 				inline_code['font'] if code else font, style['size'],
 				bold=bold or 'b' in marks or (code and inline_code.get('bold')),
 				italic=bool(style.get('italic')) != ('i' in marks),  # emphasis inside italic text goes upright
 				color=color))
 		return ''.join(out)
 
+	def label(self, text, style, look=None, font=None, bold=False):
+		look = look or {}
+		return self.run(
+			self.xml_text(text, True), font or look.get('font') or style['font'], style['size'],
+			bold or bool(look.get('bold')), False, look.get('color'))
+
 	# -- paragraphs
 
-	def para(self, style, content, before=0, after=0, **options):
-		# Space between two blocks is the larger of the first one's "after" and the second
-		# one's "before", not their sum. Word adds them, so ask only for the difference.
-		before = max(0, (before or 0) - self.space_above)
-		self.space_above = after or 0
-		self.out.append(self.paragraph(style, content, before, after, **options))
-
-	def paragraph(self, style, content, before=0, after=0, keep_next=None, keep_lines=False, page_break=False,
-			borders='', fill=None, tabs='', first_line=None):
-		"""A <w:p>, with its spacing as given."""
+	def paragraph(self, style, content, before=0, after=0, look=None, keep_next=None, keep_lines=False,
+			page_break=False, box=None, fill=None, tab_stop=None):
+		"""A <w:p>, with its spacing as given. (look is on the runs: see runs and label.)"""
 		props = []  # in the order the format requires
 		if style.get('keep_with_next') if keep_next is None else keep_next:
 			props.append('<w:keepNext/>')
@@ -1024,12 +1077,14 @@ class _DocxBuilder:
 			props.append('<w:keepLines/>')
 		if page_break:
 			props.append('<w:pageBreakBefore/>')
-		props.append(borders)
+		if box:
+			props.append(self.borders(*box))
 		if fill:
 			props.append(f'<w:shd w:val="clear" w:color="auto" w:fill="{_hex(fill)}"/>')
-		props.append(tabs)
+		if tab_stop is not None:
+			props.append(f'<w:tabs><w:tab w:val="right" w:pos="{tab_stop}"/></w:tabs>')
 		props.append(f'<w:spacing w:before="{_twips_pt(before)}" w:after="{_twips_pt(after)}" w:line="240" w:lineRule="auto"/>')
-		first = style.get('first_line_in') if first_line is None else first_line
+		first = style.get('first_line_in')
 		indent = f'w:left="{_twips_in(style.get("indent_in"))}" w:right="{_twips_in(style.get("right_indent_in"))}"'
 		if first:
 			indent += f' w:hanging="{_twips_in(-first)}"' if first < 0 else f' w:firstLine="{_twips_in(first)}"'
@@ -1038,98 +1093,17 @@ class _DocxBuilder:
 			props.append('<w:jc w:val="center"/>')
 		return f'<w:p><w:pPr>{"".join(props)}</w:pPr>{content}</w:p>'
 
-	def row(self, block):
-		"""Pictures side by side: a table without borders, centred and kept on one page (as Google
-		Docs itself does it). Its first row holds the pictures, standing on one bottom edge; its
-		second, their captions, starting on one line."""
-		style, body = self.blocks['figure'], self.blocks['body']
-		text = {
-			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
-			'align': 'center'}
-		gap = style.get('row_gap_in', 0.25)
-		figures = block['figures']
-		widths = row_widths(figures, self.base_dir, self.styles)
-		captioned = any(any(t.strip() for t, _ in figure['runs']) for figure in figures)
-		before = max(0, (style.get('space_before') or 0) - self.space_above)
-
-		def cell(width, align, content):
-			return (
-				f'<w:tc><w:tcPr><w:tcW w:w="{_twips_in(width + gap)}" w:type="dxa"/>'
-				f'<w:vAlign w:val="{align}"/></w:tcPr>{content}</w:tc>')
-		pictures = ''.join(
-			cell(width, 'bottom', self.paragraph(
-				text, self.picture(figure['src'], style, text, width), before,
-				style.get('caption_gap') if captioned else style.get('space_after'),
-				keep_next=captioned, keep_lines=True, first_line=0))
-			for figure, width in zip(figures, widths))
-		rows = f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{pictures}</w:tr>'
-		if captioned:
-			captions = ''.join(
-				cell(width, 'top', self.paragraph(text, self.runs(figure['runs'], text), 0, style.get('space_after'), first_line=0))
-				for figure, width in zip(figures, widths))
-			rows += f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{captions}</w:tr>'
-		none = ''.join(f'<w:{side} w:val="nil"/>' for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'))
-		half = _twips_in(gap / 2)
-		grid = ''.join(f'<w:gridCol w:w="{_twips_in(width + gap)}"/>' for width in widths)
-		self.out.append(
-			f'<w:tbl><w:tblPr><w:tblW w:w="{sum(_twips_in(w + gap) for w in widths)}" w:type="dxa"/>'
-			f'<w:jc w:val="center"/><w:tblBorders>{none}</w:tblBorders><w:tblLayout w:type="fixed"/>'
-			f'<w:tblCellMar><w:left w:w="{half}" w:type="dxa"/><w:right w:w="{half}" w:type="dxa"/></w:tblCellMar>'
-			f'</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{rows}</w:tbl>')
-		self.space_above = style.get('space_after') or 0
-
-	@staticmethod
-	def box(color, width_pt, gap_pt):
+	def borders(self, color, width_pt, gap_pt):
 		"""The same border on all four sides: Word and Docs join neighbours that share it into one box."""
+		width_pt = self.HAIRLINE if width_pt is None else width_pt
 		size, gap = max(2, round((width_pt or 0) * 8)), min(31, round(gap_pt or 0))
 		sides = ''.join(
 			f'<w:{side} w:val="single" w:sz="{size}" w:space="{gap}" w:color="{_hex(color)}"/>'
 			for side in ('top', 'left', 'bottom', 'right'))
 		return f'<w:pBdr>{sides}</w:pBdr>'
 
-	def shading(self, style):
-		"""A box on its own background (journals, code), as for emails: border and fill in its colour."""
-		if not style.get('background'):
-			return {}
-		return {'borders': self.box(style['background'], 0.75, style.get('box_padding')), 'fill': style['background']}
-
-	def container(self, style, paras, first_before, **extra):
-		"""Paragraphs of an email or journal, kept together on one page if they fit."""
-		for i, runs in enumerate(paras):
-			last = i == len(paras) - 1
-			self.para(
-				style, self.runs(runs, style), before=first_before if i == 0 else 0,
-				after=style.get('space_after') if last else style.get('para_spacing'),
-				keep_next=not last, keep_lines=True, **extra)
-
-	def email(self, block, style):
-		sender = sender_key(''.join(text for text, _ in block['from']))
-		color = self.senders.get(sender) or style.get('default_color') or '#000000'
-		paper = text_color_on(color)
-		borders = self.box(color, style.get('border_width', 1), style.get('box_padding'))
-		font, bold = style.get('header_font') or style['font'], style.get('header_bold')
-		label = lambda text: self.run(self.text(text, True), font, style['size'], bold, False, paper)
-		header = (
-			label(style['from_label']) + self.runs(block['from'], style, font=font, bold=bold, color=paper)
-			+ label(style['to_label']) + self.runs(block['to'], style, font=font, bold=bold, color=paper))
-		self.para(
-			{**style, 'italic': False}, header, before=style.get('space_before'),
-			keep_next=True, keep_lines=True, borders=borders, fill=color)
-		self.container(style, block['paras'], first_before=0, borders=borders)
-
-	def picture(self, src, style, text_style, chosen_in=None):
-		data = None
-		if self.base_dir and src and IMAGE_SRC_RE.match(src):
-			try:
-				data = (self.base_dir / src).read_bytes()
-			except OSError:
-				pass
-		info = data and image_info(data)
-		if not info:
-			return self.run(self.text(f'[missing picture: {src}]', True), text_style['font'], text_style['size'])
-		kind, width, height = info
-		width_in = picture_width(width, chosen_in, self.styles)
-		height_in = width_in * height / width
+	def picture_markup(self, data, info, width_in, height_in):
+		kind = info[0]
 		n = len(self.media) + 1
 		name = f'image{n}.{"png" if kind == "png" else "jpeg"}'
 		self.media.append((name, data))
@@ -1144,78 +1118,28 @@ class _DocxBuilder:
 			f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
 			f'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
 
-	def figure(self, block):
-		style, body = self.blocks['figure'], self.blocks['body']
-		text = {
-			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
-			'align': 'center', 'indent_in': style.get('indent_in'), 'right_indent_in': style.get('indent_in')}
-		captioned = any(t.strip() for t, _ in block['runs'])
-		self.para(
-			{**text, 'indent_in': 0, 'right_indent_in': 0},
-			self.picture(block['src'], style, text, block.get('width_in')), before=style.get('space_before'),
-			after=style.get('caption_gap') if captioned else style.get('space_after'),
-			keep_next=captioned, keep_lines=True, first_line=0)
-		if captioned:
-			self.para(text, self.runs(block['runs'], text), after=style.get('space_after'), first_line=0)
+	def table(self, widths, gap, rows):
+		# (as Google Docs itself does pictures side by side)
+		def cell(width, align, paragraph):
+			return (
+				f'<w:tc><w:tcPr><w:tcW w:w="{_twips_in(width + gap)}" w:type="dxa"/>'
+				f'<w:vAlign w:val="{align}"/></w:tcPr>{paragraph}</w:tc>')
+		body = ''.join(
+			'<w:tr><w:trPr><w:cantSplit/></w:trPr>'
+			+ ''.join(cell(width, align, self.paragraph(**each)) for width, each in zip(widths, cells)) + '</w:tr>'
+			for align, cells in rows)
+		none = ''.join(f'<w:{side} w:val="nil"/>' for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'))
+		half = _twips_in(gap / 2)
+		grid = ''.join(f'<w:gridCol w:w="{_twips_in(width + gap)}"/>' for width in widths)
+		return (
+			f'<w:tbl><w:tblPr><w:tblW w:w="{sum(_twips_in(w + gap) for w in widths)}" w:type="dxa"/>'
+			f'<w:jc w:val="center"/><w:tblBorders>{none}</w:tblBorders><w:tblLayout w:type="fixed"/>'
+			f'<w:tblCellMar><w:left w:w="{half}" w:type="dxa"/><w:right w:w="{half}" w:type="dxa"/></w:tblCellMar>'
+			f'</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{body}</w:tbl>')
 
-	def notes(self, block):
-		"""The footnotes on a page of their own, numbered like a list (see _RtfBuilder.notes)."""
-		style = self.blocks['footnotes']
-		notes = sorted(
-			((self.footnotes[note['id']], note) for note in block['notes'] if note['id'] in self.footnotes),
-			key=lambda pair: pair[0])
-		if not notes:
-			return
-		heading = self.run(self.text(style['heading'], True), style['font'], style['size'], style.get('heading_bold'))
-		self.para(
-			{**style, 'indent_in': 0}, heading, before=style.get('space_before'),
-			after=style.get('space_after'), keep_next=True, page_break=True)
-		hang = style.get('indent_in') or 0
-		tabs = f'<w:tabs><w:tab w:val="right" w:pos="{max(0, _twips_in(hang) - 100)}"/></w:tabs>'
-		for number, note in notes:
-			tab = self.run('<w:tab/>', style['font'], style['size'])
-			label = self.run(
-				self.text(footnote_text(style['label'], number), True), style['font'], style['size'], style.get('label_bold'))
-			paras = note['paras'] or [[]]
-			for i, runs in enumerate(paras):
-				last = i == len(paras) - 1
-				after = style.get('space_after') if last else style.get('para_spacing')
-				if i == 0:
-					self.para(
-						style, tab + label + tab + self.runs(runs, style), after=after,
-						keep_next=not last, tabs=tabs, first_line=-hang)
-				else:
-					self.para(style, self.runs(runs, style), after=after, keep_next=not last, first_line=0)
+	# -- the file
 
-	def block(self, block):
-		kind = block['type']
-		if kind == 'figure':
-			return self.figure(block)
-		if kind == 'figures':
-			return self.row(block)
-		if kind == 'footnotes':
-			return self.notes(block)
-		style = self.blocks[kind]
-		before, after = style.get('space_before'), style.get('space_after')
-		if kind == 'dinkus':
-			symbol = style.get('symbol_font') or style['font']
-			content = ''.join(
-				self.run(self.text(c, True), style['font'] if c == ' ' else symbol, style['size']) for c in style['text'])
-			self.para(style, content, before, after)
-		elif kind == 'email':
-			self.email(block, style)
-		elif kind == 'journal':
-			self.container(style, block['paras'], first_before=before, **self.shading(style))
-		elif kind == 'code':
-			self.para(
-				style, self.runs(block['runs'], style, typeset=False), before, after,
-				keep_lines=True, **self.shading(style))
-		else:
-			self.para(style, self.runs(block['runs'], style), before, after)
-
-	def document(self, blocks) -> bytes:
-		for block in blocks:
-			self.block(block)
+	def finish(self) -> bytes:
 		if self.out and self.out[-1].startswith('<w:tbl>'):
 			self.out.append('<w:p/>')  # Word wants a paragraph, not a table, last
 		page, body = self.styles['page'], self.blocks['body']
