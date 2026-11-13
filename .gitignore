@@ -1,7 +1,5 @@
 __pycache__/
 *.tmp
-# RTF files are exports; the .html next to each one is the source
-documents/*.rtf
 .idea/
-# written by the editor from styles.json
-documents/book.css
+# the chapters: a Git repository of their own (see bookdoc/versions.py), not part of the editor
+documents/
