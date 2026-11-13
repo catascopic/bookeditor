@@ -1240,11 +1240,40 @@ async function save() {
 	}
 }
 
+// Export RTF: ask where to put it (the browser's Save dialog, which remembers the folder used
+// last time), save the document, have the server turn it into RTF, and write that there.
+// A browser without the dialog (Firefox) downloads the file instead.
 async function exportRtf() {
+	if (!currentFile) return
+	const suggestedName = currentFile.replace(/\.html$/i, '.rtf')
+	let target = null
+	if (window.showSaveFilePicker) {
+		try {
+			// asked first, while this still counts as the user's click: only then may the dialog open
+			target = await window.showSaveFilePicker({
+				id: 'rtf-export',
+				suggestedName,
+				types: [{ description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } }],
+			})
+		} catch (error) {
+			if (error.name === 'AbortError') return say('Export cancelled')
+			target = null // the dialog isn't allowed here after all: download instead
+		}
+	}
 	if (!(await save())) return
 	try {
-		const { exported } = await (await api('POST', `/api/export/${encodeURIComponent(currentFile)}`)).json()
-		say(`Exported to ${exported}`)
+		const rtf = await (await api('POST', `/api/export/${encodeURIComponent(currentFile)}`)).blob()
+		if (target) {
+			const file = await target.createWritable()
+			await file.write(rtf)
+			await file.close()
+			say(`Exported ${target.name}`)
+		} else {
+			const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(rtf), download: suggestedName })
+			link.click()
+			setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+			say(`Exported ${suggestedName} to your downloads`)
+		}
 	} catch (error) {
 		say(`Export failed: ${error.message}`, true)
 	}

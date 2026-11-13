@@ -4,7 +4,7 @@
 
 then open http://127.0.0.1:8765 in a browser.  The server restarts itself when a .py file
 changes, and on Ctrl+C (press it twice to quit).  Documents are the .html files in the folder
-(default: documents).  "Export RTF" writes a .rtf next to the .html.
+(default: documents).  "Export RTF" asks where to save the .rtf.
 """
 import argparse
 import json
@@ -172,12 +172,12 @@ def import_rtf():
 
 @app.post('/api/export/<name>')
 def export_doc(name):
+	"""The document as RTF. The editor saves it wherever the user chooses; nothing is written here."""
 	path = doc_path(name)
 	if not path.exists():
 		abort(404)
-	target = path.with_suffix('.rtf')
-	write_atomic(target, bookdoc.html_to_rtf(path.read_text(encoding='utf-8'), base_dir=path.parent), encoding='ascii')
-	return jsonify(exported=str(target))
+	rtf = bookdoc.html_to_rtf(path.read_text(encoding='utf-8'), base_dir=path.parent)
+	return Response(rtf.encode('ascii'), mimetype='application/rtf')
 
 
 @app.after_request
