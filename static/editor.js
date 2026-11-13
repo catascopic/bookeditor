@@ -1635,9 +1635,14 @@ function say(message, isError = false) {
 
 // ---------------------------------------------------------------- files
 
+// The response to a request, or an error starting with its status ("409 …"), saying why if
+// the server did (as JSON: { error })
 async function api(method, url, body) {
 	const response = await fetch(url, { method, body })
-	if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+	if (!response.ok) {
+		const why = await response.json().then(data => data.error, () => null)
+		throw new Error(`${response.status} ${why || response.statusText}`)
+	}
 	return response
 }
 

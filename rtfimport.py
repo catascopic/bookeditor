@@ -712,7 +712,7 @@ def main(argv=None):
 		if not args.check:
 			folder.mkdir(parents=True, exist_ok=True)
 			target.write_text(
-				bookdoc.wrap_document(bookdoc.blocks_to_html(blocks), source.stem, base_dir=folder), encoding='utf-8', newline='\n')
+				bookdoc.document_html(blocks, source.stem, base_dir=folder), encoding='utf-8', newline='\n')
 			print(f'  wrote {target}')
 	return 0 if clean else 1
 

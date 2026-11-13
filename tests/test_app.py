@@ -50,6 +50,16 @@ class Documents(ServerTest):
 		self.assertEqual(self.save('Mine.html', '<p>Second.</p>', new=True).status_code, 409)
 		self.assertIn('First.', (self.folder / 'Mine.html').read_text(encoding='utf-8'))
 
+	def test_what_the_format_cant_hold_is_refused_and_said_why(self):
+		self.save('Mine.html', '<p>Before.</p>')
+		before = (self.folder / 'Mine.html').read_bytes()
+		response = self.save('Mine.html', '<p>After.</p><table><tr><td>A cell</td></tr></table>')
+		self.assertEqual(response.status_code, 400)
+		self.assertIn('<table>', response.get_json()['error'])  # shown by the editor
+		self.assertEqual((self.folder / 'Mine.html').read_bytes(), before)
+		self.assertEqual(self.save('New.html', '<div>Loose</div>', new=True).status_code, 400)
+		self.assertFalse((self.folder / 'New.html').exists())
+
 	def test_unusable_names_refused(self):
 		for name in ('.hidden.html', 'a%3Cb%3E.html', 'notes.txt', 'x.html.bak'):
 			with self.subTest(name=name):
@@ -76,6 +86,12 @@ class Documents(ServerTest):
 		# only the capitals changed: the same file on Windows, which is no clash
 		self.assertEqual(self.client.post('/api/rename/Two.html?to=two.html').status_code, 200)
 		self.assertIn('two.html', os.listdir(self.folder))
+
+	def test_file_that_cant_be_read_stays_put_when_renamed(self):
+		(self.folder / 'Odd.html').write_text('<p>Kept.</p><table><tr><td>A cell</td></tr></table>', encoding='utf-8')
+		self.assertEqual(self.client.post('/api/rename/Odd.html?to=Even.html').status_code, 400)
+		self.assertIn('<table>', (self.folder / 'Odd.html').read_text(encoding='utf-8'))
+		self.assertFalse((self.folder / 'Even.html').exists())
 
 
 class Exports(ServerTest):

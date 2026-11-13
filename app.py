@@ -135,6 +135,12 @@ def read_doc(name):
 	return Response(bookdoc.body_of(path.read_text(encoding='utf-8')), mimetype='text/plain')
 
 
+@app.errorhandler(bookdoc.UnknownContent)
+def unknown_content(error):
+	# a document holding something the file format can't: not written, rather than have it lost
+	return jsonify(error=str(error)), 400
+
+
 @app.put('/api/doc/<name>')
 def save_doc(name):
 	path = doc_path(name)
@@ -153,9 +159,10 @@ def rename_doc(name):
 		abort(404)
 	if target.exists() and not os.path.samefile(path, target):  # (the same file: only the capitals change)
 		abort(409, 'a document with that name already exists')
+	# worked out before the move, so a file that can't be read stays where it was
+	text = bookdoc.wrap_document(bookdoc.body_of(path.read_text(encoding='utf-8')), fallback_title=target.stem, base_dir=docs_dir)
 	os.replace(path, target)
-	write_atomic(target, bookdoc.wrap_document(
-		bookdoc.body_of(target.read_text(encoding='utf-8')), fallback_title=target.stem, base_dir=docs_dir))
+	write_atomic(target, text)
 	return jsonify(renamed=target.name)
 
 

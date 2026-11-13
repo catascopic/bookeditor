@@ -56,6 +56,34 @@ class SavedFile(unittest.TestCase):
 	def test_blocks_survive_saving(self):
 		self.assertEqual(bookdoc.parse_html(bookdoc.body_of(self.saved)), bookdoc.parse_html(SAMPLE))
 
+	def test_file_is_what_the_writer_writes(self):
+		self.assertEqual(
+			bookdoc.body_of(self.saved), bookdoc.blocks_to_html(bookdoc.parse_html(SAMPLE), self.folder, self.styles))
+
+	def test_what_the_editor_sends_is_written_the_files_way(self):
+		sent = (
+			'<p><em><strong>both</strong></em>&nbsp;and <b>bold</b></p>'
+			'<div class="email"><div class="email-from">Bob  Smith</div><div class="email-to"></div><p></p></div>')
+		self.assertEqual(bookdoc.body_of(self.save(sent)), (
+			'<p><strong><em>both</em></strong>&nbsp;and <strong>bold</strong></p>\n'
+			'<div class="email" data-from="bob smith">\n<div class="email-from">Bob  Smith</div>\n'
+			'<div class="email-to"></div>\n<p></p>\n</div>\n'))
+
+	def test_what_the_format_cant_hold_is_refused_not_lost(self):
+		for sent, named in (
+				('<p>Kept.</p><table><tr><td>A cell</td></tr></table>', '<table>'),
+				('<p>Kept.</p><div>Loose text</div>', '“Loose text”'),
+				('<p>Kept.</p><img src="images/wide.png">', '<img>'),
+				('<p>Kept <u>underlined</u>.</p>', '<u>'),
+				('<p>Kept <a href="https://example.com">a link</a>.</p>', '<a>'),
+				('<p>E = mc<sup>2</sup></p>', '<sup>')):
+			with self.subTest(sent=sent), self.assertRaises(bookdoc.UnknownContent) as refused:
+				self.save(sent)
+			self.assertIn(named, str(refused.exception))
+		# the same is only passed over where nothing is saved: exports, and the print page
+		self.assertEqual(bookdoc.parse_html('<p>Kept.</p><table><tr><td>A cell</td></tr></table>'), [
+			{'type': 'body', 'runs': [('Kept.', F())]}])
+
 	def test_saving_again_changes_nothing(self):
 		self.assertEqual(self.save(bookdoc.body_of(self.saved)), self.saved)
 

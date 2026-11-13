@@ -16,7 +16,8 @@ block per line, using only these shapes:
 	and captions lined up. On save the row is given its layout as style="grid-template-columns: …;
 	width: …", worked out by row_widths)
 	<div class="journal"><p>…</p>…</div>
-	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
+	<div class="email" data-from="alice"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
+	(data-from is the sender, written on save for book.css to colour the email by)
 	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
 
 Inline: <strong>, <em>, <code> (inline code), <br>, and footnote markers:
@@ -29,8 +30,9 @@ the markers in the order they appear. In blocks, a marker is the run (ID, {'fnre
 
 The <head> links to book.css, which the editor writes into the documents folder, so a
 chapter opened straight from disk in a browser looks the way it does in the editor.
-Everything in the <head>, and the data-from attribute on emails, is rewritten on every
-save: only the blocks in the <body> are the document.
+Every save reads the editor's blocks and writes the whole file afresh (blocks_to_html), so
+each file is in this one form; the <head>, data-from and a row's layout are worked out
+again each time. A save holding anything else is refused rather than have it lost.
 
 A body paragraph may carry data-note="…": a note from the RTF importer about a paragraph
 it could not match to a style. The editor lists these until they are dealt with; the RTF
@@ -99,6 +101,12 @@ def text_color_on(color: str) -> str:
 # ---------------------------------------------------------------- HTML -> blocks
 
 DIV_KINDS = ('email-from', 'email-to', 'email', 'journal', 'footnotes', 'footnote', 'footnote-text', 'figure-row')
+# the tags of the shapes above (img, a and sup are known only where those shapes have them)
+KNOWN_TAGS = frozenset({'h1', 'h2', 'p', 'pre', 'code', 'div', 'figure', 'figcaption', 'hr', 'br', 'strong', 'b', 'em', 'i'})
+
+
+class UnknownContent(ValueError):
+	"""HTML holding something that isn't one of the format's shapes: see parse_html."""
 
 
 def _id_after(prefix, value):
@@ -122,10 +130,23 @@ class _DocParser(HTMLParser):
 		self.divs = []  # the kind of each open <div>, so each </div> closes the right thing
 		self.note = None  # the footnote being read: {'id', 'paras'}
 		self.in_marker = False  # inside a footnote marker, whose number is not text
+		self.in_back = False  # inside a note's number (a.fnback), which isn't text either
+		self.unknown = []  # what was passed over: tags not in the format, text outside any block
+
+	def known(self, tag, classes):
+		if tag == 'img':
+			return self.figure is not None
+		if tag == 'a':
+			return self.in_marker or 'fnback' in classes
+		if tag == 'sup':
+			return 'fnref' in classes
+		return tag in KNOWN_TAGS
 
 	def handle_starttag(self, tag, attrs):
 		attrs = dict(attrs)
 		classes = (attrs.get('class') or '').split()
+		if not self.known(tag, classes):
+			self.unknown.append(f'<{tag}>')
 		if tag in TEXT_TAGS:
 			self._open(TEXT_TAGS[tag], attrs.get('data-note'))
 		elif tag == 'div':
@@ -152,6 +173,8 @@ class _DocParser(HTMLParser):
 			marker = _id_after('fnref-', attrs.get('id'))
 			if marker and self.runs is not None:
 				self.runs.append((marker, frozenset({'fnref'})))
+		elif tag == 'a' and 'fnback' in classes:
+			self.in_back = True
 		elif tag == 'figure':
 			self.figure = {'type': 'figure', 'src': None, 'runs': []}
 		elif tag == 'img' and self.figure is not None:
@@ -187,6 +210,8 @@ class _DocParser(HTMLParser):
 				self.container = None
 		elif tag == 'sup' and self.in_marker:
 			self.in_marker = False
+		elif tag == 'a':
+			self.in_back = False
 		elif tag == 'figure' and self.figure is not None:
 			(self.row['figures'] if self.row is not None else self.blocks).append(self.figure)
 			self.figure = None
@@ -195,7 +220,10 @@ class _DocParser(HTMLParser):
 
 	def handle_data(self, data):
 		if self.runs is None or self.in_marker:
-			return  # whitespace between blocks, or a marker's number
+			# whitespace between blocks, or a marker's or note's number; anything else is lost
+			if self.runs is None and not self.in_back and data.strip():
+				self.unknown.append(f'“{" ".join(data.split())[:40]}”')
+			return
 		marks = frozenset(self.marks)
 		if self.runs and self.runs[-1][1] == marks:
 			self.runs[-1] = (self.runs[-1][0] + data, marks)
@@ -227,19 +255,17 @@ class _DocParser(HTMLParser):
 			self.blocks.append(block)
 
 
-def parse_html(html: str) -> list[dict]:
+def parse_html(html: str, strict=False) -> list[dict]:
+	"""The blocks of a document's HTML. Anything that isn't one of the format's shapes is
+	passed over; with strict, it is raised instead (UnknownContent), naming what it is, so
+	that a save never loses what it can't read."""
 	parser = _DocParser()
 	parser.feed(html)
 	parser.close()
+	if strict and parser.unknown:
+		found = ', '.join(list(dict.fromkeys(parser.unknown))[:5])
+		raise UnknownContent(f'The document holds something the book’s file format has no place for: {found}')
 	return parser.blocks
-
-
-_BLOCK_BREAK = re.compile(r'(</p>|</h1>|</h2>|</pre>|</div>|</figure>|<hr[^>]*>|<div\b[^>]*\bclass="(?:email|journal|footnotes|figure-row)"[^>]*>)(?!\n)')
-
-
-def tidy_html(html: str) -> str:
-	"""Put each block on its own line so the saved file reads and diffs well."""
-	return _BLOCK_BREAK.sub(r'\1\n', html.strip()) if html.strip() else '<p></p>\n'
 
 
 # ---------------------------------------------------------------- typography
@@ -353,13 +379,18 @@ def _block_runs(block):
 	return []
 
 
+def _text_html(text: str) -> str:
+	# a no-break space as &nbsp;, as the editor writes it: in the file it would look like a space
+	return htmllib.escape(text, quote=False).replace(' ', '&nbsp;')
+
+
 def _runs_html(runs, numbers=None) -> str:
 	out = []
 	for text, marks in runs:
 		if 'fnref' in marks:
 			out.append(_marker_html(text, (numbers or {}).get(text, '?')))
 			continue
-		piece = htmllib.escape(text, quote=False).replace('\n', '<br>')
+		piece = _text_html(text).replace('\n', '<br>')
 		for mark, tag in (('code', 'code'), ('i', 'em'), ('b', 'strong')):  # bold outermost, as the editor writes it
 			if mark in marks:
 				piece = f'<{tag}>{piece}</{tag}>'
@@ -367,11 +398,30 @@ def _runs_html(runs, numbers=None) -> str:
 	return ''.join(out)
 
 
-def blocks_to_html(blocks: list[dict]) -> str:
-	"""The reverse of parse_html: blocks as the editor would save them, one per line."""
+def _plain(runs) -> str:
+	"""The text of runs, without footnote markers."""
+	return ''.join(text for text, marks in runs if 'fnref' not in marks)
+
+
+def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
+	"""The reverse of parse_html: blocks as HTML, one per line, in the one form every saved
+	file is written in. Each email is tagged with its sender (data-from) for book.css to
+	colour it; given base_dir, the documents folder, each row of pictures is given its layout
+	for book.css too (see row_widths). Neither is part of the document: both are worked out
+	afresh each time."""
 	lines = []
 	numbers = footnote_numbers(blocks)
 	runs_html = lambda runs: _runs_html(runs, numbers)
+	if base_dir:
+		styles = styles or load_styles()
+
+	def row_layout(block):
+		if not base_dir:
+			return ''
+		widths = row_widths(block['figures'], base_dir, styles)
+		columns = ' '.join(f'minmax(0, {width:.4g}fr)' for width in widths)
+		total = sum(widths) + styles['blocks']['figure'].get('row_gap_in', 0.25) * (len(widths) - 1)
+		return f' style="grid-template-columns: {columns}; width: {total:.4g}in"'
 
 	def figure_html(block):
 		src = htmllib.escape(block['src'] or '', quote=True)
@@ -384,11 +434,11 @@ def blocks_to_html(blocks: list[dict]) -> str:
 			lines.append('<hr>')
 		elif kind == 'code':
 			text = ''.join(text for text, _ in block['runs'])
-			lines.append(f'<pre><code>{htmllib.escape(text, quote=False)}</code></pre>')
+			lines.append(f'<pre><code>{_text_html(text)}</code></pre>')
 		elif kind == 'figure':
 			lines.append(figure_html(block))
 		elif kind == 'figures':
-			lines.append('<div class="figure-row">')
+			lines.append(f'<div class="figure-row"{row_layout(block)}>')
 			lines += [figure_html(figure) for figure in block['figures']]
 			lines.append('</div>')
 		elif kind == 'footnotes':
@@ -401,7 +451,8 @@ def blocks_to_html(blocks: list[dict]) -> str:
 					f'<div class="footnote-text">{paras}</div></div>')
 			lines.append('</div>')
 		elif kind in ('email', 'journal'):
-			lines.append(f'<div class="{kind}">')
+			sender = sender_key(_plain(block['from'])) if kind == 'email' else None
+			lines.append(f'<div class="{kind}"' + (f' data-from="{htmllib.escape(sender, quote=True)}">' if kind == 'email' else '>'))
 			if kind == 'email':
 				lines.append(f'<div class="email-from">{runs_html(block["from"])}</div>')
 				lines.append(f'<div class="email-to">{runs_html(block["to"])}</div>')
@@ -447,9 +498,6 @@ def store_image(folder, stem: str, data: bytes) -> str:
 DOC_FORMAT = 1
 BOOK_CSS = 'book.css'
 _BODY = re.compile(r'<body[^>]*>(.*)</body>', re.DOTALL | re.IGNORECASE)
-_EMAIL_FROM = re.compile(r'<div\b([^>]*\bclass="email"[^>]*)>(\s*)<div class="email-from">(.*?)</div>', re.DOTALL)
-_DATA_FROM = re.compile(r'\s*data-from="[^"]*"')
-_TAG = re.compile(r'<[^>]+>')
 
 
 def body_of(document: str) -> str:
@@ -458,46 +506,18 @@ def body_of(document: str) -> str:
 	return (match.group(1) if match else document).strip() + '\n'
 
 
-def _tag_sender(match):
-	# lets book.css colour the email by sender; the editor works the colour out for itself
-	attributes, gap, sender = match.groups()
-	key = sender_key(htmllib.unescape(_TAG.sub('', sender)))
-	return (
-		f'<div{_DATA_FROM.sub("", attributes)} data-from="{htmllib.escape(key, quote=True)}">{gap}'
-		f'<div class="email-from">{sender}</div>')
+def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=None, strict=True) -> str:
+	"""The file to save for the editor's blocks. They are read and written afresh, so the file
+	is in the one form blocks_to_html writes whatever the editor sent; and anything that can't
+	be read is refused (UnknownContent) rather than lost, unless strict is False."""
+	return document_html(parse_html(blocks_html, strict), fallback_title, base_dir, styles)
 
 
-_FIGURE_ROW = re.compile(r'<div class="figure-row"[^>]*>.*?</div>', re.DOTALL)
-
-
-def _row_shares(body: str, base_dir, styles=None) -> str:
-	"""Each row of pictures given its layout (see row_widths) as grid columns and a width, for book.css."""
-	styles = styles or load_styles()
-	gap = styles['blocks']['figure'].get('row_gap_in', 0.25)
-
-	def lay_out(match):
-		blocks = parse_html(match.group(0))
-		if len(blocks) != 1 or blocks[0]['type'] != 'figures':
-			return match.group(0)
-		widths = row_widths(blocks[0]['figures'], base_dir, styles)
-		columns = ' '.join(f'minmax(0, {width:.4g}fr)' for width in widths)
-		total = sum(widths) + gap * (len(widths) - 1)
-		return re.sub(
-			r'^<div class="figure-row"[^>]*>',
-			f'<div class="figure-row" style="grid-template-columns: {columns}; width: {total:.4g}in">',
-			match.group(0))
-	return _FIGURE_ROW.sub(lay_out, body)
-
-
-def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=None) -> str:
-	"""A complete HTML file around the editor's blocks. Titled after the chapter header, if any.
-	base_dir is the documents folder, where the pictures are (for rows of them)."""
-	body = tidy_html(blocks_html)
-	if base_dir:
-		body = _row_shares(body, base_dir, styles)
-	title = next(
-		(' '.join(''.join(text for text, marks in block['runs'] if 'fnref' not in marks).split())
-			for block in parse_html(body) if block['type'] == 'chapter'), '') or fallback_title
+def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None) -> str:
+	"""A complete HTML file for a document's blocks, titled after its chapter header if it has
+	one. base_dir is the documents folder, where the pictures are (for rows of them)."""
+	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
+	title = next((' '.join(_plain(block['runs']).split()) for block in blocks if block['type'] == 'chapter'), '') or fallback_title
 	return (
 		'<!DOCTYPE html>\n'
 		'<html lang="en">\n'
@@ -508,7 +528,7 @@ def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=N
 		f'<link rel="stylesheet" href="{BOOK_CSS}">\n'
 		'</head>\n'
 		'<body>\n'
-		f'{_EMAIL_FROM.sub(_tag_sender, body)}'
+		f'{blocks_to_html(blocks, base_dir, styles)}'
 		'</body>\n'
 		'</html>\n')
 
@@ -1370,7 +1390,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 		f"margin: {f.get('space_before', 0)}pt auto {f.get('space_after', 0)}pt; }}")
 	# Two lines: the pictures, standing on one bottom edge, and under them their captions, starting
 	# on one line. Each figure's picture and caption are a column; the columns' widths come from
-	# style="grid-template-columns: …" on the row (see _row_shares, and FigureRow in the editor).
+	# style="grid-template-columns: …" on the row (see blocks_to_html, and layOutRow in the editor).
 	rules.append(f"{root} div.figure-row > figure {{ display: contents; }}")
 	rules.append(f"{root} div.figure-row img {{ width: 100% !important; max-width: 100%; }}")
 	rules.append(
@@ -1496,7 +1516,7 @@ def printable_html(document: str, base_dir, styles=None, fallback_title='', prin
 	"""A saved document as a page that stands alone. print_now opens the print dialog once it has loaded."""
 	styles = styles or load_styles()
 	base_dir = Path(base_dir)
-	html = wrap_document(body_of(document), fallback_title=fallback_title, base_dir=base_dir)
+	html = wrap_document(body_of(document), fallback_title=fallback_title, base_dir=base_dir, strict=False)
 
 	def embed(match):
 		src = htmllib.unescape(match.group(2))
