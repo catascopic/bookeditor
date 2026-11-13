@@ -1,4 +1,4 @@
-import { $, editor, recall, remember, say } from './common.js'
+import { $, chapterId, editor, recall, remember, say } from './common.js'
 import { showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from './typing.js'
 import { addFootnote } from './footnotes.js'
 import { showImportReport } from './problems.js'
@@ -6,7 +6,7 @@ import { applyMark, applyStyle } from './styles.js'
 import { insert } from './boxes.js'
 import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, senderRow, showImportChoices } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
-import { commitName, currentFile, dirty, displayName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, setDirty, showOpenDialog } from './documents.js'
+import { commitName, currentName, dirty, displayName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, setDirty, showOpenDialog } from './documents.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -82,7 +82,7 @@ $('pictures-file').addEventListener('change', async event => {
 	if (files.length) await addPicturesSideBySide(files)
 })
 
-$('senders').addEventListener('click', () => openSenders(currentFile))
+$('senders').addEventListener('click', () => openSenders(chapterId))
 $('sender-import-from').addEventListener('change', event => showImportChoices(event.target.value))
 $('sender-import-apply').addEventListener('click', applyImport)
 $('sender-add').addEventListener('click', () => {
@@ -122,7 +122,7 @@ $('doc-name').addEventListener('keydown', event => {
 		editor?.view.focus() // leaving the field commits the name
 	} else if (event.key === 'Escape') {
 		event.preventDefault()
-		event.target.value = currentFile ? displayName() : ''
+		event.target.value = currentName ?? ''
 		editor?.view.focus()
 	}
 })
@@ -179,12 +179,12 @@ window.addEventListener('beforeunload', event => {
 })
 
 applyZoom(recall('zoom') || 1)
-const { files } = await listFiles()
-if (files.length) {
-	const last = recall('lastFile')
-	await openFile(files.includes(last) ? last : files[0])
+const { chapters } = await listFiles()
+if (chapters.length) {
+	const last = recall('lastChapter')
+	await openFile(chapters.find(chapter => chapter.id === last) || chapters[0])
 } else {
-	newFile()
+	await newFile()
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
 // for the browser smoke test (tests/browser/smoke.js), and handy in the browser console

@@ -1,6 +1,6 @@
 import { Editor } from '@tiptap/core'
 import { StarterKit } from '@tiptap/starter-kit'
-import { $, api, editor, remember, say, setEditor } from './common.js'
+import { $, api, chapterId, editor, remember, say, setChapterId, setEditor } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
 import { BoxEdges, Email, Journal, emailField } from './boxes.js'
@@ -15,7 +15,7 @@ import { refreshToolbar } from './toolbar.js'
 // horizontal rule (dinkus), code block, bold, italic and inline code; the rest of the
 // document's shapes are defined in the other modules.
 
-export let currentFile = null // the document's file in the folder, or null for a new one not yet named and saved
+export let currentName = null // the open chapter's name, or null for a new one not yet named and saved
 export let dirty = false
 
 function createEditor(html) {
@@ -107,37 +107,44 @@ function createEditor(html) {
 
 export function setDirty(value) {
 	dirty = value
-	$('status-file').textContent = currentFile
-		? currentFile + (dirty ? ' (unsaved changes)' : '')
+	$('status-file').textContent = currentName !== null
+		? currentName + (dirty ? ' (unsaved changes)' : '')
 		: 'Not saved yet: give it a name'
 	document.title = (dirty ? '• ' : '') + (displayName() || 'Untitled')
 }
 
 export async function listFiles() {
-	return (await api('GET', '/api/files')).json() // { files, folder }
+	return (await api('GET', '/api/files')).json() // { chapters: [{ id, name }], folder }
 }
 
-export async function openFile(name) {
-	const { senders, html } = splitSenders(await (await api('GET', `/api/doc/${encodeURIComponent(name)}`)).text())
+// A new chapter's ID, from the server (which writes nothing until the chapter is saved).
+async function newChapterId() {
+	return (await (await api('POST', '/api/new')).json()).id
+}
+
+export async function openFile({ id, name }) {
+	const { senders, html } = splitSenders(await (await api('GET', `/api/doc/${id}`)).text())
 	setSenders(senders)
 	showImportReport(null)
-	currentFile = name
-	$('doc-name').value = displayName()
+	setChapterId(id)
+	currentName = name
+	$('doc-name').value = name
 	createEditor(html)
-	remember('lastFile', name)
-	say(`Opened ${displayName()}`)
+	remember('lastChapter', id)
+	say(`Opened ${name}`)
 }
 
 // ---- the name field (top left): the document's name, edited in place
 //
-// Renaming a saved document renames its file. A new document has no file until it has a
-// name: giving it one saves it, and so does Save once it has one.
+// A saved chapter's name is only for showing: renaming it moves nothing (its folder is named by
+// its ID). A new chapter isn't saved until it has a name: giving it one saves it, and so does
+// Save once it has one.
 
 const NAME_OK = /^[\w\- .()]+$/
 const asName = text => text.trim().replace(/\.html$/i, '')
 
 export function displayName() {
-	return currentFile ? currentFile.replace(/\.html$/i, '') : asName($('doc-name').value)
+	return currentName ?? asName($('doc-name').value)
 }
 
 function nameIsUsable(name) {
@@ -149,31 +156,30 @@ function nameIsUsable(name) {
 export async function commitName() {
 	const field = $('doc-name')
 	const name = asName(field.value)
-	if (!currentFile) {
+	if (currentName === null) {
 		if (name) await save()
 		return setDirty(dirty)
 	}
 	const old = displayName()
 	if (name === old || !nameIsUsable(name)) return (field.value = old)
 	try {
-		await api('POST', `/api/rename/${encodeURIComponent(currentFile)}?to=${encodeURIComponent(name + '.html')}`)
+		await api('POST', `/api/rename/${chapterId}?to=${encodeURIComponent(name)}`)
 	} catch (error) {
 		say(error.status === 409 ? `There is already a document called \u201c${name}\u201d.` : `Could not rename: ${error.message}`, true)
 		field.value = old
 		return
 	}
-	currentFile = name + '.html'
+	currentName = name
 	field.value = name
-	remember('lastFile', currentFile)
 	setDirty(dirty)
 	say(`Renamed to ${name}`)
 }
 
 export async function save() {
 	if (!editor) return false
-	if (!currentFile) return saveNew()
+	if (currentName === null) return saveNew()
 	try {
-		await api('PUT', `/api/doc/${encodeURIComponent(currentFile)}`, withSenders(editor.getHTML()))
+		await api('PUT', `/api/doc/${chapterId}`, withSenders(editor.getHTML()))
 		setDirty(false)
 		say(`Saved ${new Date().toLocaleTimeString()}`)
 		return true
@@ -195,7 +201,7 @@ export async function printDocument() {
 	const view = window.open('about:blank', '_blank')
 	if (!(await save())) return view?.close()
 	if (!view) return say('The print view was blocked. Allow pop-ups for this page, then try again.', true)
-	view.location = `/print/${encodeURIComponent(currentFile)}`
+	view.location = `/print/${chapterId}`
 	say('Print view opened. To make a PDF, choose Save as PDF in the print dialog.')
 }
 
@@ -212,8 +218,8 @@ const EXPORTS = {
 // A browser without the dialog (Firefox) downloads the file instead.
 export async function exportAs(format) {
 	const { ext, type, description } = EXPORTS[format]
-	if (!currentFile) return save() // which asks for a name first
-	const suggestedName = currentFile.replace(/\.html$/i, ext)
+	if (currentName === null) return save() // which asks for a name first
+	const suggestedName = currentName + ext
 	let target = null
 	if (window.showSaveFilePicker) {
 		try {
@@ -228,7 +234,7 @@ export async function exportAs(format) {
 	}
 	if (!(await save())) return
 	try {
-		const file = await (await api('POST', `/api/export/${encodeURIComponent(currentFile)}?format=${format}`)).blob()
+		const file = await (await api('POST', `/api/export/${chapterId}?format=${format}`)).blob()
 		if (target) {
 			const writer = await target.createWritable()
 			await writer.write(file)
@@ -256,7 +262,7 @@ async function saveNew() {
 	}
 	if (!nameIsUsable(name)) return field.focus(), false
 	try {
-		await api('PUT', `/api/doc/${encodeURIComponent(name + '.html')}?new=1`, withSenders(editor.getHTML()))
+		await api('PUT', `/api/doc/${chapterId}?new=1&name=${encodeURIComponent(name)}`, withSenders(editor.getHTML()))
 	} catch (error) {
 		say(error.status === 409
 			? `There is already a document called \u201c${name}\u201d. Choose another name.`
@@ -265,9 +271,9 @@ async function saveNew() {
 		field.select()
 		return false
 	}
-	currentFile = name + '.html'
+	currentName = name
 	field.value = name
-	remember('lastFile', currentFile)
+	remember('lastChapter', chapterId)
 	setDirty(false)
 	say(`Saved as ${name}`)
 	return true
@@ -275,9 +281,10 @@ async function saveNew() {
 
 // New: an empty document straight away, "Untitled" until it is given a name (which saves it).
 // It starts with the sender colors of the document that was open, so a new chapter matches it.
-export function newFile() {
+export async function newFile() {
 	if (dirty && !confirm('Discard unsaved changes?')) return
-	currentFile = null
+	setChapterId(await newChapterId())
+	currentName = null
 	showImportReport(null)
 	$('doc-name').value = ''
 	createEditor('<p></p>')
@@ -287,22 +294,22 @@ export function newFile() {
 
 // Open: the documents in the folder, with a box to narrow them down by name.
 export async function showOpenDialog() {
-	const { files, folder } = await listFiles()
+	const { chapters, folder } = await listFiles()
 	const fill = () => {
 		const wanted = $('open-filter').value.trim().toLowerCase()
-		const shown = files.filter(file => file.toLowerCase().includes(wanted))
-		$('open-list').replaceChildren(...shown.map((file, index) => {
+		const shown = chapters.filter(chapter => chapter.name.toLowerCase().includes(wanted))
+		$('open-list').replaceChildren(...shown.map((chapter, index) => {
 			const button = Object.assign(document.createElement('button'), {
-				type: 'button', textContent: file.replace(/\.html$/i, ''),
-				className: (file === currentFile ? 'current ' : '') + (index === 0 && wanted ? 'first' : ''),
+				type: 'button', textContent: chapter.name,
+				className: (currentName !== null && chapter.id === chapterId ? 'current ' : '') + (index === 0 && wanted ? 'first' : ''),
 			})
-			button.addEventListener('click', () => chooseFile(file))
+			button.addEventListener('click', () => chooseFile(chapter))
 			const item = document.createElement('li')
 			item.append(button)
 			return item
 		}))
 		if (!shown.length) {
-			const item = Object.assign(document.createElement('li'), { className: 'empty', textContent: files.length ? 'No document has that in its name.' : 'No documents yet.' })
+			const item = Object.assign(document.createElement('li'), { className: 'empty', textContent: chapters.length ? 'No document has that in its name.' : 'No documents yet.' })
 			$('open-list').append(item)
 		}
 		return shown
@@ -321,11 +328,11 @@ export async function showOpenDialog() {
 	$('open-filter').focus()
 }
 
-async function chooseFile(file) {
+async function chooseFile(chapter) {
 	$('open-dialog').close()
-	if (file === currentFile) return editor?.view.focus()
+	if (currentName !== null && chapter.id === chapterId) return editor?.view.focus()
 	if (dirty && !confirm('Discard unsaved changes?')) return
-	await openFile(file)
+	await openFile(chapter)
 }
 
 // Import RTF: the chapter read into the editor's blocks by the server, with its report (see
@@ -333,13 +340,15 @@ async function chooseFile(file) {
 export async function importRtf(file) {
 	if (dirty && !confirm('Discard unsaved changes?')) return
 	const name = file.name.replace(/\.rtf$/i, '')
-	let result
+	let result, id
 	try {
-		result = await (await api('POST', `/api/import?name=${encodeURIComponent(name)}`, file)).json()
+		id = await newChapterId() // its pictures go in the folder of the chapter it is to become
+		result = await (await api('POST', `/api/import?chapter=${id}&name=${encodeURIComponent(name)}`, file)).json()
 	} catch (error) {
 		return say(`Could not import ${file.name}: ${error.message}`, true)
 	}
-	currentFile = null
+	setChapterId(id)
+	currentName = null
 	setSenders([]) // an imported chapter starts with no colors: import them from a chapter that has them
 	$('doc-name').value = name
 	createEditor(result.html)

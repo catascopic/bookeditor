@@ -28,22 +28,24 @@ the two share an ID (any short string). The numbers written into the file are on
 reading it in a browser: the editor renumbers on every change, and the RTF export numbers
 the markers in the order they appear. In blocks, a marker is the run (ID, {'fnref'}).
 
-The <head> links to book.css, which the editor writes into the documents folder, so a
-chapter opened straight from disk in a browser looks the way it does in the editor.
-Every save reads the editor's blocks and writes the whole file afresh (blocks_to_html), so
-each file is in this one form; the <head>, data-from and a row's layout are worked out
-again each time. A save holding anything else is refused rather than have it lost.
+A chapter is a folder of its own (see chapters.py): this file is its chapter.html, and its
+pictures are in the images folder beside it. The <head> links to ../book.css, which the
+editor writes into the documents folder, so a chapter opened straight from disk in a browser
+looks the way it does in the editor. Every save reads the editor's blocks and writes the
+whole file afresh (blocks_to_html), so each file is in this one form; the <head>, data-from
+and a row's layout are worked out again each time. A save holding anything else is refused
+rather than have it lost.
 
-The email colors belong to the document, not the folder. The <head> holds the table,
-
-        <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
-
-(data, never run) and, worked out from it on every save, the rules that color the emails:
+The email colors are the chapter's own, kept in senders.txt beside it (see chapters.py).
+From them, on every save, the <head> is given the rules that color the emails, so the file
+still looks right opened on its own:
         <style id="sender-colors">body div.email[data-from="alice"] { --sender: …; }</style>
-An email takes the color of the entry whose name is its From line (capitals and spacing aside).
-The editor is handed the table as that same <script> ahead of the blocks, and sends it back
-the same way. A file with no table (made before tables existed) is given one on first read,
-from the folder's old senders.json, for the senders it uses; senders.json is read for nothing else.
+An email takes the color of the sender whose name is its From line (capitals and spacing
+aside). Between the editor and the server the table travels with the blocks, as data ahead
+of them that is never run:
+        <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
+(A file written before chapters had folders may hold that <script> in its <head>, or have
+no table at all, its colors then being the folder's senders.json: see senders_of.)
 
 A body paragraph may carry data-note="…": a note from the RTF importer about a paragraph
 it could not match to a style. The editor lists these until they are dealt with; the RTF
@@ -274,8 +276,9 @@ def senders_script(senders) -> str:
 
 
 def senders_of(document: str, base_dir=None) -> list[dict]:
-	"""A saved file's sender table. A file with none (from before tables) is given the folder's
-	old senders.json entries for the senders it uses, if base_dir is given."""
+	"""The sender table of a file from before chapters had folders: the one in its <head>, or
+	for a file with none, the entries of the folder's old senders.json (in base_dir) for the
+	senders it uses."""
 	blocks, senders = parse_document(document)
 	if senders is not None:
 		return senders
@@ -285,9 +288,9 @@ def senders_of(document: str, base_dir=None) -> list[dict]:
 	return [sender for sender in load_senders(base_dir) if sender_key(sender['name']) in used]
 
 
-def editor_text(document: str, base_dir=None) -> str:
+def editor_text(document: str, senders) -> str:
 	"""What the editor is given for a saved file: its sender table, then its blocks."""
-	return senders_script(senders_of(document, base_dir)) + body_of(document)
+	return senders_script(senders) + body_of(document)
 
 
 # ---------------------------------------------------------------- blocks -> HTML
@@ -407,10 +410,11 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 
 # ---------------------------------------------------------------- the file on disk
 
-DOC_FORMAT = 1
+DOC_FORMAT = 2  # 2: a chapter is a folder, its colors in senders.txt
 
 
 BOOK_CSS = 'book.css'
+BOOK_CSS_HREF = '../book.css'  # from a chapter's folder
 
 
 _BODY = re.compile(r'<body[^>]*>(.*)</body>', re.DOTALL | re.IGNORECASE)
@@ -432,8 +436,8 @@ def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=N
 
 def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None, senders=()) -> str:
 	"""A complete HTML file for a document's blocks, titled after its chapter header if it has
-	one. base_dir is the documents folder, where the pictures are (for rows of them). senders is
-	the document's table of email colors."""
+	one. base_dir is the chapter's folder, where its pictures are (for rows of them). senders is
+	its table of email colors."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
 	title = next((' '.join(_plain(block['runs']).split()) for block in blocks if block['type'] == 'chapter'), '') or fallback_title
 	return (
@@ -443,8 +447,7 @@ def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles
 		'<meta charset="utf-8">\n'
 		f'<meta name="generator" content="bookeditor {DOC_FORMAT}">\n'
 		f'<title>{htmllib.escape(title)}</title>\n'
-		f'<link rel="stylesheet" href="{BOOK_CSS}">\n'
-		f'{senders_script(senders)}'
+		f'<link rel="stylesheet" href="{BOOK_CSS_HREF}">\n'
 		f'<style id="sender-colors">\n{sender_rules(clean_senders(senders))}</style>\n'
 		'</head>\n'
 		'<body>\n'

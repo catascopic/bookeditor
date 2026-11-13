@@ -1,4 +1,5 @@
 import { PX_PER_INCH, SMALLEST, columnPixels, layOutRow, learnRatio, measureRow, setRowWidths } from './picture-layout.js'
+import { pictureUrl } from './common.js'
 
 const inches = pixels => Math.round(pixels / PX_PER_INCH * 100) / 100 // to the hundredth
 
@@ -10,7 +11,8 @@ export function figureView({ node, editor, getPos }) {
 	frame.className = 'figure-frame'
 	frame.contentEditable = 'false'
 	const image = document.createElement('img')
-	image.src = node.attrs.src
+	image.src = pictureUrl(node.attrs.src)
+	image.dataset.src = node.attrs.src // as the file has it, which learnRatio goes by
 	image.draggable = false
 	image.title = 'Click to add or edit the caption'
 	if (node.attrs.width) image.style.width = `${node.attrs.width}in`

@@ -3,13 +3,14 @@
 	python app.py [folder-with-your-chapters] [--port N]
 
 then open http://127.0.0.1:8765 in a browser.  The server restarts itself when a .py file
-changes, and on Ctrl+C (press it twice to quit).  Documents are the .html files in the folder
-(default: documents).  The File menu prints (or saves a PDF), and exports a page that stands
+changes, and on Ctrl+C (press it twice to quit).  The folder (default: documents) holds a
+folder per chapter (see bookdoc/chapters.py); an older folder of chapter files side by side is
+moved into that form when the editor starts.  The File menu prints (or saves a PDF), and exports a page that stands
 alone (.html), a .docx for Google Docs, or RTF, each saved wherever you choose.
 """
 import argparse
 import os
-import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -32,17 +33,55 @@ RESTART_DELAY = 1  # seconds between Ctrl+C and the restart
 WATCH_INTERVAL = 0.5  # seconds between checks for changed code
 WATCH_SKIP = {'vendor', 'documents', 'static', 'tests', '__pycache__'}
 CHILD_ENV = 'BOOKEDITOR_SERVER'  # set in the process that actually serves
-NAME_RE = re.compile(r'^[\w\- .()]+\.html$')
+BACKUP = 'Before chapter folders'  # where migrate_flat_folder puts the old files
 REPLACE_TRIES, REPLACE_WAIT = 10, 0.05  # write_atomic: tries at replacing a file, seconds between
 
 app = Flask(__name__, static_folder=None)
 docs_dir = HERE / 'documents'
 
 
-def doc_path(name: str) -> Path:
-	if not NAME_RE.match(name) or name.startswith('.'):
-		abort(400, 'bad file name')
-	return docs_dir / name
+chapters = bookdoc.chapters
+CHAPTER, NAME, SENDERS = chapters.CHAPTER_FILE, chapters.NAME_FILE, chapters.SENDERS_TEXT
+
+
+def chapter_dir(chapter_id: str) -> Path:
+	"""The folder of the chapter with that ID, which needn't exist yet."""
+	if not chapters.is_id(chapter_id):
+		abort(400, 'bad chapter ID')
+	return docs_dir / chapter_id
+
+
+def saved_chapter(chapter_id: str) -> Path:
+	"""The folder of a chapter that has been saved."""
+	folder = chapter_dir(chapter_id)
+	if not (folder / CHAPTER).is_file():
+		abort(404)
+	return folder
+
+
+def chapter_name(raw) -> str:
+	name = ' '.join((raw or '').split())
+	if not name or name.startswith('.') or not chapters.NAME_RE.match(name):
+		abort(400, 'bad chapter name')
+	return name
+
+
+def chapter_text(folder: Path) -> str:
+	"""A saved chapter as the editor is given it: its sender table, then its blocks."""
+	return bookdoc.editor_text((folder / CHAPTER).read_text(encoding='utf-8'), chapters.read_senders(folder))
+
+
+def write_chapter(folder: Path, text: str, name: str):
+	"""Save a chapter from text as the editor sends it (its sender table, then its blocks), as
+	senders.txt and chapter.html. Both are worked out before either is written, so text that
+	can't be read (UnknownContent) changes nothing. Text with no table keeps the colors there are."""
+	blocks, senders = bookdoc.parse_document(text, strict=True)
+	if senders is None:
+		senders = chapters.read_senders(folder)
+	html = bookdoc.document_html(blocks, name, base_dir=folder, senders=senders)
+	folder.mkdir(exist_ok=True)
+	write_atomic(folder / SENDERS, chapters.senders_text(senders))
+	write_atomic(folder / CHAPTER, html)
 
 
 def write_atomic(path: Path, text: str, encoding='utf-8'):
@@ -121,26 +160,25 @@ def vendor_font(name):
 
 @app.get('/api/files')
 def list_files():
-	names = sorted((p.name for p in docs_dir.glob('*.html')), key=str.lower)
-	return jsonify(folder=str(docs_dir), files=names)
+	return jsonify(folder=str(docs_dir), chapters=chapters.list_chapters(docs_dir))
 
 
-@app.get('/api/doc/<name>')
-def read_doc(name):
-	path = doc_path(name)
-	if not path.exists():
-		abort(404)
-	# the editor only ever sees the sender table and the blocks; the wrapper around them is ours to write
-	return Response(bookdoc.editor_text(path.read_text(encoding='utf-8'), docs_dir), mimetype='text/plain')
+@app.post('/api/new')
+def new_chapter():
+	"""An ID for a new chapter. Nothing is written until it is saved (or given a picture)."""
+	return jsonify(id=chapters.new_id(docs_dir))
 
 
-@app.get('/api/doc/<name>/senders')
-def read_doc_senders(name):
-	"""One document's table of email colors, for importing them into another."""
-	path = doc_path(name)
-	if not path.exists():
-		abort(404)
-	return jsonify(senders=bookdoc.senders_of(path.read_text(encoding='utf-8'), docs_dir))
+@app.get('/api/doc/<chapter_id>')
+def read_doc(chapter_id):
+	# the editor only ever sees the sender table and the blocks; the rest is ours to write
+	return Response(chapter_text(saved_chapter(chapter_id)), mimetype='text/plain')
+
+
+@app.get('/api/doc/<chapter_id>/senders')
+def read_doc_senders(chapter_id):
+	"""One chapter's table of email colors, for importing them into another."""
+	return jsonify(senders=chapters.read_senders(saved_chapter(chapter_id)))
 
 
 @app.errorhandler(bookdoc.UnknownContent)
@@ -149,29 +187,36 @@ def unknown_content(error):
 	return jsonify(error=str(error)), 400
 
 
-@app.put('/api/doc/<name>')
-def save_doc(name):
-	path = doc_path(name)
-	if request.args.get('new') and path.exists():
-		abort(409, 'file already exists')
-	write_atomic(path, bookdoc.wrap_document(request.get_data(as_text=True), fallback_title=path.stem, base_dir=docs_dir))
+@app.put('/api/doc/<chapter_id>')
+def save_doc(chapter_id):
+	"""Save a chapter. A new one (?new=1&name=…) must have an ID and a name no chapter has yet."""
+	folder = chapter_dir(chapter_id)
+	text = request.get_data(as_text=True)
+	if request.args.get('new'):
+		name = chapter_name(request.args.get('name'))
+		if (folder / CHAPTER).exists():
+			abort(409, 'that chapter already exists')
+		if chapters.find_by_name(docs_dir, name):
+			abort(409, 'a chapter with that name already exists')
+		write_chapter(folder, text, name)
+		write_atomic(folder / NAME, name + '\n')
+	else:
+		folder = saved_chapter(chapter_id)
+		write_chapter(folder, text, chapters.read_name(folder))
 	sync_book_css()
-	return jsonify(saved=str(path))
+	return jsonify(saved=str(folder / CHAPTER))
 
 
-@app.post('/api/rename/<name>')
-def rename_doc(name):
-	"""Give a document a new name (?to=new.html): the file moves, and its <title> is written afresh."""
-	path, target = doc_path(name), doc_path(request.args.get('to') or '')
-	if not path.exists():
-		abort(404)
-	if target.exists() and not os.path.samefile(path, target):  # (the same file: only the capitals change)
-		abort(409, 'a document with that name already exists')
-	# worked out before the move, so a file that can't be read stays where it was
-	text = bookdoc.wrap_document(bookdoc.editor_text(path.read_text(encoding='utf-8'), docs_dir), fallback_title=target.stem, base_dir=docs_dir)
-	os.replace(path, target)
-	write_atomic(target, text)
-	return jsonify(renamed=target.name)
+@app.post('/api/rename/<chapter_id>')
+def rename_doc(chapter_id):
+	"""Give a chapter a new name (?to=…). Only name.txt changes, and the <title> it falls back on:
+	the chapter stays in its folder, under its ID."""
+	folder, name = saved_chapter(chapter_id), chapter_name(request.args.get('to'))
+	if chapters.find_by_name(docs_dir, name, but=chapter_id):
+		abort(409, 'a chapter with that name already exists')
+	write_chapter(folder, chapter_text(folder), name)  # (a file that can't be read is refused before anything changes)
+	write_atomic(folder / NAME, name + '\n')
+	return jsonify(renamed=name)
 
 
 @app.get('/documents/<path:name>')
@@ -180,32 +225,35 @@ def read_document_file(name):
 	return send_from_directory(docs_dir, name)
 
 
-@app.get('/images/<path:name>')
-def read_image(name):
-	# documents refer to their pictures as "images/<file>", relative to the documents folder
-	return send_from_directory(docs_dir / 'images', name)
+@app.get('/chapter/<chapter_id>/images/<path:name>')
+def read_image(chapter_id, name):
+	# a chapter refers to its pictures as "images/<file>", relative to its own folder
+	return send_from_directory(chapter_dir(chapter_id) / chapters.IMAGES, name)
 
 
 @app.post('/api/image')
 def save_image():
-	"""Store an uploaded picture in <documents>/images and say what to call it."""
+	"""Store an uploaded picture in its chapter's images folder (?chapter=ID) and say what to call it."""
+	folder = chapter_dir(request.args.get('chapter') or '')
 	data = request.get_data()
 	if not bookdoc.image_info(data):
 		abort(415, 'only PNG and JPEG pictures can be used')
-	name = bookdoc.store_image(docs_dir / 'images', Path(request.args.get('name') or 'picture').stem, data)
-	return jsonify(src=f'images/{name}')
+	name = bookdoc.store_image(folder / chapters.IMAGES, Path(request.args.get('name') or 'picture').stem, data)
+	return jsonify(src=f'{chapters.IMAGES}/{name}')
 
 
 @app.post('/api/import')
 def import_rtf():
-	"""Turn an uploaded RTF file into the editor's blocks, with a report. Saves only its pictures."""
+	"""Turn an uploaded RTF file into the editor's blocks, with a report. Saves only its pictures,
+	into the folder of the chapter it is to become (?chapter=ID)."""
+	folder = chapter_dir(request.args.get('chapter') or '')
 	stem = Path(request.args.get('name') or 'imported').stem
 	handle, temp = tempfile.mkstemp(suffix='.rtf')
 	try:
 		with os.fdopen(handle, 'wb') as f:
 			f.write(request.get_data())
 		blocks, report = rtfimport.import_rtf(
-			temp, store_picture=lambda data, kind: 'images/' + bookdoc.store_image(docs_dir / 'images', stem, data))
+			temp, store_picture=lambda data, kind: f'{chapters.IMAGES}/' + bookdoc.store_image(folder / chapters.IMAGES, stem, data))
 	except ImportError as error:
 		return jsonify(error=str(error)), 500
 	except Exception as error:
@@ -215,43 +263,78 @@ def import_rtf():
 	return jsonify(html=bookdoc.blocks_to_html(blocks), report=report.to_dict())
 
 
-# ?format= for /api/export: (media type, document text and path -> the file's bytes). The
+# ?format= for /api/export: (media type, chapter folder and name -> the file's bytes). The
 # editor's Save dialog names the same formats and types (EXPORTS in static/editor/documents.js).
 EXPORTS = {
-	'html': ('text/html', lambda html, path: bookdoc.printable_html(html, path.parent, fallback_title=path.stem).encode('utf-8')),
-	'docx': (bookdoc.DOCX_TYPE, lambda html, path: bookdoc.html_to_docx(bookdoc.editor_text(html, path.parent), base_dir=path.parent)),
-	'rtf': ('application/rtf', lambda html, path: bookdoc.html_to_rtf(bookdoc.editor_text(html, path.parent), base_dir=path.parent).encode('ascii')),
+	'html': ('text/html', lambda folder, name: bookdoc.printable_html(
+		(folder / CHAPTER).read_text(encoding='utf-8'), folder, fallback_title=name, senders=chapters.read_senders(folder)).encode('utf-8')),
+	'docx': (bookdoc.DOCX_TYPE, lambda folder, name: bookdoc.html_to_docx(chapter_text(folder), base_dir=folder)),
+	'rtf': ('application/rtf', lambda folder, name: bookdoc.html_to_rtf(chapter_text(folder), base_dir=folder).encode('ascii')),
 }
 
 
-@app.post('/api/export/<name>')
-def export_doc(name):
-	"""The document as a printable page, a .docx or RTF. The editor saves it where the user chooses."""
-	path = doc_path(name)
-	if not path.exists():
-		abort(404)
+@app.post('/api/export/<chapter_id>')
+def export_doc(chapter_id):
+	"""The chapter as a printable page, a .docx or RTF. The editor saves it where the user chooses."""
+	folder = saved_chapter(chapter_id)
 	if request.args.get('format', 'rtf') not in EXPORTS:
 		abort(400, 'unknown format')
 	kind, make = EXPORTS[request.args.get('format', 'rtf')]
-	return Response(make(path.read_text(encoding='utf-8'), path), mimetype=kind)
+	return Response(make(folder, chapters.read_name(folder)), mimetype=kind)
 
 
-@app.get('/print/<name>')
-def print_doc(name):
-	"""The document as a page to print or save as PDF; the print dialog opens once it has loaded."""
-	path = doc_path(name)
-	if not path.exists():
-		abort(404)
-	html = bookdoc.printable_html(path.read_text(encoding='utf-8'), path.parent, fallback_title=path.stem, print_now=True)
+@app.get('/print/<chapter_id>')
+def print_doc(chapter_id):
+	"""The chapter as a page to print or save as PDF; the print dialog opens once it has loaded."""
+	folder = saved_chapter(chapter_id)
+	html = bookdoc.printable_html(
+		(folder / CHAPTER).read_text(encoding='utf-8'), folder, fallback_title=chapters.read_name(folder),
+		print_now=True, senders=chapters.read_senders(folder))
 	return Response(html, mimetype='text/html')
 
 
 @app.after_request
 def no_cache(response):
 	# the documents folder changes as you work (chapters, book.css), so it is never cached either
-	live = ('/api', '/styles.css', '/static', '/images', '/documents', '/print')
+	live = ('/api', '/styles.css', '/static', '/chapter', '/documents', '/print')
 	response.headers['Cache-Control'] = 'no-store' if request.path.startswith(live) or request.path == '/' else 'max-age=86400'
 	return response
+
+
+def migrate_flat_folder():
+	"""Give each chapter of a folder from before chapters had folders (.html files side by side,
+	sharing images/ and senders.json) a folder of its own, named by a new ID, holding the file
+	as chapter.html, its name (the old file name), the colors of its senders and copies of its
+	pictures. Nothing is deleted: the old files are moved into a backup folder, BACKUP."""
+	old = sorted(docs_dir.glob('*.html'))
+	if not old:
+		return
+	backup, number = docs_dir / BACKUP, 2
+	while backup.exists():
+		backup, number = docs_dir / f'{BACKUP} ({number})', number + 1
+	taken = {chapter['name'].casefold() for chapter in chapters.list_chapters(docs_dir)}
+	for path in old:
+		text = path.read_text(encoding='utf-8')
+		blocks = bookdoc.parse_html(bookdoc.body_of(text))
+		name, number = path.stem, 2
+		while name.casefold() in taken:
+			name, number = f'{path.stem} ({number})', number + 1
+		taken.add(name.casefold())
+		folder = docs_dir / chapters.new_id(docs_dir)
+		(folder / chapters.IMAGES).mkdir(parents=True)
+		for src in chapters.picture_srcs(blocks):
+			if bookdoc.pictures.IMAGE_SRC_RE.match(src) and (docs_dir / src).is_file():
+				shutil.copy2(docs_dir / src, folder / src)
+		senders = bookdoc.senders_of(text, docs_dir)
+		write_atomic(folder / SENDERS, chapters.senders_text(senders))
+		write_atomic(folder / CHAPTER, bookdoc.document_html(blocks, name, base_dir=folder, senders=senders))
+		write_atomic(folder / NAME, name + '\n')
+		print(f'{path.name}: now the chapter "{name}", in {folder.name}', flush=True)
+	backup.mkdir()
+	for path in [*old, docs_dir / bookdoc.SENDERS_FILE, docs_dir / chapters.IMAGES]:
+		if path.exists():
+			os.replace(path, backup / path.name)
+	print(f'The files as they were are in {backup}', flush=True)
 
 
 def source_snapshot():
@@ -330,6 +413,7 @@ def serve(port):
 	if not (VENDOR / 'importmap.json').exists():
 		sys.exit('TipTap is not downloaded yet. Run:  python fetch_vendor.py')
 	docs_dir.mkdir(parents=True, exist_ok=True)
+	migrate_flat_folder()
 	sync_book_css()
 	print(f'Documents folder: {docs_dir}')
 	print(f'Open http://{HOST}:{port}', flush=True)

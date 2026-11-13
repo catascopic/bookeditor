@@ -101,7 +101,7 @@ function unlistedSenders() {
 
 export const NEW_SENDER_COLORS = ['#b3261e', '#1a5fb4', '#26734d', '#8e44ad', '#b25e00', '#0e7c86', '#a3195b', '#5c6b1e']
 
-export function openSenders(currentFile) {
+export function openSenders(current) {
 	const rows = $('sender-rows')
 	const fresh = unlistedSenders().map((name, i) => ({
 		name, color: NEW_SENDER_COLORS[(senders.length + i) % NEW_SENDER_COLORS.length],
@@ -109,7 +109,7 @@ export function openSenders(currentFile) {
 	rows.replaceChildren(...[...senders, ...fresh].map(senderRow))
 	$('sender-import-rows').replaceChildren()
 	$('sender-import-apply').hidden = true
-	fillImportChoices(currentFile)
+	fillImportChoices(current)
 	$('senders-dialog').showModal()
 }
 
@@ -130,23 +130,24 @@ async function fillImportChoices(current) {
 	const choose = $('sender-import-from')
 	choose.replaceChildren(new Option('Import colors from another chapter…', ''))
 	try {
-		const { files } = await (await api('GET', '/api/files')).json()
-		for (const file of files) if (file !== current) choose.append(new Option(file.replace(/\.html$/i, ''), file))
+		const { chapters } = await (await api('GET', '/api/files')).json()
+		for (const chapter of chapters) if (chapter.id !== current) choose.append(new Option(chapter.name, chapter.id))
 	} catch { /* no list: the choice stays empty */ }
 }
 
 // Each sender of the chosen chapter beside what the dialog has now: new ones are ticked to be
 // added; ones whose color differs are left unticked, to replace the color here only if asked.
-export async function showImportChoices(file) {
+export async function showImportChoices(id) {
 	const box = $('sender-import-rows')
 	box.replaceChildren()
 	$('sender-import-apply').hidden = true
-	if (!file) return
+	if (!id) return
 	let theirs
 	try {
-		theirs = (await (await api('GET', `/api/doc/${encodeURIComponent(file)}/senders`)).json()).senders
+		theirs = (await (await api('GET', `/api/doc/${id}/senders`)).json()).senders
 	} catch (error) {
-		return say(`Could not read the colors of ${file}: ${error.message}`, true)
+		const name = $('sender-import-from').selectedOptions[0]?.textContent
+		return say(`Could not read the colors of ${name}: ${error.message}`, true)
 	}
 	const here = new Map(dialogRows().map(row => [senderKey(row.children[1].value), row.children[0].value]))
 	let offered = 0

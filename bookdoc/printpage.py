@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .styles import load_styles
 from .pictures import IMAGE_SRC_RE, image_info
-from .format import BOOK_CSS, editor_text, wrap_document
+from .format import BOOK_CSS_HREF, editor_text, wrap_document
 from .css import book_css
 
 
@@ -52,11 +52,12 @@ def _print_css(page) -> str:
 		'}\n')
 
 
-def printable_html(document: str, base_dir, styles=None, fallback_title='', print_now=False) -> str:
-	"""A saved document as a page that stands alone. print_now opens the print dialog once it has loaded."""
+def printable_html(document: str, base_dir, styles=None, fallback_title='', print_now=False, senders=()) -> str:
+	"""A saved chapter as a page that stands alone. base_dir is the chapter's folder, senders its
+	table of email colors. print_now opens the print dialog once it has loaded."""
 	styles = styles or load_styles()
 	base_dir = Path(base_dir)
-	html = wrap_document(editor_text(document, base_dir), fallback_title=fallback_title, base_dir=base_dir, strict=False)
+	html = wrap_document(editor_text(document, senders), fallback_title=fallback_title, base_dir=base_dir, strict=False)
 
 	def embed(match):
 		src = htmllib.unescape(match.group(2))
@@ -73,7 +74,7 @@ def printable_html(document: str, base_dir, styles=None, fallback_title='', prin
 		return f'{match.group(1)}data:{kind};base64,{base64.b64encode(data).decode("ascii")}{match.group(3)}'
 	html = _IMG_SRC.sub(embed, html)
 	css = _embedded_fonts() + book_css(styles) + _print_css(styles['page'])
-	html = html.replace(f'<link rel="stylesheet" href="{BOOK_CSS}">', f'<style>\n{css}</style>')
+	html = html.replace(f'<link rel="stylesheet" href="{BOOK_CSS_HREF}">', f'<style>\n{css}</style>')
 	if print_now:
 		html = html.replace('</body>', '<script>addEventListener("load", () => print())</script>\n</body>')
 	return html

@@ -8,6 +8,7 @@
 const $ = id => document.getElementById(id)
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const ed = () => window.bookEditor.editor
+const SAMPLE = '5a3b1e00', SEQUEL = '5e9fe100' // the chapters' IDs (serve.py)
 
 // the document's top-level blocks, as one line ("heading1 paragraph … footnotes")
 const top = () => {
@@ -298,7 +299,7 @@ async function run() {
 	await step('save', async () => {
 		$('save').click(); await wait(400)
 		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample
-		const saved = await (await fetch('/documents/Sample.html', { cache: 'no-store' })).text()
+		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
 		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
 	})
@@ -311,7 +312,7 @@ async function run() {
 		const r = {}
 		$('senders').click(); await wait(300)
 		r.choices = [...$('sender-import-from').options].map(o => o.textContent)
-		await pick('Sequel.html')
+		await pick(SEQUEL)
 		r.offered = offered() // BOB is new here (ticked); ALICE has another color there (not ticked)
 		$('sender-import-apply').click()
 		r.rowsAfterAdd = rows()
@@ -319,23 +320,24 @@ async function run() {
 		r.table = window.bookEditor.getSenders()
 		r.dirty = document.title.startsWith('•')
 		$('senders').click(); await wait(300)
-		await pick('Sequel.html')
+		await pick(SEQUEL)
 		document.querySelector('#sender-import-rows input').checked = true // ALICE: take the color from there
 		$('sender-import-apply').click()
 		document.querySelector('#senders-save').click(); await wait(300)
 		r.replaced = window.bookEditor.getSenders()
 		r.emailStyle = document.querySelector('.ProseMirror div.email')?.getAttribute('style')
 		$('save').click(); await wait(400)
-		const saved = await (await fetch('/documents/Sample.html', { cache: 'no-store' })).text()
-		r.inFile = [saved.includes('"name": "BOB", "color": "#26734d"'), saved.includes('div.email[data-from="bob"] { --sender: #26734d;')]
+		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
+		const table = await (await fetch(`/documents/${SAMPLE}/senders.txt`, { cache: 'no-store' })).text()
+		r.inFile = [table, saved.includes('div.email[data-from="bob"] { --sender: #26734d;')]
 		// the sample back as it was, for the steps after
-		await fetch('/api/doc/Sample.html', { method: 'PUT', body: await (await fetch('/api/smoke/sample-source')).text() })
-		await window.bookEditor.openFile('Sample.html')
+		await fetch(`/api/doc/${SAMPLE}`, { method: 'PUT', body: await (await fetch('/api/smoke/sample-source')).text() })
+		await window.bookEditor.openFile({ id: SAMPLE, name: 'Sample' })
 		r.restored = window.bookEditor.getSenders()
 		return r
 	})
 	await step('importRtf', async () => {
-		const rtf = await (await fetch('/api/export/Sample.html?format=rtf', { method: 'POST' })).blob()
+		const rtf = await (await fetch(`/api/export/${SAMPLE}?format=rtf`, { method: 'POST' })).blob()
 		await window.bookEditor.importRtf(new File([rtf], 'Sample.rtf')); await wait(400)
 		return {
 			summary: $('import-summary').textContent, changed: document.querySelectorAll('#import-fixed li').length, top: top(),

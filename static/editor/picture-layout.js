@@ -9,7 +9,7 @@ export const SMALLEST = PX_PER_INCH / 2 // the narrowest a picture can be made, 
 // pictures have no widths of their own makes them all one height by these.
 const pictureRatios = new Map()
 export const learnRatio = image => {
-	if (image.naturalHeight) pictureRatios.set(image.getAttribute('src'), image.naturalWidth / image.naturalHeight)
+	if (image.naturalHeight) pictureRatios.set(image.dataset.src ?? image.getAttribute('src'), image.naturalWidth / image.naturalHeight)
 }
 export const ratioOf = figure => pictureRatios.get(figure.attrs.src) || 1
 

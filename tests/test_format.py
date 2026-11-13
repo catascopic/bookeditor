@@ -9,6 +9,7 @@ from tests.support import SAMPLE, make_folder, styles
 F = frozenset
 FOOTNOTE_IDS = ['k3x', 'q7', 'zz9']
 BLOCKS = SAMPLE.split('\n', 1)[1]  # the sample without its sender table: what blocks_to_html writes
+SENDERS = [{'name': 'ALICE', 'color': '#b3261e'}]  # the sample's table
 
 
 class ReadAndWrite(unittest.TestCase):
@@ -95,7 +96,7 @@ class SavedFile(unittest.TestCase):
 			{'type': 'body', 'runs': [('Kept.', F())]}])
 
 	def test_saving_again_changes_nothing(self):
-		self.assertEqual(self.save(bookdoc.editor_text(self.saved)), self.saved)
+		self.assertEqual(self.save(bookdoc.editor_text(self.saved, SENDERS)), self.saved)
 
 	def test_line_breaks_in_what_the_editor_sends_dont_matter(self):
 		# the editor sends its blocks all on one line; the file has one block a line either way
@@ -103,7 +104,9 @@ class SavedFile(unittest.TestCase):
 
 	def test_complete_page_linking_book_css(self):
 		self.assertTrue(self.saved.startswith('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'))
-		self.assertIn('<link rel="stylesheet" href="book.css">', self.saved)
+		self.assertIn('<link rel="stylesheet" href="../book.css">', self.saved)  # the chapter is in a folder of its own
+		self.assertNotIn('<script', self.saved)  # its colors are in senders.txt beside it
+		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.saved)
 		self.assertTrue(self.saved.endswith('</body>\n</html>\n'))
 
 	def test_title_is_the_chapter_header(self):
@@ -114,7 +117,7 @@ class SavedFile(unittest.TestCase):
 
 	def test_email_tagged_with_its_sender_for_book_css(self):
 		self.assertIn('<div class="email" data-from="alice">', self.saved)
-		self.assertEqual(self.save(bookdoc.editor_text(self.saved)).count('data-from='), 2)  # the email, and its rule in the head
+		self.assertEqual(self.save(bookdoc.editor_text(self.saved, SENDERS)).count('data-from='), 2)  # the email, and its rule in the head
 
 	def test_picture_row_given_its_layout(self):
 		# wide.png is 2:1 and tall.png 1:2, so at one height across 6.25in (6.5in less one gap): 5in and 1.25in

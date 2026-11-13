@@ -33,18 +33,25 @@ SEQUEL = (
 	'<script type="application/json" id="senders">[{"name": "ALICE", "color": "#1a5fb4"}, {"name": "BOB", "color": "#26734d"}]</script>\n'
 	'<h1>The Sequel</h1>\n')
 
+# the chapters' IDs, fixed so that the test can name them (see bookdoc/chapters.py)
+SAMPLE_ID, SEQUEL_ID = '5a3b1e00', '5e9fe100'
+
 EXPECTED = HERE / 'expected.json'
 SMOKE = '/api/smoke/'  # under /api, so the server never lets the browser cache it
 
 
 def fresh_folder(folder: Path):
-	"""The documents folder as the smoke test expects it: the sample and nothing else."""
+	"""The documents folder as the smoke test expects it: the sample, with its pictures, and the
+	sequel, each a chapter in a folder of its own, and nothing else."""
 	shutil.rmtree(folder, ignore_errors=True)
-	(folder / 'images').mkdir(parents=True)
-	for name, size in PICTURES.items():
-		(folder / 'images' / name).write_bytes(png(*size))
-	(folder / 'Sample.html').write_text(bookdoc.wrap_document(SAMPLE, 'Sample', folder), encoding='utf-8', newline='\n')
-	(folder / 'Sequel.html').write_text(bookdoc.wrap_document(SEQUEL, 'Sequel', folder), encoding='utf-8', newline='\n')
+	folder.mkdir(parents=True)
+	for chapter_id, name, text in ((SAMPLE_ID, 'Sample', SAMPLE), (SEQUEL_ID, 'Sequel', SEQUEL)):
+		(folder / chapter_id / 'images').mkdir(parents=True)
+		if chapter_id == SAMPLE_ID:
+			for picture, size in PICTURES.items():
+				(folder / chapter_id / 'images' / picture).write_bytes(png(*size))
+		app.write_chapter(folder / chapter_id, text, name)
+		app.write_atomic(folder / chapter_id / app.NAME, name + '\n')
 	app.sync_book_css()
 
 
@@ -69,12 +76,12 @@ def add_smoke_test(response):
 @app.app.get(f'{SMOKE}sample-as-written')
 def sample_as_written():
 	"""The sample as bookdoc writes it: what the editor's save of it should come to, exactly."""
-	return bookdoc.wrap_document(SAMPLE, 'Sample', base_dir=app.docs_dir)
+	return bookdoc.wrap_document(SAMPLE, 'Sample', base_dir=app.docs_dir / SAMPLE_ID)
 
 
 @app.app.get(f'{SMOKE}sample-source')
 def sample_source():
-	"""The sample as the editor is sent it, to put Sample.html back after a step that saved changes to it."""
+	"""The sample as the editor is sent it, to put it back after a step that saved changes to it."""
 	return SAMPLE
 
 

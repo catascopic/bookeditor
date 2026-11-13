@@ -1,6 +1,6 @@
 {
 	"loaded": {
-		"file": "Sample.html",
+		"file": "Sample",
 		"words": "116 words",
 		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
 		"markers": [
@@ -360,7 +360,7 @@
 		],
 		"emailStyle": "--sender: #1a5fb4; --sender-text: #ffffff;",
 		"inFile": [
-			true,
+			"#1a5fb4  ALICE\n#26734d  BOB\n",
 			true
 		],
 		"restored": [
@@ -384,11 +384,11 @@
 		"title": "Untitled",
 		"reportHidden": true,
 		"saved": [
-			"Smoke Test.html",
+			"Smoke Test",
 			"Saved as Smoke Test"
 		],
 		"renamed": [
-			"Smoke Renamed.html",
+			"Smoke Renamed",
 			"Renamed to Smoke Renamed",
 			"Smoke Renamed"
 		]

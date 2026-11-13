@@ -11,6 +11,18 @@ export function setEditor(value) {
 	editor = value
 }
 
+// The open chapter's ID (see bookdoc/chapters.py). A new chapter is given one straight away, so
+// pictures added to it have a folder to go in before it is saved.
+export let chapterId = null
+
+export function setChapterId(value) {
+	chapterId = value
+}
+
+// Where the editor shows a picture from: a chapter's file calls its pictures "images/<file>",
+// meaning its own folder's.
+export const pictureUrl = src => (chapterId && /^images\//.test(src) ? `/chapter/${chapterId}/${src}` : src)
+
 // Where a new block (a box, a picture) goes: in place of the empty paragraph the cursor is in,
 // or else below the block the cursor is in. The range it takes: { from, to }, empty to insert.
 export function newBlockRange(selection) {
