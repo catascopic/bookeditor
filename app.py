@@ -182,7 +182,9 @@ def export_doc(name):
 
 @app.after_request
 def no_cache(response):
-	response.headers['Cache-Control'] = 'no-store' if request.path.startswith(('/api', '/styles.css', '/static', '/images')) or request.path == '/' else 'max-age=86400'
+	# the documents folder changes as you work (chapters, book.css), so it is never cached either
+	live = ('/api', '/styles.css', '/static', '/images', '/documents')
+	response.headers['Cache-Control'] = 'no-store' if request.path.startswith(live) or request.path == '/' else 'max-age=86400'
 	return response
 
 

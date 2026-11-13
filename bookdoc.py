@@ -524,6 +524,22 @@ class _RtfBuilder:
 		codes.append(char_codes)
 		self.out.append(f"{''.join(codes)} {content}\\par\n")
 
+	def shading(self, style):
+		"""Paragraph and character codes for a box on its own background (journals, code).
+
+		Done as for emails: a border in the background's colour round every paragraph, with
+		the box's padding as the gap, and the paragraph shaded. Word joins them into one box.
+		"""
+		if not style.get('background'):
+			return {}
+		ink = self.color(style['background'])
+		gap = _twips_pt(style.get('box_padding'))
+		box = ''.join(f'\\brdr{side}\\brdrs\\brdrw20\\brsp{gap}\\brdrcf{ink}' for side in 'tlbr')
+		codes = {'para_codes': f'{box}\\cbpat{ink}'}
+		if style.get('color'):
+			codes['char_codes'] = f"\\cf{self.color(style['color'])}"
+		return codes
+
 	def container(self, style, paras, first_before, **extra):
 		"""Paragraphs of an email or journal: spaced apart, with the block's own space at the ends."""
 		for i, runs in enumerate(paras):
@@ -601,7 +617,9 @@ class _RtfBuilder:
 		elif kind == 'email':
 			self.email(block, style)
 		elif kind == 'journal':
-			self.container(style, block['paras'], first_before=before)
+			self.container(style, block['paras'], first_before=before, **self.shading(style))
+		elif kind == 'code':
+			self.para(style, self.runs(block['runs'], style), before, after, **self.shading(style))
 		else:
 			self.para(style, self.runs(block['runs'], style), before, after)
 
@@ -657,6 +675,15 @@ def _css_box(style):
 		f"padding-left: {style.get('indent_in', 0)}in; text-indent: {style.get('first_line_in', 0)}in; ")
 
 
+def _css_shaded(style):
+	"""A box on its own background: held in from both margins, with room inside (see styles.json)."""
+	return (
+		f"margin: {style.get('space_before', 0)}pt {style.get('right_indent_in', 0)}in "
+		f"{style.get('space_after', 0)}pt {style.get('indent_in', 0)}in; "
+		f"padding: {style.get('box_padding', 0)}pt; text-indent: 0; "
+		f"background: {style.get('background', 'transparent')}; color: {style.get('color', 'inherit')}; ")
+
+
 def _css_string(text):
 	return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -670,7 +697,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	styles = styles or load_styles()
 	b = styles['blocks']
 	rules = [f".page {{ width: {styles['editor']['column_width_in']}in; }}"] if chrome else []
-	for selector, kind in (('h1', 'chapter'), ('h2', 'section'), ('> p', 'body'), ('pre', 'code'), ('hr', 'dinkus')):
+	for selector, kind in (('h1', 'chapter'), ('h2', 'section'), ('> p', 'body'), ('hr', 'dinkus')):
 		rules.append(f'{root} {selector} {{ {_css_text(b[kind])}{_css_box(b[kind])}}}')
 	rules.append(f"{root} hr::before {{ content: {_css_string(b['dinkus']['text'])}; }}")
 	rules.append(f"{root} h2 em {{ font-style: {'normal' if b['section'].get('italic') else 'italic'}; }}")
@@ -678,7 +705,8 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	inline_code_css = f"font-family: {_family(inline_code['font'])}; font-weight: {'bold' if inline_code.get('bold') else 'inherit'};"
 	rules.append(f"{root} :not(pre) > code {{ {inline_code_css} }}")
 	s = b['journal']
-	rules.append(f'{root} div.journal {{ {_css_text(s)}{_css_box(s)}}}')
+	rules.append(f'{root} div.journal {{ {_css_text(s)}{_css_shaded(s)}}}')
+	rules.append(f"{root} pre {{ {_css_text(b['code'])}{_css_shaded(b['code'])}}}")
 	rules.append(f"{root} div.journal > p {{ margin-bottom: {s.get('para_spacing', 0)}pt; }}")
 	rules.append(f'{root} div.journal > p:last-child {{ margin-bottom: 0; }}')
 	# An email is a box in the sender's colour. The editor sets --sender and --sender-text on

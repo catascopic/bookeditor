@@ -34,8 +34,10 @@
 			"from_label": "From: ", "to_label": "   To: "
 		},
 		"journal": {
-			"font": "Courier New", "size": 10, "indent_in": 0.5,
-			"space_before": 10, "space_after": 10, "para_spacing": 10
+			"_comment": "Journals and code blocks are boxes on a background of their own: background, and text colour if not black. box_padding is the room inside the box.",
+			"font": "Courier New", "size": 10, "indent_in": 0.5, "right_indent_in": 0.5,
+			"space_before": 10, "space_after": 10, "para_spacing": 10,
+			"background": "#f3e9d2", "box_padding": 6
 		},
 		"figure": {
 			"_comment": "A picture with a caption. The caption takes its font and size from 'body'.",
@@ -43,8 +45,9 @@
 			"space_before": 10, "space_after": 10, "caption_gap": 6
 		},
 		"code": {
-			"font": "IBM Plex Mono", "size": 10, "bold": true, "indent_in": 0.5,
-			"space_before": 10, "space_after": 10, "keep_with_next": true
+			"font": "IBM Plex Mono", "size": 10, "bold": true, "indent_in": 0.5, "right_indent_in": 0.5,
+			"space_before": 10, "space_after": 10, "keep_with_next": true,
+			"background": "#000000", "color": "#ffffff", "box_padding": 6
 		},
 		"footnotes": {
 			"_comment": "Notes are gathered on a page of their own at the end of the chapter, under the heading. In marker (the superscript in the text) and label (what starts each note), {n} is the footnote's number.",
