@@ -175,6 +175,7 @@ function toggleSmartQuotes() {
 function showSmartQuotes() {
 	$('smart-quotes').textContent = smartQuotes ? '\u201cSmart quotes\u201d on' : '"Smart quotes" off'
 	$('smart-quotes').classList.toggle('off', !smartQuotes)
+	$('smart-quotes-item').setAttribute('aria-checked', String(smartQuotes)) // in the Tools menu
 }
 
 // ---------------------------------------------------------------- footnotes
@@ -1213,7 +1214,7 @@ for (const menu of menus) {
 	button.addEventListener('mouseenter', () => {
 		if (menus.some(other => other !== menu && !other.querySelector('[role=menu]').hidden)) openMenu(menu, true)
 	})
-	list.addEventListener('click', event => { if (event.target.closest('[role=menuitem]')) closeMenus() })
+	list.addEventListener('click', event => { if (event.target.closest('[role^=menuitem]')) closeMenus() })
 }
 document.addEventListener('mousedown', event => {
 	if (!event.target.closest('.menu')) closeMenus()
@@ -1235,6 +1236,7 @@ for (const button of document.querySelectorAll('[data-mark]')) {
 
 $('smart-quotes').addEventListener('mousedown', event => event.preventDefault())
 $('smart-quotes').addEventListener('click', toggleSmartQuotes)
+$('smart-quotes-item').addEventListener('click', toggleSmartQuotes)
 showSmartQuotes()
 
 $('footnote').addEventListener('click', addFootnote)
@@ -1275,14 +1277,17 @@ $('file').addEventListener('change', async event => {
 	await openFile(event.target.value)
 })
 
+// View menu: the zoom in use is ticked
 function applyZoom(value) {
 	document.querySelector('.page').style.zoom = value
-	$('zoom').value = value
+	for (const item of document.querySelectorAll('[data-zoom]')) item.setAttribute('aria-checked', String(item.dataset.zoom === value))
 }
-$('zoom').addEventListener('change', event => {
-	applyZoom(event.target.value)
-	remember('zoom', event.target.value)
-})
+for (const item of document.querySelectorAll('[data-zoom]')) {
+	item.addEventListener('click', () => {
+		applyZoom(item.dataset.zoom)
+		remember('zoom', item.dataset.zoom)
+	})
+}
 
 document.addEventListener('keydown', event => {
 	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {

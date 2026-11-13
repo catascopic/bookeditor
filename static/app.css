@@ -95,6 +95,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .menu-list button.active { background: var(--accent-soft); }
 .menu-list kbd { font: 11px system-ui, "Segoe UI", sans-serif; color: var(--muted); }
 .menu-list hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+/* settings in a menu (a zoom level, smart quotes): ticked when in force */
+.menu-list [aria-checked] { position: relative; padding-left: 28px; }
+.menu-list [aria-checked="true"]::before { content: "\2713"; position: absolute; left: 10px; color: var(--accent); }
 #style-button { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 150px; }
 #style-current { font-size: 14px; }
 #style-button .chevron { color: var(--muted); font-size: 11px; }

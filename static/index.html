@@ -34,6 +34,22 @@
 				<button role="menuitem" id="footnote" title="After the cursor; then type its note. Footnotes number themselves; click a number to go between the text and the note.">Footnote<kbd>Ctrl+Alt+F</kbd></button>
 			</div>
 		</div>
+		<div class="menu">
+			<button class="menu-button" aria-haspopup="true" aria-expanded="false">View</button>
+			<div class="menu-list" role="menu" hidden>
+				<button role="menuitemradio" aria-checked="false" data-zoom="1">Zoom 100%</button>
+				<button role="menuitemradio" aria-checked="false" data-zoom="1.25">Zoom 125%</button>
+				<button role="menuitemradio" aria-checked="false" data-zoom="1.5">Zoom 150%</button>
+				<button role="menuitemradio" aria-checked="false" data-zoom="2">Zoom 200%</button>
+			</div>
+		</div>
+		<div class="menu">
+			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Tools</button>
+			<div class="menu-list" role="menu" hidden>
+				<button role="menuitem" id="senders" title="Set the colour used for each email sender">Email senders…</button>
+				<button role="menuitemcheckbox" aria-checked="true" id="smart-quotes-item" title="Typed quotes become curly ones">Smart quotes<kbd>Ctrl+Shift+"</kbd></button>
+			</div>
+		</div>
 	</nav>
 	<input type="file" id="import-file" accept=".rtf,application/rtf,text/rtf" hidden>
 	<input type="file" id="picture-file" accept="image/png,image/jpeg" hidden>
@@ -58,15 +74,6 @@
 		<button data-mark="bold" title="Bold (Ctrl+B)"><b>B</b></button>
 		<button data-mark="italic" title="Italic (Ctrl+I)"><i>I</i></button>
 		<button data-mark="code" title="Inline code, within a line of text (Ctrl+E)">code</button>
-	</div>
-	<div class="group right">
-		<button id="senders" title="Set the colour used for each email sender">Senders…</button>
-		<select id="zoom" title="Zoom">
-			<option value="1">100%</option>
-			<option value="1.25">125%</option>
-			<option value="1.5">150%</option>
-			<option value="2">200%</option>
-		</select>
 	</div>
 </header>
 <div class="workspace">
