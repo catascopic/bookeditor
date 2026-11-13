@@ -746,14 +746,14 @@ const Figure = Node.create({
 				ariaLabel: 'Remove picture',
 			})
 			const resize = Object.assign(document.createElement('span'), {
-				className: 'figure-resize', title: 'Drag to resize. Double-click for the picture\u2019s own size.',
+				className: 'figure-resize', title: 'Drag to resize. Double-click: alone, the picture\u2019s own size; in a row, all one height, filling the column.',
 			})
 			// the width in inches, to type rather than drag
 			const size = Object.assign(document.createElement('label'), { className: 'figure-size' })
 			const sizeName = document.createElement('span')
 			const sizeField = Object.assign(document.createElement('input'), {
 				type: 'text', inputMode: 'decimal', spellcheck: false, autocomplete: 'off',
-				title: 'Width in inches, then Enter',
+				title: 'Width in inches, then Enter. Up and Down arrows: 0.1in bigger or smaller (with Shift, 0.5in).',
 			})
 			size.append(sizeName, sizeField, document.createTextNode('in'))
 			frame.append(image, remove, size, resize)
@@ -787,6 +787,7 @@ const Figure = Node.create({
 				return {
 					pos: $pos.before(), dom, index: $pos.index(), gaps,
 					widths: images.map(each => each.offsetWidth), // as drawn, in CSS pixels
+					heights: images.map(each => each.offsetHeight),
 				}
 			}
 			// the most this picture may be, in CSS pixels: in a row, what the others leave of the column
@@ -807,14 +808,32 @@ const Figure = Node.create({
 				}
 				setTimeout(() => showSize(true)) // (a picture in a row stays on screen as the row changes)
 			}
+			// The handle is at the corner that moves as the picture grows, and the drag follows the
+			// pointer: the width chosen is the one that puts that corner nearest it. Alone, the picture
+			// is centred and its top stays put, so its bottom right corner moves; in a row the bottoms
+			// are lined up and the row is centred, so it is the top right corner, which rises as the
+			// picture grows (until it is the tallest in the row: then the row grows downwards).
 			resize.addEventListener('mousedown', event => {
 				event.preventDefault()
 				const within = row()
 				const scale = image.getBoundingClientRect().width / image.offsetWidth || 1 // the page's zoom
-				const startX = event.clientX, startWidth = image.offsetWidth, most = room(within)
+				const startX = event.clientX, startY = event.clientY
+				const startWidth = image.offsetWidth, most = room(within)
+				const ratio = image.offsetWidth / image.offsetHeight || 1
+				// how far the corner has moved (CSS pixels, right and down) with the picture at width w
+				const tallest = within ? Math.max(0, ...within.heights.filter((_, index) => index !== within.index)) : 0
+				const corner = within
+					? w => [(w - startWidth) / 2, Math.max(tallest - w / ratio, 0) - Math.max(tallest - startWidth / ratio, 0)]
+					: w => [(w - startWidth) / 2, (w - startWidth) / ratio]
 				let width = startWidth
 				const follow = move => {
-					width = Math.min(most, Math.max(48, startWidth + 2 * (move.clientX - startX) / scale))
+					const x = (move.clientX - startX) / scale, y = (move.clientY - startY) / scale
+					let best = Infinity
+					for (let w = 48; w <= most; w++) {
+						const [cx, cy] = corner(w)
+						const off = (cx - x) ** 2 + (cy - y) ** 2
+						if (off < best) [best, width] = [off, w]
+					}
 					if (!within) {
 						image.style.width = `${width}px`
 						return
@@ -859,7 +878,14 @@ const Figure = Node.create({
 				else showSize(true)
 			}
 			sizeField.addEventListener('keydown', event => {
-				if (event.key === 'Enter') {
+				if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+					// a step bigger or smaller (Shift: a bigger step), drawn at once
+					event.preventDefault()
+					const step = (event.shiftKey ? 0.5 : 0.1) * (event.key === 'ArrowUp' ? 1 : -1)
+					const now = image.offsetWidth / 96
+					const width = Math.min(Math.max((now + step) * 96, 48), room(row()))
+					if (Math.abs(width - image.offsetWidth) >= 0.5) setWidth(width)
+				} else if (event.key === 'Enter') {
 					event.preventDefault()
 					applySize()
 					editor.view.focus()
@@ -877,6 +903,13 @@ const Figure = Node.create({
 			return {
 				dom,
 				contentDOM: caption,
+				// a new width is drawn here, rather than the view being made afresh, so that the width
+				// box keeps the focus while the arrow keys step through sizes
+				update: next => {
+					if (next.type.name !== 'figure' || next.attrs.src !== node.attrs.src) return false
+					image.style.width = next.attrs.width ? `${next.attrs.width}in` : ''
+					return true
+				},
 				stopEvent: event => frame.contains(event.target), // the picture and its button are ours
 				ignoreMutation: mutation => !caption.contains(mutation.target),
 			}

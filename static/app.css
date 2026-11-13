@@ -199,7 +199,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 }
 .ProseMirror .figure-remove:hover { color: #a12626; border-color: #a12626; }
 .ProseMirror figure.active .figure-remove { display: block; }
-/* the width box, at the picture's bottom left while it is selected (the resize handle is bottom right) */
+/* the width box, at the picture's bottom left while it is selected */
 .ProseMirror .figure-size {
 	display: none;
 	position: absolute;
@@ -244,8 +244,11 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	z-index: 1; /* above the width box, should a narrow picture bring them together */
 }
 .ProseMirror figure.active .figure-resize { display: block; }
-/* in a row the pictures fill their shares, all one height; a picture's handle resizes the whole row */
+/* In a row the pictures' bottoms are lined up, so a picture grows upwards: its handle is at the
+   top right corner, and the remove button moves over to the top left to make room. */
 .ProseMirror .figure-row .figure-frame { display: block; }
+.ProseMirror .figure-row .figure-resize { top: -6px; bottom: auto; cursor: nesw-resize; }
+.ProseMirror .figure-row .figure-remove { left: 6px; right: auto; }
 /* Captions are optional. An empty one (ProseMirror keeps a lone <br> in it) takes no room
    until the cursor is in it, and then shows a prompt laid over the line rather than in it. */
 .ProseMirror figcaption { position: relative; cursor: text; }
