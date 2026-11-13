@@ -1,0 +1,187 @@
+import { $, editor, recall, remember, say } from './common.js'
+import { showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from './typing.js'
+import { addFootnote, inFootnote } from './footnotes.js'
+import { showImportReport } from './problems.js'
+import { BLOCKS, applyMark, applyStyle } from './styles.js'
+import { NEW_SENDER_COLORS, loadSenders, openSenders, saveSenders, senderRow } from './senders.js'
+import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
+import { commitName, currentFile, dirty, displayName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, setDirty, showOpenDialog } from './documents.js'
+
+// The book editor's page: its buttons, menus and keys wired to the rest, then the last
+// document opened. Each part of the editor is a module of its own beside this one.
+
+// ---------------------------------------------------------------- wiring
+
+for (const button of document.querySelectorAll('[data-block]')) {
+	button.addEventListener('click', () => {
+		if (button.closest('#style-menu')) applyStyle(button.dataset.block)
+		else if (inFootnote()) say('Pictures and dinkuses go in the text, not in a footnote.')
+		else BLOCKS[button.dataset.block].run(editor)
+	})
+}
+
+// Menus (File, Insert, Style): a button that opens a list. Choosing an item, clicking
+// elsewhere or Escape closes it; while one is open, pointing at another menu opens that
+// one instead, as in a menu bar. Mouse presses in menus don't take the focus, so the
+// text selection stays put for the item to act on.
+const menus = [...document.querySelectorAll('.menu')]
+
+function openMenu(menu, open) {
+	for (const other of menus) {
+		const show = other === menu && open
+		other.querySelector('[role=menu]').hidden = !show
+		other.querySelector('.menu-button').setAttribute('aria-expanded', String(show))
+	}
+}
+const closeMenus = () => openMenu(null, false)
+
+for (const menu of menus) {
+	const button = menu.querySelector('.menu-button')
+	const list = menu.querySelector('[role=menu]')
+	menu.addEventListener('mousedown', event => event.preventDefault())
+	button.addEventListener('click', () => openMenu(menu, list.hidden))
+	button.addEventListener('mouseenter', () => {
+		if (menus.some(other => other !== menu && !other.querySelector('[role=menu]').hidden)) openMenu(menu, true)
+	})
+	list.addEventListener('click', event => { if (event.target.closest('[role^=menuitem]')) closeMenus() })
+}
+document.addEventListener('mousedown', event => {
+	if (!event.target.closest('.menu')) closeMenus()
+})
+document.addEventListener('keydown', event => {
+	if (event.key === 'Escape') closeMenus()
+})
+
+for (const button of document.querySelectorAll('[data-mark]')) {
+	button.addEventListener('mousedown', event => event.preventDefault())
+	button.addEventListener('click', () => applyMark(button.dataset.mark))
+}
+
+for (const [id, action] of [
+	['picture-same-height', pictureSameHeight], ['picture-full-width', pictureFullWidth], ['picture-own-size', pictureOwnSize],
+]) {
+	$(id).addEventListener('mousedown', event => event.preventDefault()) // the cursor stays in the caption
+	$(id).addEventListener('click', action)
+}
+
+$('smart-quotes').addEventListener('mousedown', event => event.preventDefault())
+$('smart-quotes').addEventListener('click', toggleSmartQuotes)
+$('smart-quotes-item').addEventListener('click', toggleSmartQuotes)
+$('spellcheck-item').addEventListener('click', toggleSpellcheck)
+showSmartQuotes()
+
+$('footnote').addEventListener('click', addFootnote)
+
+$('picture-file').addEventListener('change', async event => {
+	for (const file of event.target.files) await addPicture(file)
+	event.target.value = '' // so choosing the same file again still fires
+})
+$('pictures-file').addEventListener('change', async event => {
+	const files = [...event.target.files]
+	event.target.value = ''
+	if (files.length) await addPicturesSideBySide(files)
+})
+
+$('senders').addEventListener('click', openSenders)
+$('sender-add').addEventListener('click', () => {
+	const count = document.querySelectorAll('#sender-rows .sender-row').length
+	const row = senderRow({ name: '', color: NEW_SENDER_COLORS[count % NEW_SENDER_COLORS.length] })
+	$('sender-rows').append(row)
+	row.children[1].focus()
+})
+$('senders-cancel').addEventListener('click', () => $('senders-dialog').close(''))
+$('senders-dialog').addEventListener('close', event => {
+	if (event.target.returnValue === 'save') saveSenders()
+})
+
+$('import').addEventListener('click', () => $('import-file').click())
+$('import-file').addEventListener('change', async event => {
+	const [file] = event.target.files
+	event.target.value = ''
+	if (file) await importRtf(file)
+})
+$('import-report-close').addEventListener('click', () => showImportReport(null))
+
+$('save').addEventListener('click', save)
+$('print').addEventListener('click', printDocument)
+for (const item of document.querySelectorAll('[data-export]')) {
+	item.addEventListener('click', () => exportAs(item.dataset.export))
+}
+$('new').addEventListener('click', newFile)
+$('open').addEventListener('click', showOpenDialog)
+$('doc-name').addEventListener('focus', event => event.target.select())
+$('doc-name').addEventListener('change', commitName)
+$('doc-name').addEventListener('input', () => setDirty(dirty)) // a new document's tab title follows the name
+$('doc-name').addEventListener('keydown', event => {
+	if (event.key === 'Enter') {
+		event.preventDefault()
+		editor?.view.focus() // leaving the field commits the name
+	} else if (event.key === 'Escape') {
+		event.preventDefault()
+		event.target.value = currentFile ? displayName() : ''
+		editor?.view.focus()
+	}
+})
+
+// Zoom (View menu, Ctrl+= / Ctrl+- / Ctrl+0, the status bar): the page only, not the toolbar,
+// in the steps browsers use. Remembered in this browser.
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+let zoom = 1
+
+function applyZoom(value) {
+	zoom = Math.min(ZOOM_STEPS.at(-1), Math.max(ZOOM_STEPS[0], Number(value) || 1))
+	document.querySelector('.page').style.zoom = zoom
+	$('status-zoom').textContent = `${Math.round(zoom * 100)}%`
+	$('zoom-in').disabled = zoom >= ZOOM_STEPS.at(-1)
+	$('zoom-out').disabled = zoom <= ZOOM_STEPS[0]
+	remember('zoom', String(zoom))
+}
+
+function stepZoom(direction) {
+	const next = direction > 0
+		? ZOOM_STEPS.find(step => step > zoom + 0.001)
+		: ZOOM_STEPS.findLast(step => step < zoom - 0.001)
+	if (next) applyZoom(next)
+}
+$('zoom-in').addEventListener('click', () => stepZoom(1))
+$('zoom-out').addEventListener('click', () => stepZoom(-1))
+$('zoom-reset').addEventListener('click', () => applyZoom(1))
+$('status-zoom').addEventListener('mousedown', event => event.preventDefault())
+$('status-zoom').addEventListener('click', () => applyZoom(1))
+
+document.addEventListener('keydown', event => {
+	if (!(event.ctrlKey || event.metaKey) || event.altKey) return // (Ctrl+Alt+0 is the Body style)
+	if (event.key.toLowerCase() === 's') {
+		event.preventDefault()
+		save()
+	}
+	if (event.key.toLowerCase() === 'o' && !event.shiftKey) {
+		event.preventDefault()
+		showOpenDialog()
+	}
+	if (event.key.toLowerCase() === 'p' && !event.shiftKey) {
+		event.preventDefault() // the print view, rather than a printout of the editor itself
+		printDocument()
+	}
+	// zoom the page rather than the whole window, as the browser would
+	const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[event.code]
+	if (zoomKey === undefined || (zoomKey === 0 && event.shiftKey)) return
+	event.preventDefault()
+	if (zoomKey) stepZoom(zoomKey)
+	else applyZoom(1)
+})
+window.addEventListener('beforeunload', event => {
+	if (dirty) event.preventDefault()
+})
+
+applyZoom(recall('zoom') || 1)
+await loadSenders()
+const { files } = await listFiles()
+if (files.length) {
+	const last = recall('lastFile')
+	await openFile(files.includes(last) ? last : files[0])
+} else {
+	newFile()
+	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
+}
+window.bookEditor = { get editor() { return editor }, addPicture, importRtf } // handy in the browser console

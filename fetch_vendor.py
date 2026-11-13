@@ -17,7 +17,7 @@ from pathlib import Path
 CDN = 'https://cdn.jsdelivr.net'
 VENDOR = Path(__file__).parent / 'vendor'
 
-# Bare import name used in editor.js -> (npm package, version range, sub-path)
+# Bare import name used in static/editor/ -> (npm package, version range, sub-path)
 ROOTS = {
 	'@tiptap/core': ('@tiptap/core', '2', ''),
 	'@tiptap/starter-kit': ('@tiptap/starter-kit', '2', ''),
