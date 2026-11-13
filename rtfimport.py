@@ -85,7 +85,6 @@ class Para:
 	align: str
 	indent: int  # twips
 	first_line: int
-	space_before: int
 
 	def __post_init__(self):
 		self.text = ''.join(run.text for run in self.runs)
@@ -149,7 +148,7 @@ def read_paragraphs(path) -> list[Para]:
 			prop = self.prop
 			paragraphs.append(Para(
 				len(paragraphs) + 1, self.runs, ALIGNMENTS.get(prop.get('q'), 'left'),
-				int(prop.get('li') or 0), int(prop.get('fi') or 0), int(prop.get('sb') or 0)))
+				int(prop.get('li') or 0), int(prop.get('fi') or 0)))
 			self.runs = []
 
 		def page_break(self):
@@ -187,7 +186,6 @@ class Issue:
 @dataclass
 class Report:
 	paragraphs: int = 0  # paragraphs with something in them
-	matched: int = 0
 	blank_lines: int = 0  # empty paragraphs dropped, since spacing is automatic now
 	fixed: list = field(default_factory=list)
 	unknown: list = field(default_factory=list)
@@ -205,8 +203,7 @@ class Report:
 
 	def to_dict(self):
 		return {
-			'summary': self.summary(), 'paragraphs': self.paragraphs, 'matched': self.matched,
-			'blank_lines': self.blank_lines,
+			'summary': self.summary(), 'paragraphs': self.paragraphs, 'blank_lines': self.blank_lines,
 			'fixed': [vars(issue) for issue in self.fixed],
 			'unknown': [vars(issue) for issue in self.unknown],
 		}
@@ -249,7 +246,7 @@ class Importer:
 			elif para.pictures:
 				i = self.figure(i)
 			elif self.is_dinkus(para):
-				self.add({'type': 'dinkus'}, para)
+				self.add({'type': 'dinkus'})
 				i += 1
 			elif self.is_email_header(para):
 				i = self.email(i)
@@ -379,8 +376,6 @@ class Importer:
 		"""The notes from paragraphs[start] (the heading) on, matched to the markers by keyword."""
 		notes, order, strays, font = {}, [], [], self.notes_style['font']
 		heading = self.paragraphs[start] if start < len(self.paragraphs) else None
-		if heading:
-			self.report.matched += 1
 		current = None
 		for para in self.paragraphs[start + 1:]:
 			if para.blank:
@@ -397,10 +392,8 @@ class Importer:
 					notes[key] = {'label': match.group(1), 'paras': [runs], 'para': para}
 					order.append(key)
 				current = notes[key]
-				self.report.matched += 1
 			elif current:
 				current['paras'].append(self.inline(para, font))  # the note goes on
-				self.report.matched += 1
 			else:
 				note = 'This is under Footnotes but does not start with a [keyword], so it belongs to no footnote.'
 				strays.append({'type': 'body', 'note': note, 'runs': self.inline(para, para.font, para.bold, para.italic)})
@@ -432,11 +425,9 @@ class Importer:
 
 	# -- building blocks
 
-	def add(self, block, para, counted=True):
+	def add(self, block):
 		self.blocks.append(block)
 		self.joinable = True
-		if counted:
-			self.report.matched += 1
 
 	def fixed(self, para, message):
 		self.report.fixed.append(Issue(para.number, para.excerpt(), message))
@@ -460,7 +451,6 @@ class Importer:
 			why = (f'Was {para.describe()}.' if verdict == 'unknown' else
 				'Looks like email text, but there is no From line above it.')
 			note = f'{why} Closest style: {STYLE_NAMES[kind]}.'
-			body = self.kinds['body']
 			self.blocks.append({
 				'type': 'body', 'note': note,
 				'runs': self.inline(para, para.font, para.bold, para.italic)})
@@ -469,22 +459,20 @@ class Importer:
 			return i + 1
 		if verdict == 'fixed':
 			self.fixed(para, f"Imported as {STYLE_NAMES[kind]}, though it differed: {'; '.join(found)}.")
-		else:
-			self.report.matched += 1
 		last = self.blocks[-1] if self.blocks and self.joinable else None
 		if kind == 'code':
 			if last and last['type'] == 'code':  # a program typed as one paragraph per line
 				last['runs'] = [(last['runs'][0][0] + '\n' + para.text, frozenset())]
 			else:
-				self.add({'type': 'code', 'runs': [(para.text, frozenset())]}, para, counted=False)
+				self.add({'type': 'code', 'runs': [(para.text, frozenset())]})
 		elif kind == 'journal':
 			runs = self.inline(para, style['font'])
 			if last and last['type'] == 'journal':  # a blank line is what separates two entries
 				last['paras'].append(runs)
 			else:
-				self.add({'type': 'journal', 'paras': [runs]}, para, counted=False)
+				self.add({'type': 'journal', 'paras': [runs]})
 		else:
-			self.add({'type': kind, 'runs': self.inline(para, style['font'], style.get('bold'), style.get('italic'))}, para, counted=False)
+			self.add({'type': kind, 'runs': self.inline(para, style['font'], style.get('bold'), style.get('italic'))})
 		self.joinable = True
 		return i + 1
 
@@ -496,7 +484,6 @@ class Importer:
 		if recipient is None and i < len(paragraphs) and self.to_line.match(paragraphs[i].text) \
 				and paragraphs[i].font in (style.get('header_font'), style['font']):
 			recipient = self.to_line.match(paragraphs[i].text).group(1)
-			self.report.matched += 1
 			i += 1
 		block = {
 			'type': 'email',
@@ -516,17 +503,15 @@ class Importer:
 			penalty, found = self.differences(para, 'email')
 			if penalty:
 				self.fixed(para, f"Imported as Email text, though it differed: {'; '.join(found)}.")
-			else:
-				self.report.matched += 1
 			block['paras'].append(self.inline(para, style['font']))
 			i = j + 1
 		if not block['paras']:
 			block['paras'].append([])
-		self.add(block, head)
+		self.add(block)
 		return i
 
 	def figure(self, i):
-		para, style, body = self.paragraphs[i], self.kinds['figure'], self.kinds['body']
+		para, body = self.paragraphs[i], self.kinds['body']
 		caption = self.inline(para, body['font']) if para.text.strip() else []
 		i += 1
 		# a centred line of body text straight after a lone picture is its caption
@@ -557,8 +542,6 @@ class Importer:
 		self.blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)
 		if para.align != 'centered':
 			self.fixed(para, 'A picture that was not centred is now centred.')
-		else:
-			self.report.matched += 1
 		self.joinable = False
 		return i
 

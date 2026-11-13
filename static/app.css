@@ -39,10 +39,9 @@ body {
 
 .group { display: flex; align-items: center; gap: 4px; }
 .group[hidden] { display: none; }
-.group.right { margin-left: auto; }
 .label { color: var(--muted); margin-right: 2px; }
 
-button, select {
+button {
 	white-space: nowrap;
 	font: inherit;
 	color: inherit;
@@ -54,12 +53,12 @@ button, select {
 	cursor: pointer;
 }
 
-button:hover, select:hover { border-color: var(--muted); }
-button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button:hover { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.active { background: var(--accent-soft); border-color: var(--accent); }
 button:disabled { opacity: 0.45; cursor: default; }
-/* Menus: File and Insert in the menu bar, and the style picker (a button naming the current
-   paragraph style). Each is a button that opens a list of items below it. */
+/* Menus: File, Insert, View and Tools in the menu bar, and the style picker (a button naming
+   the current paragraph style). Each is a button that opens a list of items below it. */
 .toolbar { position: relative; z-index: 2; }
 .menu { position: relative; }
 .menubar { gap: 0; }
@@ -96,7 +95,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .menu-list button.active { background: var(--accent-soft); }
 .menu-list kbd { font: 11px system-ui, "Segoe UI", sans-serif; color: var(--muted); }
 .menu-list hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
-/* settings in a menu (a zoom level, smart quotes): ticked when in force */
+/* settings in a menu (smart quotes, spellcheck): ticked when in force */
 .menu-list [aria-checked] { position: relative; padding-left: 28px; }
 .menu-list [aria-checked="true"]::before { content: "\2713"; position: absolute; left: 10px; color: var(--accent); }
 #style-button { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 150px; }

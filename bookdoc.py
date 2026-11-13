@@ -18,7 +18,6 @@ block per line, using only these shapes:
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
 	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
-	(older files have <span class="footnote-text">…</span>: a note of one paragraph)
 
 Inline: <strong>, <em>, <code> (inline code), <br>, and footnote markers:
 	<sup class="fnref"><a id="fnref-ID" href="#fn-ID">1</a></sup>
@@ -36,8 +35,6 @@ save: only the blocks in the <body> are the document.
 A body paragraph may carry data-note="…": a note from the RTF importer about a paragraph
 it could not match to a style. The editor lists these until they are dealt with; the RTF
 export ignores them.
-
-Can also be run directly:  python bookdoc.py chapter.html  ->  writes chapter.rtf
 """
 import base64
 import colorsys
@@ -46,7 +43,6 @@ import io
 import json
 import re
 import struct
-import sys
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -147,13 +143,8 @@ class _DocParser(HTMLParser):
 			elif kind == 'footnote':
 				self.note = {'id': _id_after('fn-', attrs.get('id')), 'paras': []}
 			elif kind == 'figure-row':
-				# a width chosen for the whole row, from files of an earlier version; not the layout
-				# written on save (with grid-template-columns), which is worked out afresh each time
-				style = attrs.get('style') or ''
-				width = None if 'grid-template' in style else re.search(r'(?:^|;)\s*width\s*:\s*([\d.]+)in', style)
-				self.row = {'type': 'figures', 'figures': [], 'width_in': float(width.group(1)) if width else None}
-		elif tag == 'span' and 'footnote-text' in classes:
-			self._open('para')  # an older one-paragraph note
+				# (its style, the layout written on save, is worked out afresh each time)
+				self.row = {'type': 'figures', 'figures': []}
 		elif tag == 'sup' and 'fnref' in classes:
 			self.in_marker = True
 		elif tag == 'a' and self.in_marker:
@@ -176,7 +167,7 @@ class _DocParser(HTMLParser):
 			self.marks.append(MARK_TAGS[tag])
 
 	def handle_endtag(self, tag):
-		if tag in TEXT_TAGS or tag == 'figcaption' or (tag == 'span' and self.note is not None):
+		if tag in TEXT_TAGS or tag == 'figcaption':
 			self._close()
 		elif tag == 'div':
 			kind = self.divs.pop() if self.divs else None
@@ -393,8 +384,7 @@ def blocks_to_html(blocks: list[dict]) -> str:
 		elif kind == 'figure':
 			lines.append(figure_html(block))
 		elif kind == 'figures':
-			width = f' style="width: {block["width_in"]:g}in"' if block.get('width_in') else ''
-			lines.append(f'<div class="figure-row"{width}>')
+			lines.append('<div class="figure-row">')
 			lines += [figure_html(figure) for figure in block['figures']]
 			lines.append('</div>')
 		elif kind == 'footnotes':
@@ -459,7 +449,7 @@ _TAG = re.compile(r'<[^>]+>')
 
 
 def body_of(document: str) -> str:
-	"""The blocks of a saved file. Files from before the wrapper existed are all blocks."""
+	"""The blocks of a saved file (all of it, for a file with no <body>)."""
 	match = _BODY.search(document)
 	return (match.group(1) if match else document).strip() + '\n'
 
@@ -485,8 +475,7 @@ def _row_shares(body: str, base_dir, styles=None) -> str:
 		blocks = parse_html(match.group(0))
 		if len(blocks) != 1 or blocks[0]['type'] != 'figures':
 			return match.group(0)
-		row = blocks[0]
-		widths = row_widths(row['figures'], base_dir, styles, row.get('width_in'))
+		widths = row_widths(blocks[0]['figures'], base_dir, styles)
 		columns = ' '.join(f'minmax(0, {width:.4g}fr)' for width in widths)
 		total = sum(widths) + gap * (len(widths) - 1)
 		return re.sub(
@@ -575,13 +564,13 @@ def picture_ratio(base_dir, src) -> float:
 	return info[1] / info[2] if info and info[2] else 1.0
 
 
-def row_widths(figures, base_dir, styles, row_width_in=None) -> list:
+def row_widths(figures, base_dir, styles) -> list:
 	"""The width of each picture in a row, in inches; the same rule the editor lays a row out by.
 
 	If every picture has its own width (set in the editor), those, unless together with the gaps
 	between them they would overflow the text column: then all are scaled down in proportion.
-	Otherwise the pictures are all made one height and fill the column (or row_width_in, from
-	files of an earlier version), so each one's share is in proportion to its width over its height.
+	Otherwise the pictures are all made one height and fill the column, so each one's share is
+	in proportion to its width over its height.
 	"""
 	gap = styles['blocks']['figure'].get('row_gap_in', 0.25) * (len(figures) - 1)
 	column = column_width(styles)
@@ -590,8 +579,7 @@ def row_widths(figures, base_dir, styles, row_width_in=None) -> list:
 		room = column - gap
 		return chosen if sum(chosen) <= room else [width * room / sum(chosen) for width in chosen]
 	ratios = [picture_ratio(base_dir, figure.get('src')) for figure in figures]
-	room = min(row_width_in or column, column) - gap
-	return [room * ratio / sum(ratios) for ratio in ratios]
+	return [(column - gap) * ratio / sum(ratios) for ratio in ratios]
 
 
 IMAGE_SRC_RE = re.compile(r'^images/[\w\- .()]+\.(png|jpe?g)$', re.IGNORECASE)
@@ -745,7 +733,7 @@ class _RtfBuilder:
 			'align': 'center'}
 		gap = style.get('row_gap_in', 0.25)
 		figures = block['figures']
-		widths = row_widths(figures, self.base_dir, self.styles, block.get('width_in'))
+		widths = row_widths(figures, self.base_dir, self.styles)
 		captioned = any(any(t.strip() for t, _ in figure['runs']) for figure in figures)
 		before = max(0, (style.get('space_before') or 0) - self.space_above)
 
@@ -1036,7 +1024,7 @@ class _DocxBuilder:
 			'align': 'center'}
 		gap = style.get('row_gap_in', 0.25)
 		figures = block['figures']
-		widths = row_widths(figures, self.base_dir, self.styles, block.get('width_in'))
+		widths = row_widths(figures, self.base_dir, self.styles)
 		captioned = any(any(t.strip() for t, _ in figure['runs']) for figure in figures)
 		before = max(0, (style.get('space_before') or 0) - self.space_above)
 
@@ -1441,7 +1429,6 @@ body :not(pre) > code { font-size: inherit; }
 body figure img { display: block; margin: 0 auto; height: auto; }
 body figcaption:empty { display: none; }
 body div.journal > p { text-indent: 0; }
-body .footnote-text { white-space: pre-wrap; }
 @media print {
 	html { background: none; }
 	body { width: auto; margin: 0; padding: 0; box-shadow: none; }
@@ -1526,12 +1513,3 @@ def printable_html(document: str, base_dir, styles=None, fallback_title='', prin
 	if print_now:
 		html = html.replace('</body>', '<script>addEventListener("load", () => print())</script>\n</body>')
 	return html
-
-
-if __name__ == '__main__':
-	if len(sys.argv) != 2:
-		sys.exit('usage: python bookdoc.py chapter.html')
-	source = Path(sys.argv[1])
-	target = source.with_suffix('.rtf')
-	target.write_text(html_to_rtf(source.read_text(encoding='utf-8'), base_dir=source.parent), encoding='ascii', newline='\n')
-	print(f'wrote {target}')

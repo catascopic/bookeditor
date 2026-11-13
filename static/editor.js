@@ -275,8 +275,8 @@ const learnRatio = image => {
 // Lays out a row of pictures by the rule of bookdoc.row_widths. If every picture has its own
 // width, those, the row as wide as they are with the gaps between them (and if that would
 // overflow the column, max-width shrinks them all in proportion). Otherwise all one height,
-// filling the column (or the row's own width, from files of an earlier version). Each
-// picture's share is a column of the row's grid: picture above, caption below.
+// filling the column. Each picture's share is a column of the row's grid: picture above,
+// caption below.
 function layOutRow(dom, node) {
 	const widths = [], ratios = []
 	node.forEach(figure => {
@@ -286,8 +286,7 @@ function layOutRow(dom, node) {
 	const own = widths.every(Boolean)
 	dom.style.gridTemplateColumns = (own ? widths : ratios).map(share => `minmax(0, ${share}fr)`).join(' ')
 	const total = own ? widths.reduce((sum, width) => sum + width, 0) : null
-	dom.style.width = own ? `calc(${Math.round(total * 1000) / 1000}in + ${widths.length - 1} * var(--row-gap))`
-		: node.attrs.width ? `${node.attrs.width}in` : ''
+	dom.style.width = own ? `calc(${Math.round(total * 1000) / 1000}in + ${widths.length - 1} * var(--row-gap))` : ''
 }
 
 // Gives each picture in the row at pos its width in inches (null for all: all one height,
@@ -299,7 +298,6 @@ function setRowWidths(pos, widths) {
 		const width = widths ? Math.round(widths[index] * 100) / 100 : null
 		tr.setNodeMarkup(pos + 1 + offset, null, { ...figure.attrs, width })
 	})
-	tr.setNodeMarkup(pos, null, { ...row.attrs, width: null })
 	editor.view.dispatch(tr)
 }
 
@@ -318,15 +316,9 @@ const FigureRow = Node.create({
 	content: 'figure+',
 	isolating: true,
 	selectable: false,
-	// width: inches for the whole row, from files of an earlier version; null to fill the column
-	// (not the layout written on save, with grid-template-columns: that is worked out afresh)
-	addAttributes: () => ({ width: {
-		default: null,
-		parseHTML: element => (!element.style.gridTemplateColumns && parseFloat(/^([\d.]+)in$/.exec(element.style.width)?.[1])) || null,
-		renderHTML: () => ({}),
-	} }),
+	// (the layout written on save, as the row's style, is worked out afresh each time: layOutRow)
 	parseHTML: () => [{ tag: 'div.figure-row' }],
-	renderHTML: ({ node }) => ['div', { class: 'figure-row', style: node.attrs.width ? `width: ${node.attrs.width}in` : null }, 0],
+	renderHTML: () => ['div', { class: 'figure-row' }, 0],
 	// A view of its own, which lays the row out as its pictures load and change, and leaves alone
 	// the layout a picture's handle sets while dragging (see Figure): ProseMirror would otherwise
 	// redraw the row as it was as the mouse moves.
@@ -406,7 +398,7 @@ const Footnote = Node.create({
 	defining: true,
 	isolating: true,
 	addAttributes: () => footnoteAttributes(element => idAfter('fn-', element.id)),
-	// .footnote-text is a <div> of paragraphs (in older files, a <span> holding a note of one)
+	// .footnote-text is a <div> of paragraphs
 	parseHTML: () => [{ tag: 'div.footnote', contentElement: '.footnote-text' }],
 	renderHTML: ({ node }) => ['div', { class: 'footnote', id: `fn-${node.attrs.id}` },
 		['a', { class: 'fnback', href: `#fnref-${node.attrs.id}` }, String(node.attrs.number ?? '?')],
@@ -1024,7 +1016,6 @@ async function addPicturesSideBySide(files) {
 		if ($from.parent.type === figure && $from.node(-1).type === figureRow) {
 			const start = $from.before(-1)
 			$from.node(-1).forEach((each, offset) => tr.setNodeMarkup(start + 1 + offset, null, { ...each.attrs, width: null }))
-			tr.setNodeMarkup(start, null, { ...$from.node(-1).attrs, width: null })
 			first = $from.after()
 			tr.insert(first, pictures)
 		} else if ($from.parent.type === figure) {
@@ -1076,8 +1067,6 @@ async function addPicture(file) {
 function pictureFiles(dataTransfer) {
 	return [...(dataTransfer?.files || [])].filter(file => file.type.startsWith('image/'))
 }
-
-// ---------------------------------------------------------------- block commands
 
 // ---------------------------------------------------------------- boxes
 //
@@ -1391,8 +1380,8 @@ async function importRtf(file) {
 	say(`Imported ${file.name}. Not saved yet: check its name, top left, then save.`)
 }
 
-// Shortcuts for the styles that TipTap doesn't already give one (it has Ctrl+Alt+1, 2 and C).
-// Ctrl+Alt+0 is TipTap's too, but only for plain paragraphs: ours also unwraps emails and journals.
+// Shortcuts for the styles and boxes. TipTap has its own Ctrl+Alt+0, 1, 2 and C; ours keep
+// styles out of boxes (see applyStyle), and C inserts a code block rather than converting.
 const StyleShortcuts = Extension.create({
 	name: 'styleShortcuts',
 	priority: 1000,
@@ -1603,7 +1592,7 @@ function refreshPictureTools() {
 		const heights = widths.map((width, index) => width / ratios[index])
 		const even = automatic || Math.max(...heights) - Math.min(...heights) < 0.03
 		$('picture-same-height').classList.toggle('active', even)
-		$('picture-full-width').classList.toggle('active', automatic && !row.node.attrs.width)
+		$('picture-full-width').classList.toggle('active', automatic)
 	} else {
 		const { width } = here.node.attrs
 		$('picture-own-size').classList.toggle('active', !width)
