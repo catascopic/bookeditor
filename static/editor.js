@@ -687,7 +687,8 @@ const Figure = Node.create({
 			image.addEventListener('load', share)
 			share()
 			const remove = Object.assign(document.createElement('button'), {
-				type: 'button', className: 'figure-remove', textContent: 'Remove picture',
+				type: 'button', className: 'figure-remove', textContent: '✕', title: 'Remove picture',
+				ariaLabel: 'Remove picture',
 			})
 			const resize = Object.assign(document.createElement('span'), {
 				className: 'figure-resize', title: 'Drag to resize. Double-click for the picture\u2019s own size.',
@@ -748,7 +749,11 @@ const Figure = Node.create({
 			// shows the current width; while the box is being typed in, only when asked (force)
 			const showSize = (force = false) => {
 				const what = target()
-				sizeName.textContent = what.node.type.name === 'figureRow' ? 'Row width' : 'Width'
+				// a compact label (↔): on a narrow picture in a row there's little room
+				sizeName.textContent = '↔'
+				size.title = what.node.type.name === 'figureRow'
+					? 'Width of the whole row, in inches. Empty: the full column.'
+					: 'Width of the picture, in inches. Empty: its own size.'
 				if ((force || document.activeElement !== sizeField) && what.dom.offsetWidth) sizeField.value = inches(what.dom)
 			}
 			image.addEventListener('load', () => showSize())

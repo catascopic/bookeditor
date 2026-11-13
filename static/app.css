@@ -184,22 +184,25 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 .ProseMirror .figure-frame { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
 .ProseMirror figure img { display: block; margin: 0 auto; height: auto; cursor: pointer; user-select: none; }
 .ProseMirror figure.active img { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the remove button, an ✕ at the picture's top right; the size controls are along the bottom */
 .ProseMirror .figure-remove {
 	display: none;
 	position: absolute;
 	top: 6px;
 	right: 6px;
+	width: 24px;
 	height: 24px;
-	padding: 0 8px;
-	font: 12px/1 system-ui, "Segoe UI", sans-serif;
+	padding: 0;
+	font: 13px/1 system-ui, "Segoe UI Symbol", sans-serif;
 	box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
 }
+.ProseMirror .figure-remove:hover { color: #a12626; border-color: #a12626; }
 .ProseMirror figure.active .figure-remove { display: block; }
-/* the width box, at the picture's top left while it is selected */
+/* the width box, at the picture's bottom left while it is selected (the resize handle is bottom right) */
 .ProseMirror .figure-size {
 	display: none;
 	position: absolute;
-	top: 6px;
+	bottom: 6px;
 	left: 6px;
 	align-items: center;
 	gap: 4px;
@@ -211,6 +214,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	border: 1px solid var(--line);
 	border-radius: 4px;
 	box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+	white-space: nowrap;
 	cursor: default;
 }
 .ProseMirror figure.active .figure-size { display: inline-flex; }
@@ -236,6 +240,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	border: 2px solid var(--accent);
 	border-radius: 2px;
 	cursor: nwse-resize;
+	z-index: 1; /* above the width box, should a narrow picture bring them together */
 }
 .ProseMirror figure.active .figure-resize { display: block; }
 /* in a row the pictures fill their shares, all one height; a picture's handle resizes the whole row */
