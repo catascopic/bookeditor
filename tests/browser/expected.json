@@ -1,0 +1,339 @@
+{
+	"loaded": {
+		"file": "Sample.html",
+		"words": "116 words",
+		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"markers": [
+			"1",
+			"2",
+			"3"
+		],
+		"problems": "(1)",
+		"rowGrid": "minmax(0px, 2fr) minmax(0px, 0.5fr)",
+		"emailStyle": "--sender: #b3261e; --sender-text: #ffffff;",
+		"keepTogether": 2,
+		"spellcheck": "true"
+	},
+	"styles": {
+		"chapter": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email heading1 footnotes",
+			"Chapter",
+			"Chapter header"
+		],
+		"body": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"Body"
+		],
+		"inJournalButton": [
+			true,
+			"Journal entry",
+			"Journal entry"
+		],
+		"inJournal": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"Styles are for body text and headers. Text in a box stays there: cut and paste to move it out."
+		]
+	},
+	"marks": {
+		"bold": true,
+		"boldText": [
+			"last"
+		],
+		"code": [
+			true,
+			false
+		],
+		"disabled": [
+			false,
+			false,
+			false
+		]
+	},
+	"boxes": {
+		"email": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph email footnotes",
+			"emailFrom",
+			"Email"
+		],
+		"journal": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph journal footnotes",
+			"paragraph",
+			"Journal entry"
+		],
+		"code": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph codeBlock footnotes",
+			"codeBlock",
+			"Code block"
+		],
+		"dinkus": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email horizontalRule paragraph footnotes",
+			"paragraph",
+			"Body"
+		],
+		"wrapJournal": [
+			"heading1 heading2 paragraph paragraph journal horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			""
+		],
+		"wrapCode": [
+			"heading1 heading2 paragraph paragraph codeBlock horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"A linebroken in two.\nA paragraph the importer could not place."
+		],
+		"inBox": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email email paragraph footnotes",
+			"Styles are for body text and headers. Text in a box stays there: cut and paste to move it out."
+		]
+	},
+	"boxEdges": {
+		"backspaceAfterEmail": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"paragraph"
+		],
+		"backspaceJournalStart": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"Day one. N"
+		],
+		"deleteJournalEnd": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"arrowFromFrom": "emailTo",
+		"enterFromTo": "paragraph",
+		"backspaceEmailBody": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"paragraph"
+		]
+	},
+	"footnotes": {
+		"added": {
+			"markers": [
+				"1",
+				"2",
+				"3",
+				"4"
+			],
+			"notes": 4,
+			"in": "footnotes"
+		},
+		"back": "The last paragraph.",
+		"undone": 3,
+		"markerClick": "A note of one paragraph.",
+		"backClick": "A wide picture, thre",
+		"inNoteFootnoteDisabled": true,
+		"inNoteStatus": "Body"
+	},
+	"pictures": {
+		"lone": {
+			"tools": true,
+			"own": false,
+			"full": false,
+			"sameHidden": true,
+			"size": "3"
+		},
+		"ownSize": [
+			null,
+			null,
+			null,
+			null
+		],
+		"fullWidth": [
+			6.5,
+			null,
+			null,
+			null
+		],
+		"loneWidthBox": [
+			2,
+			null,
+			null,
+			null
+		],
+		"loneArrowUp": [
+			2.1,
+			null,
+			null,
+			null
+		],
+		"loneArrowDown": [
+			2,
+			null,
+			null,
+			null
+		],
+		"row": {
+			"same": true,
+			"full": true,
+			"ownHidden": true
+		},
+		"rowWidthBox": [
+			[
+				3,
+				null,
+				5,
+				0.8
+			],
+			"minmax(0px, 5fr) minmax(0px, 0.8fr)",
+			"calc(5.8in + 1 * var(--row-gap))"
+		],
+		"rowArrowDown": [
+			3,
+			null,
+			5,
+			0.7
+		],
+		"rowTooWide": [
+			3,
+			null,
+			5,
+			1.25
+		],
+		"sameHeight": [
+			3,
+			null,
+			5,
+			1.25
+		],
+		"full": [
+			3,
+			null,
+			null,
+			null
+		],
+		"removeButton": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figureRow journal email paragraph footnotes",
+		"backspaceEmptyCaption": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes"
+	},
+	"resize": {
+		"loneWider": [
+			3.86,
+			null,
+			null,
+			null
+		],
+		"loneSmallest": [
+			0.5,
+			null,
+			null,
+			null
+		],
+		"rowNarrower": [
+			3,
+			null,
+			5,
+			1.03
+		],
+		"doubleClick": [
+			null,
+			null,
+			null,
+			null
+		]
+	},
+	"addPictures": {
+		"one": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph figure footnotes",
+			"figure"
+		],
+		"besideLone": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figureRow figure figureRow journal email paragraph footnotes",
+			[
+				null,
+				null,
+				null,
+				null,
+				null,
+				null
+			]
+		],
+		"joinRow": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			[
+				3,
+				null,
+				null,
+				null,
+				null
+			]
+		],
+		"newRow": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph figureRow footnotes",
+		"paste": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph figure footnotes"
+	},
+	"problems": {
+		"count": "(1)",
+		"items": 1,
+		"goTo": "A paragraph the importer ",
+		"dismissed": [
+			"",
+			true
+		],
+		"back": "(1)"
+	},
+	"senders": {
+		"open": true,
+		"rows": [
+			[
+				"#b3261e",
+				"ALICE",
+				"From: ALICE"
+			]
+		],
+		"added": 2,
+		"closed": true
+	},
+	"toggles": {
+		"quotesOff": [
+			"\"Smart quotes\" off",
+			"false"
+		],
+		"quotesOn": "“Smart quotes” on",
+		"spellOff": [
+			"false",
+			"Spellcheck off"
+		],
+		"spellOn": "true",
+		"zoomIn": "110%",
+		"zoomOut": "90%",
+		"zoomReset": "100%"
+	},
+	"menus": {
+		"fileOpen": true,
+		"switched": [
+			true,
+			true
+		],
+		"closed": true
+	},
+	"openDialog": {
+		"open": true,
+		"items": [
+			"Sample"
+		]
+	},
+	"save": [
+		"Saved TIME",
+		"Sample"
+	],
+	"importRtf": {
+		"summary": "23 paragraphs: 23 match, 0 need a style.",
+		"changed": 0,
+		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"name": "Sample",
+		"file": "Not saved yet: give it a name",
+		"message": "Imported Sample.rtf. Not saved yet: check its name, top left, then save."
+	},
+	"newAndName": {
+		"top": "paragraph",
+		"file": "Not saved yet: give it a name",
+		"title": "Untitled",
+		"reportHidden": true,
+		"saved": [
+			"Smoke Test.html",
+			"Saved as Smoke Test"
+		],
+		"renamed": [
+			"Smoke Renamed.html",
+			"Renamed to Smoke Renamed",
+			"Smoke Renamed"
+		]
+	},
+	"typing": {
+		"text": "He said “it’s a T-junction” – then ‘yes’ — done “ ‘nested’ ” “”",
+		"dinkus": "paragraph horizontalRule paragraph",
+		"keepTogether": 1
+	}
+}

@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["app.py"],
       "port": 8765
+    },
+    {
+      "name": "editor-smoke-test",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tests/browser/serve.py"],
+      "port": 8766
     }
   ]
 }

@@ -1,0 +1,376 @@
+// The editor's browser smoke test, loaded into the editor's page by serve.py (see there).
+//
+// It works each part of the editor through the page, as a person would (buttons, menus, keys,
+// the file inputs), and notes what it sees: the document's blocks, the toolbar and status bar,
+// widths of pictures. Each step undoes what it did, so the next starts from the sample again.
+// The notes are compared with expected.json; any difference is listed on the page.
+
+const $ = id => document.getElementById(id)
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const ed = () => window.bookEditor.editor
+
+// the document's top-level blocks, as one line ("heading1 paragraph … footnotes")
+const top = () => {
+	const names = []
+	ed().state.doc.forEach(n => names.push(n.type.name + (n.type.name === 'heading' ? n.attrs.level : '')))
+	return names.join(' ')
+}
+const posOf = text => {
+	let at = null
+	ed().state.doc.descendants((n, p) => { if (at === null && n.isText && n.text.includes(text)) at = p + n.text.indexOf(text) })
+	return at
+}
+const cursor = (text, offset = 0) => ed().chain().focus().setTextSelection(posOf(text) + offset).run()
+const undoAll = () => { while (ed().can().undo()) ed().commands.undo() }
+const widths = () => {
+	const found = []
+	ed().state.doc.descendants(n => { if (n.type.name === 'figure') found.push(n.attrs.width) })
+	return found
+}
+const key = (name, extra = {}) => ed().view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra }))
+const insert = kind => document.querySelector(`.menu-list:not(#style-menu) [data-block=${kind}]`).click()
+const png = async (w, h) => {
+	const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h })
+	return new File([await new Promise(r => canvas.toBlob(r, 'image/png'))], `smoke-${w}x${h}.png`, { type: 'image/png' })
+}
+const choose = async (input, files) => {
+	const transfer = new DataTransfer()
+	files.forEach(f => transfer.items.add(f))
+	$(input).files = transfer.files
+	$(input).dispatchEvent(new Event('change'))
+	await wait(400)
+}
+// text typed a character at a time, the way the browser hands typing to the editor
+const typeText = text => {
+	const view = ed().view
+	for (const ch of text) {
+		const { from, to } = view.state.selection
+		if (!view.someProp('handleTextInput', f => f(view, from, to, ch))) view.dispatch(view.state.tr.insertText(ch, from, to))
+	}
+}
+
+async function run() {
+	const out = {}
+	const step = async (name, fn) => {
+		try { out[name] = await fn() } catch (error) { out[name] = `ERROR ${error.message}` }
+	}
+	window.confirm = () => true // "Discard unsaved changes?"
+	// settings this browser may have remembered from another run
+	if ($('status-zoom').textContent !== '100%') $('zoom-reset').click()
+	if ($('smart-quotes-item').getAttribute('aria-checked') !== 'true') $('smart-quotes-item').click()
+	if ($('spellcheck-item').getAttribute('aria-checked') !== 'true') $('spellcheck-item').click()
+
+	await step('loaded', () => ({
+		file: $('status-file').textContent, words: $('status-words').textContent, top: top(),
+		markers: [...document.querySelectorAll('.ProseMirror sup.fnref a')].map(a => a.textContent),
+		problems: $('problems-count').textContent, rowGrid: document.querySelector('.ProseMirror .figure-row')?.style.gridTemplateColumns,
+		emailStyle: document.querySelector('.ProseMirror div.email')?.getAttribute('style'),
+		keepTogether: document.querySelectorAll('.ProseMirror .keep-together').length, spellcheck: ed().view.dom.getAttribute('spellcheck'),
+	}))
+	await step('styles', async () => {
+		const r = {}
+		cursor('The last paragraph', 2)
+		document.querySelector('#style-menu [data-block=chapter]').click(); await wait(50)
+		r.chapter = [top(), $('style-current').textContent, $('status-block').textContent]
+		document.querySelector('#style-menu [data-block=body]').click(); await wait(50)
+		r.body = [top(), $('style-current').textContent]
+		cursor('Day one', 2); await wait(50)
+		r.inJournalButton = [$('style-button').disabled, $('style-current').textContent, $('status-block').textContent]
+		document.querySelector('#style-menu [data-block=section]').click(); await wait(50)
+		r.inJournal = [top(), $('status-message').textContent]
+		undoAll()
+		return r
+	})
+	await step('marks', async () => {
+		const from = posOf('last paragraph')
+		ed().chain().focus().setTextSelection({ from: from - 1, to: from + 5 }).run() // " last " with its spaces
+		document.querySelector('[data-mark=bold]').click(); await wait(50)
+		const r = { bold: ed().isActive('bold'), boldText: [] }
+		ed().state.doc.descendants(n => { if (n.isText && n.marks.some(m => m.type.name === 'bold') && n.text.includes('last')) r.boldText.push(n.text) })
+		document.querySelector('[data-mark=code]').click(); await wait(50)
+		r.code = [ed().isActive('code'), ed().isActive('bold')]
+		r.disabled = [...document.querySelectorAll('[data-mark]')].map(b => b.disabled)
+		undoAll()
+		return r
+	})
+	await step('boxes', async () => {
+		const r = {}
+		for (const kind of ['email', 'journal', 'code', 'dinkus']) {
+			cursor('The last paragraph', 0)
+			insert(kind); await wait(50)
+			r[kind] = [top(), ed().state.selection.$from.parent.type.name, $('status-block').textContent]
+			undoAll()
+		}
+		ed().chain().focus().setTextSelection({ from: posOf('A line'), to: posOf('A paragraph the importer') + 5 }).run()
+		insert('journal'); await wait(50)
+		r.wrapJournal = [top(), $('problems-count').textContent]
+		undoAll()
+		ed().chain().focus().setTextSelection({ from: posOf('A line'), to: posOf('A paragraph the importer') + 5 }).run()
+		insert('code'); await wait(50)
+		r.wrapCode = [top(), ed().state.selection.$from.parent.textContent]
+		undoAll()
+		cursor('Day one', 0); insert('email'); await wait(50)
+		r.inBox = [top(), $('status-message').textContent]
+		undoAll()
+		return r
+	})
+	await step('boxEdges', async () => {
+		const r = {}
+		cursor('The last paragraph', 0); key('Backspace'); await wait(50)
+		r.backspaceAfterEmail = [top(), ed().state.selection.$from.parent.type.name]
+		undoAll()
+		cursor('Day one', 0); key('Backspace'); await wait(50)
+		r.backspaceJournalStart = [top(), ed().state.selection.$from.parent.textContent.slice(0, 10)]
+		undoAll()
+		cursor('Day two. Less.', 14); key('Delete'); await wait(50)
+		r.deleteJournalEnd = top()
+		undoAll()
+		cursor('ALICE', 5); key('ArrowRight'); await wait(50)
+		r.arrowFromFrom = ed().state.selection.$from.parent.type.name
+		key('Enter'); await wait(50)
+		r.enterFromTo = ed().state.selection.$from.parent.type.name
+		cursor('Bob, see the note', 0); key('Backspace'); await wait(50)
+		r.backspaceEmailBody = [top(), ed().state.selection.$from.parent.type.name]
+		undoAll()
+		return r
+	})
+	await step('footnotes', async () => {
+		const r = {}
+		cursor('The last paragraph.', 19)
+		$('footnote').click(); await wait(80)
+		r.added = {
+			markers: [...document.querySelectorAll('.ProseMirror sup.fnref a')].map(a => a.textContent),
+			notes: document.querySelectorAll('.ProseMirror div.footnote').length, in: ed().state.selection.$from.node(-2)?.type.name,
+		}
+		key('Enter', { ctrlKey: true }); await wait(80)
+		r.back = ed().state.selection.$from.parent.textContent.slice(0, 20)
+		undoAll()
+		r.undone = document.querySelectorAll('.ProseMirror div.footnote').length
+		document.querySelector('.ProseMirror sup.fnref').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); await wait(80)
+		r.markerClick = ed().state.selection.$from.parent.textContent
+		document.querySelectorAll('.ProseMirror a.fnback')[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); await wait(80)
+		r.backClick = ed().state.selection.$from.parent.textContent.slice(0, 20)
+		cursor('A note of one paragraph', 0); r.inNoteFootnoteDisabled = $('footnote').disabled; await wait(10)
+		r.inNoteStatus = $('style-current').textContent
+		return r
+	})
+	await step('pictures', async () => {
+		const r = {}
+		cursor('A wide picture', 0); await wait(50)
+		r.lone = {
+			tools: !$('picture-tools').hidden, own: $('picture-own-size').classList.contains('active'),
+			full: $('picture-full-width').classList.contains('active'), sameHidden: $('picture-same-height').hidden,
+			size: document.querySelector('.ProseMirror figure.active .figure-size input')?.value,
+		}
+		$('picture-own-size').click(); await wait(50); r.ownSize = widths()
+		$('picture-full-width').click(); await wait(50); r.fullWidth = widths()
+		undoAll()
+		const sizeBox = async (caption, keyName, value) => {
+			cursor(caption, 0); await wait(50)
+			const field = document.querySelector('.ProseMirror figure.active .figure-size input')
+			field.focus()
+			if (value !== undefined) field.value = value
+			field.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true })); await wait(150)
+			return widths()
+		}
+		r.loneWidthBox = await sizeBox('A wide picture', 'Enter', '2')
+		r.loneArrowUp = await sizeBox('A wide picture', 'ArrowUp')
+		r.loneArrowDown = await sizeBox('A wide picture', 'ArrowDown')
+		undoAll()
+		cursor('Right', 0); await wait(50)
+		r.row = { same: $('picture-same-height').classList.contains('active'), full: $('picture-full-width').classList.contains('active'), ownHidden: $('picture-own-size').hidden }
+		r.rowWidthBox = [await sizeBox('Right', 'Enter', '0.8'), document.querySelector('.ProseMirror .figure-row').style.gridTemplateColumns, document.querySelector('.ProseMirror .figure-row').style.width]
+		r.rowArrowDown = await sizeBox('Right', 'ArrowDown')
+		r.rowTooWide = await sizeBox('Right', 'Enter', '9')
+		undoAll()
+		cursor('Right', 0); await wait(50)
+		$('picture-same-height').click(); await wait(50); r.sameHeight = widths()
+		$('picture-full-width').click(); await wait(50); r.full = widths()
+		undoAll()
+		cursor('A wide picture', 0); await wait(50)
+		document.querySelector('.ProseMirror figure.active .figure-remove').click(); await wait(50)
+		r.removeButton = top()
+		undoAll()
+		cursor('Left', 0); key('Backspace'); await wait(50)
+		r.backspaceEmptyCaption = top()
+		undoAll()
+		return r
+	})
+	await step('resize', async () => {
+		// the corner handle dragged by the given distance (CSS pixels, right and down)
+		const drag = async (caption, dx, dy) => {
+			cursor(caption, 0); await wait(50)
+			const handle = document.querySelector('.ProseMirror figure.active .figure-resize')
+			const box = handle.getBoundingClientRect(), x = box.x + 6, y = box.y + 6
+			handle.dispatchEvent(new MouseEvent('mousedown', { clientX: x, clientY: y, bubbles: true, cancelable: true }))
+			document.dispatchEvent(new MouseEvent('mousemove', { clientX: x + dx, clientY: y + dy, bubbles: true }))
+			document.dispatchEvent(new MouseEvent('mouseup', { clientX: x + dx, clientY: y + dy, bubbles: true }))
+			await wait(150)
+			return widths()
+		}
+		const r = {}
+		r.loneWider = await drag('A wide picture', 50, 33)
+		r.loneSmallest = await drag('A wide picture', -400, -300)
+		undoAll()
+		r.rowNarrower = await drag('Right', -20, 40)
+		undoAll()
+		cursor('A wide picture', 0); await wait(50)
+		document.querySelector('.ProseMirror figure.active .figure-resize').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+		await wait(50)
+		r.doubleClick = widths()
+		undoAll()
+		return r
+	})
+	await step('addPictures', async () => {
+		const r = {}
+		cursor('The last paragraph', 0)
+		await choose('picture-file', [await png(40, 20)])
+		r.one = [top(), ed().state.selection.$from.parent.type.name]
+		undoAll()
+		cursor('A wide picture', 0)
+		await choose('pictures-file', [await png(20, 40), await png(30, 30)])
+		r.besideLone = [top(), widths()]
+		undoAll()
+		cursor('Right', 0)
+		await choose('pictures-file', [await png(20, 40)])
+		r.joinRow = [top(), widths()]
+		undoAll()
+		cursor('The last paragraph', 0)
+		await choose('pictures-file', [await png(20, 40), await png(30, 30)])
+		r.newRow = top()
+		undoAll()
+		const transfer = new DataTransfer()
+		transfer.items.add(await png(50, 25))
+		cursor('The last paragraph', 0)
+		ed().view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })); await wait(400)
+		r.paste = top()
+		undoAll()
+		return r
+	})
+	await step('problems', async () => {
+		const r = { count: $('problems-count').textContent, items: document.querySelectorAll('#problem-list li').length }
+		document.querySelector('#problem-list li .problem-go').click(); await wait(50)
+		r.goTo = ed().state.selection.$from.parent.textContent.slice(0, 25)
+		document.querySelector('#problem-list li > button:last-child').click(); await wait(50)
+		r.dismissed = [$('problems-count').textContent, $('problems').hidden]
+		undoAll(); await wait(50)
+		r.back = $('problems-count').textContent
+		return r
+	})
+	await step('senders', async () => {
+		$('senders').click(); await wait(50)
+		const r = {
+			open: $('senders-dialog').open,
+			rows: [...document.querySelectorAll('#sender-rows .sender-row')].map(row => [row.children[0].value, row.children[1].value, row.children[2].textContent]),
+		}
+		$('sender-add').click(); r.added = document.querySelectorAll('#sender-rows .sender-row').length
+		$('senders-cancel').click(); await wait(50)
+		r.closed = !$('senders-dialog').open
+		return r
+	})
+	await step('toggles', async () => {
+		const r = {}
+		$('smart-quotes').click(); r.quotesOff = [$('smart-quotes').textContent, $('smart-quotes-item').getAttribute('aria-checked')]
+		$('smart-quotes').click(); r.quotesOn = $('smart-quotes').textContent
+		$('spellcheck-item').click(); r.spellOff = [ed().view.dom.getAttribute('spellcheck'), $('status-message').textContent]
+		$('spellcheck-item').click(); r.spellOn = ed().view.dom.getAttribute('spellcheck')
+		$('zoom-in').click(); r.zoomIn = $('status-zoom').textContent
+		$('zoom-out').click(); $('zoom-out').click(); r.zoomOut = $('status-zoom').textContent
+		$('zoom-reset').click(); r.zoomReset = $('status-zoom').textContent
+		return r
+	})
+	await step('menus', async () => {
+		const [file, insertMenu] = document.querySelectorAll('.menubar .menu')
+		file.querySelector('.menu-button').click()
+		const r = { fileOpen: !file.querySelector('[role=menu]').hidden }
+		insertMenu.querySelector('.menu-button').dispatchEvent(new MouseEvent('mouseenter'))
+		r.switched = [file.querySelector('[role=menu]').hidden, !insertMenu.querySelector('[role=menu]').hidden]
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+		r.closed = insertMenu.querySelector('[role=menu]').hidden
+		return r
+	})
+	await step('openDialog', async () => {
+		$('open').click(); await wait(300)
+		const r = { open: $('open-dialog').open, items: [...document.querySelectorAll('#open-list button')].map(b => b.textContent) }
+		$('open-dialog').close()
+		return r
+	})
+	await step('save', async () => {
+		$('save').click(); await wait(400)
+		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title]
+	})
+	await step('importRtf', async () => {
+		const rtf = await (await fetch('/api/export/Sample.html?format=rtf', { method: 'POST' })).blob()
+		await window.bookEditor.importRtf(new File([rtf], 'Sample.rtf')); await wait(400)
+		return {
+			summary: $('import-summary').textContent, changed: document.querySelectorAll('#import-fixed li').length, top: top(),
+			name: $('doc-name').value, file: $('status-file').textContent, message: $('status-message').textContent,
+		}
+	})
+	await step('newAndName', async () => {
+		$('new').click(); await wait(150)
+		const r = { top: top(), file: $('status-file').textContent, title: document.title, reportHidden: $('import-report').hidden }
+		$('doc-name').value = 'Smoke Test'; $('doc-name').dispatchEvent(new Event('change')); await wait(400)
+		r.saved = [$('status-file').textContent, $('status-message').textContent]
+		$('doc-name').value = 'Smoke Renamed'; $('doc-name').dispatchEvent(new Event('change')); await wait(400)
+		r.renamed = [$('status-file').textContent, $('status-message').textContent, document.title]
+		return r
+	})
+	await step('typing', async () => {
+		ed().commands.focus('end')
+		typeText(`He said "it's a T-junction" -- then 'yes' --- done "'nested'" ""`)
+		const r = { text: ed().state.selection.$from.parent.textContent }
+		key('Enter'); await wait(50)
+		typeText('***'); await wait(50)
+		r.dinkus = top()
+		r.keepTogether = document.querySelectorAll('.ProseMirror .keep-together').length
+		return r
+	})
+	return out
+}
+
+// Where two results differ: [{ path, expected, actual }].
+function differences(expected, actual, path = '') {
+	if (JSON.stringify(expected) === JSON.stringify(actual)) return []
+	if (expected && actual && typeof expected === 'object' && typeof actual === 'object') {
+		return [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+			.flatMap(key => differences(expected[key], actual[key], `${path}.${key}`))
+	}
+	return [{ path: path.slice(1), expected, actual }]
+}
+
+function show(result) {
+	const panel = Object.assign(document.createElement('div'), { id: 'smoke-result' })
+	Object.assign(panel.style, {
+		position: 'fixed', top: '8px', right: '8px', zIndex: 10, maxWidth: '520px', maxHeight: '80vh', overflow: 'auto',
+		padding: '10px 14px', font: '13px/1.4 system-ui, sans-serif', whiteSpace: 'pre-wrap',
+		background: result.ok ? '#e6f4ea' : '#fce8e6', border: `2px solid ${result.ok ? '#188038' : '#c5221f'}`, borderRadius: '6px',
+	})
+	panel.textContent = result.summary + (result.diffs?.length
+		? '\n\n' + result.diffs.map(d => `${d.path}\n  expected: ${JSON.stringify(d.expected)}\n  actual:   ${JSON.stringify(d.actual)}`).join('\n')
+		: '')
+	document.body.append(panel)
+}
+
+async function main() {
+	while (!window.bookEditor?.editor) await wait(100) // until the editor has opened the sample
+	await wait(500)
+	const actual = await run()
+	const record = new URLSearchParams(location.search).has('record')
+	if (record) await fetch('/api/smoke/expected.json', { method: 'PUT', body: JSON.stringify(actual) })
+	const response = await fetch('/api/smoke/expected.json')
+	const expected = response.ok ? await response.json() : null
+	const diffs = expected ? differences(expected, actual) : null
+	const steps = Object.keys(actual).length
+	const failed = Object.values(actual).filter(value => typeof value === 'string' && value.startsWith('ERROR')).length
+	const ok = !!expected && !diffs.length
+	const summary = record ? `Smoke test: ${steps} steps recorded as the expected results`
+		: !expected ? `Smoke test: ${steps} steps run, but there is no expected.json to compare with (load ?smoke&record)`
+		: ok ? `Smoke test passed: ${steps} steps, all as expected`
+		: `Smoke test FAILED: ${diffs.length} difference${diffs.length === 1 ? '' : 's'} from expected.json` + (failed ? ` (${failed} step${failed === 1 ? '' : 's'} threw)` : '')
+	window.smokeResult = { ok: ok || record, summary, steps, diffs, actual }
+	console.log(summary, diffs || '')
+	show(window.smokeResult)
+}
+
+main()

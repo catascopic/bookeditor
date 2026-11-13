@@ -1,0 +1,84 @@
+"""The editor's browser smoke test: the editor served on a fresh copy of the test sample.
+
+	python tests/browser/serve.py [--port 8766]
+
+then open http://127.0.0.1:8766/?smoke in a browser. Each load with ?smoke starts again from a
+fresh documents folder (tests/sample.html, its pictures and a sender) and runs smoke.js in the
+page, which works every part of the editor through its buttons, menus and keys and compares
+what it sees with expected.json. The result shows on the page, and as window.smokeResult.
+
+After a change meant to alter what the editor does, check the differences it lists, then load
+?smoke&record to make what it sees now the expected results (and commit expected.json).
+
+Without ?smoke this is just the editor, on that folder. It never touches your own documents,
+and it doesn't restart itself when code changes: start it again after editing a .py file.
+"""
+import argparse
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+from flask import jsonify, request, send_from_directory
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parent.parent))
+import app  # noqa: E402  (the editor's server, run here on the test folder)
+from tests.support import PICTURES, SAMPLE, SENDERS, png  # noqa: E402
+
+EXPECTED = HERE / 'expected.json'
+SMOKE = '/api/smoke/'  # under /api, so the server never lets the browser cache it
+
+
+def fresh_folder(folder: Path):
+	"""The documents folder as the smoke test expects it: the sample and nothing else."""
+	shutil.rmtree(folder, ignore_errors=True)
+	(folder / 'images').mkdir(parents=True)
+	for name, size in PICTURES.items():
+		(folder / 'images' / name).write_bytes(png(*size))
+	(folder / 'senders.json').write_text(json.dumps(SENDERS), encoding='utf-8')
+	(folder / 'Sample.html').write_text(SAMPLE, encoding='utf-8', newline='\n')
+	app.sync_book_css()
+
+
+def smoke_page():
+	return request.path == '/' and 'smoke' in request.args
+
+
+@app.app.before_request
+def start_again():
+	if smoke_page():
+		fresh_folder(app.docs_dir)
+
+
+@app.app.after_request
+def add_smoke_test(response):
+	if smoke_page():
+		page = response.get_data(as_text=True)
+		response.set_data(page.replace('</body>', f'<script type="module" src="{SMOKE}smoke.js"></script>\n</body>'))
+	return response
+
+
+@app.app.get(f'{SMOKE}<path:name>')
+def smoke_file(name):
+	return send_from_directory(HERE, name)
+
+
+@app.app.put(f'{SMOKE}expected.json')
+def record_expected():
+	EXPECTED.write_text(
+		json.dumps(request.get_json(force=True), indent='\t', ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
+	return jsonify(recorded=str(EXPECTED))
+
+
+if __name__ == '__main__':
+	parser = argparse.ArgumentParser(description="Serve the editor for its browser smoke test")
+	parser.add_argument('-p', '--port', type=int, default=8766, help='port (default 8766)')
+	args = parser.parse_args()
+	# one folder, emptied and filled afresh on every start and every ?smoke, so nothing piles up
+	# however the server is stopped
+	app.docs_dir = Path(tempfile.gettempdir()) / 'bookeditor-smoke'
+	fresh_folder(app.docs_dir)
+	print(f'Smoke test: http://{app.HOST}:{args.port}/?smoke  (to record new expected results: ?smoke&record)')
+	app.serve(args.port)
