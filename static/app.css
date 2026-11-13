@@ -351,4 +351,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .sender-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .sender-row input[type="color"] { width: 36px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); cursor: pointer; }
 .sender-row input[type="text"] { flex: 1; min-width: 0; height: 28px; padding: 0 8px; font: inherit; border: 1px solid var(--line); border-radius: 4px; }
+.sender-import { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sender-import select { max-width: 100%; margin-bottom: 8px; }
+.sender-import-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sender-import-note { color: var(--muted); }
 .sender-preview { flex: 0 0 150px; overflow: hidden; padding: 4px 8px; font: bold 12px "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; }

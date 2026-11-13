@@ -1,7 +1,7 @@
 """The RTF export."""
 from .styles import load_styles
 from .typography import SHORT_PREFIX_HYPHEN
-from .format import parse_html
+from .format import parse_document
 from .export import _Builder, _twips_in, _twips_pt
 
 
@@ -39,8 +39,8 @@ def _escape(text: str) -> str:
 class _RtfBuilder(_Builder):
 	HAIRLINE = 20  # twips: the border of a box on its own background
 
-	def __init__(self, styles, base_dir=None):
-		super().__init__(styles, base_dir)
+	def __init__(self, styles, base_dir=None, senders=()):
+		super().__init__(styles, base_dir, senders)
 		self.fonts = []
 		self.colors = []
 
@@ -162,10 +162,12 @@ class _RtfBuilder(_Builder):
 			+ ''.join(self.out) + '}\n')
 
 
-def to_rtf(blocks: list[dict], styles=None, base_dir=None) -> str:
-	"""base_dir is the folder the document lives in; pictures are found relative to it."""
-	return _RtfBuilder(styles or load_styles(), base_dir).document(blocks)
+def to_rtf(blocks: list[dict], styles=None, base_dir=None, senders=()) -> str:
+	"""base_dir is the folder the document lives in; pictures are found relative to it.
+	senders is the document's table of email colours."""
+	return _RtfBuilder(styles or load_styles(), base_dir, senders).document(blocks)
 
 
 def html_to_rtf(html: str, styles=None, base_dir=None) -> str:
-	return to_rtf(parse_html(html), styles, base_dir)
+	blocks, senders = parse_document(html)
+	return to_rtf(blocks, styles, base_dir, senders or [])

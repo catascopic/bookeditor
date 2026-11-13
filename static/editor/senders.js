@@ -5,13 +5,32 @@ import { $, api, editor, say } from './common.js'
 
 // ---------------------------------------------------------------- email sender colours
 //
-// Senders and their colours are a setting of the documents folder (senders.json), not of
-// any one document. An email is coloured by looking its From line up in that list, so
-// nothing about colour is stored in the document itself.
+// The senders and their colours are a table in the document itself (see the top of
+// bookdoc/format.py), so a chapter looks the same wherever it is opened and in any past
+// version. An email is coloured by looking its From line up in that table. To keep the
+// colours the same from one chapter to the next, a chapter can import another's table.
 
-let senders = [] // [{ name, color }]
+let senders = [] // the open document's table: [{ name, color }]
+
+export const getSenders = () => senders
+export const setSenders = list => { senders = list }
 
 const senderKey = name => name.trim().split(/\s+/).join(' ').toLowerCase()
+
+// The table travels with the document's blocks as a <script> ahead of them (the same text the
+// server reads and writes): this takes it off a document as loaded, and puts it on for a save.
+const TABLE_SCRIPT = /<script\b[^>]*\bid="senders"[^>]*>([\s\S]*?)<\/script>\n?/
+
+export function splitSenders(text) {
+	const match = TABLE_SCRIPT.exec(text)
+	if (!match) return { senders: [], html: text }
+	let list = []
+	try { list = JSON.parse(match[1]) } catch { /* an unreadable table is an empty one */ }
+	return { senders: Array.isArray(list) ? list : [], html: text.replace(TABLE_SCRIPT, '') }
+}
+
+export const withSenders = html =>
+	`<script type="application/json" id="senders">${JSON.stringify(senders).replace(/</g, '\\u003c')}</script>\n${html}`
 
 // White or black, whichever reads better on the colour (same rule as bookdoc.text_color_on).
 function textColorOn(color) {
@@ -41,14 +60,6 @@ export const SenderColors = Extension.create({
 		})]
 	},
 })
-
-export async function loadSenders() {
-	try {
-		senders = (await (await api('GET', '/api/senders')).json()).senders
-	} catch {
-		senders = []
-	}
-}
 
 // The Senders dialog: one row per sender, with a colour and the name as written in From.
 export function senderRow(sender) {
@@ -90,25 +101,92 @@ function unlistedSenders() {
 
 export const NEW_SENDER_COLORS = ['#b3261e', '#1a5fb4', '#26734d', '#8e44ad', '#b25e00', '#0e7c86', '#a3195b', '#5c6b1e']
 
-export function openSenders() {
+export function openSenders(currentFile) {
 	const rows = $('sender-rows')
 	const fresh = unlistedSenders().map((name, i) => ({
 		name, color: NEW_SENDER_COLORS[(senders.length + i) % NEW_SENDER_COLORS.length],
 	}))
 	rows.replaceChildren(...[...senders, ...fresh].map(senderRow))
-	$('senders-dialog').returnValue = '' // so Escape after an earlier Save doesn't save again
+	$('sender-import-rows').replaceChildren()
+	$('sender-import-apply').hidden = true
+	fillImportChoices(currentFile)
 	$('senders-dialog').showModal()
 }
 
-export async function saveSenders() {
-	const list = [...document.querySelectorAll('#sender-rows .sender-row')]
+// What the dialog shows is applied to the open document: it counts as a change to be saved.
+export function saveSenders() {
+	senders = [...document.querySelectorAll('#sender-rows .sender-row')]
 		.map(row => ({ color: row.children[0].value, name: row.children[1].value.trim() }))
 		.filter(sender => sender.name)
+	editor.view.dispatch(editor.state.tr) // redraw the emails in their new colours
+}
+
+// ---- importing the colours of another chapter
+
+const dialogRows = () => [...document.querySelectorAll('#sender-rows .sender-row')]
+
+// the other chapters of the folder, to choose from
+async function fillImportChoices(current) {
+	const choose = $('sender-import-from')
+	choose.replaceChildren(new Option('Import colours from another chapter…', ''))
 	try {
-		senders = (await (await api('PUT', '/api/senders', JSON.stringify(list))).json()).senders
-		editor.view.dispatch(editor.state.tr) // redraw the emails in their new colours
-		say('Senders saved')
+		const { files } = await (await api('GET', '/api/files')).json()
+		for (const file of files) if (file !== current) choose.append(new Option(file.replace(/\.html$/i, ''), file))
+	} catch { /* no list: the choice stays empty */ }
+}
+
+// Each sender of the chosen chapter beside what the dialog has now: new ones are ticked to be
+// added; ones whose colour differs are left unticked, to replace the colour here only if asked.
+export async function showImportChoices(file) {
+	const box = $('sender-import-rows')
+	box.replaceChildren()
+	$('sender-import-apply').hidden = true
+	if (!file) return
+	let theirs
+	try {
+		theirs = (await (await api('GET', `/api/doc/${encodeURIComponent(file)}/senders`)).json()).senders
 	} catch (error) {
-		say(`Could not save senders: ${error.message}`, true)
+		return say(`Could not read the colours of ${file}: ${error.message}`, true)
 	}
+	const here = new Map(dialogRows().map(row => [senderKey(row.children[1].value), row.children[0].value]))
+	let offered = 0
+	for (const sender of theirs) {
+		const mine = here.get(senderKey(sender.name))
+		if (mine === sender.color) continue // already the same
+		const line = document.createElement('label')
+		line.className = 'sender-import-row'
+		const tick = Object.assign(document.createElement('input'), { type: 'checkbox', checked: mine === undefined })
+		tick.dataset.name = sender.name
+		tick.dataset.color = sender.color
+		const swatch = Object.assign(document.createElement('span'), {
+			className: 'sender-preview', textContent: `From: ${sender.name}`,
+		})
+		swatch.style.background = sender.color
+		swatch.style.color = textColorOn(sender.color)
+		const note = Object.assign(document.createElement('span'), {
+			className: 'sender-import-note', textContent: mine === undefined ? 'new here' : `here ${mine}: replace`,
+		})
+		line.append(tick, swatch, note)
+		box.append(line)
+		offered++
+	}
+	if (!offered) box.textContent = theirs.length ? 'This chapter already has all of these colours.' : 'That chapter has no sender colours.'
+	$('sender-import-apply').hidden = !offered
+}
+
+// Add the ticked senders to the dialog's rows (still to be saved with the dialog's Save).
+export function applyImport() {
+	for (const tick of document.querySelectorAll('#sender-import-rows input:checked')) {
+		const { name, color } = tick.dataset
+		const row = dialogRows().find(row => senderKey(row.children[1].value) === senderKey(name))
+		if (row) {
+			row.children[0].value = color
+			row.children[0].dispatchEvent(new Event('input'))
+		} else {
+			$('sender-rows').append(senderRow({ name, color }))
+		}
+	}
+	$('sender-import-rows').replaceChildren()
+	$('sender-import-apply').hidden = true
+	$('sender-import-from').value = ''
 }

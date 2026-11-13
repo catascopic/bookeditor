@@ -43,7 +43,8 @@ def _css_shaded(style):
 
 
 def _css_string(text):
-	return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
+	# (a "<" as \3c, so a name can never close the <style> a document holds these in)
+	return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('<', '\\3c ') + '"'
 
 
 def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
@@ -158,7 +159,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 
 # What the editor's own stylesheet does for its text area, restated for a bare <body>.
 _BOOK_CSS_BASE = """\
-/* Written by the book editor from styles.json and senders.json. Edits here are overwritten. */
+/* Written by the book editor from styles.json. Edits here are overwritten. (Sender colours are in each document.) */
 html { background: #e9e7e2; }
 body {
 	box-sizing: content-box; width: %(width)sin; margin: 24px auto; padding: %(margin)sin;
@@ -180,15 +181,20 @@ body div.journal > p { text-indent: 0; }
 """
 
 
-def book_css(senders=(), styles=None) -> str:
+def sender_rules(senders) -> str:
+	"""One rule per sender, colouring that sender's emails: written into each document's own
+	<head>, since the colours belong to the document."""
+	return ''.join(
+		f"body div.email[data-from={_css_string(sender_key(s['name']))}] "
+		f"{{ --sender: {s['color']}; --sender-text: {text_color_on(s['color'])}; }}\n"
+		for s in senders)
+
+
+def book_css(styles=None) -> str:
 	"""The stylesheet saved next to the chapters, for reading them in a browser."""
 	styles = styles or load_styles()
-	rules = [
-		f"body div.email[data-from={_css_string(sender_key(s['name']))}] "
-		f"{{ --sender: {s['color']}; --sender-text: {text_color_on(s['color'])}; }}"
-		for s in senders]
 	return (
 		_BOOK_CSS_BASE % {'width': column_width(styles), 'margin': styles['page']['margin_in']}
-		+ to_css(styles, root='body', chrome=False) + '\n'.join(rules) + ('\n' if rules else '')
+		+ to_css(styles, root='body', chrome=False)
 		# last, so it wins over the screen rules for the footnotes above
 		+ '@media print { body div.footnotes { margin-top: 0; break-before: page; } }\n')

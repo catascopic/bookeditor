@@ -301,7 +301,8 @@
 	"openDialog": {
 		"open": true,
 		"items": [
-			"Sample"
+			"Sample",
+			"Sequel"
 		]
 	},
 	"save": [
@@ -309,6 +310,66 @@
 		"Sample",
 		"file as written"
 	],
+	"senderImport": {
+		"choices": [
+			"Import colours from another chapter…",
+			"Sequel"
+		],
+		"offered": [
+			[
+				"ALICE",
+				false,
+				"here #b3261e: replace"
+			],
+			[
+				"BOB",
+				true,
+				"new here"
+			]
+		],
+		"rowsAfterAdd": [
+			[
+				"#b3261e",
+				"ALICE"
+			],
+			[
+				"#26734d",
+				"BOB"
+			]
+		],
+		"table": [
+			{
+				"color": "#b3261e",
+				"name": "ALICE"
+			},
+			{
+				"color": "#26734d",
+				"name": "BOB"
+			}
+		],
+		"dirty": true,
+		"replaced": [
+			{
+				"color": "#1a5fb4",
+				"name": "ALICE"
+			},
+			{
+				"color": "#26734d",
+				"name": "BOB"
+			}
+		],
+		"emailStyle": "--sender: #1a5fb4; --sender-text: #ffffff;",
+		"inFile": [
+			true,
+			true
+		],
+		"restored": [
+			{
+				"name": "ALICE",
+				"color": "#b3261e"
+			}
+		]
+	},
 	"importRtf": {
 		"summary": "23 paragraphs: 23 match, 0 need a style.",
 		"changed": 0,

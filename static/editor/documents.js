@@ -6,7 +6,7 @@ import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFoo
 import { BoxEdges, Email, Journal, emailField } from './boxes.js'
 import { Notes, refreshProblems, showImportReport } from './problems.js'
 import { StyleShortcuts } from './styles.js'
-import { SenderColors } from './senders.js'
+import { SenderColors, setSenders, splitSenders, withSenders } from './senders.js'
 import { Figure, FigureRow, addPicture, pictureFiles } from './pictures.js'
 import { refreshToolbar } from './toolbar.js'
 
@@ -118,7 +118,8 @@ export async function listFiles() {
 }
 
 export async function openFile(name) {
-	const html = await (await api('GET', `/api/doc/${encodeURIComponent(name)}`)).text()
+	const { senders, html } = splitSenders(await (await api('GET', `/api/doc/${encodeURIComponent(name)}`)).text())
+	setSenders(senders)
 	showImportReport(null)
 	currentFile = name
 	$('doc-name').value = displayName()
@@ -172,7 +173,7 @@ export async function save() {
 	if (!editor) return false
 	if (!currentFile) return saveNew()
 	try {
-		await api('PUT', `/api/doc/${encodeURIComponent(currentFile)}`, editor.getHTML())
+		await api('PUT', `/api/doc/${encodeURIComponent(currentFile)}`, withSenders(editor.getHTML()))
 		setDirty(false)
 		say(`Saved ${new Date().toLocaleTimeString()}`)
 		return true
@@ -255,7 +256,7 @@ async function saveNew() {
 	}
 	if (!nameIsUsable(name)) return field.focus(), false
 	try {
-		await api('PUT', `/api/doc/${encodeURIComponent(name + '.html')}?new=1`, editor.getHTML())
+		await api('PUT', `/api/doc/${encodeURIComponent(name + '.html')}?new=1`, withSenders(editor.getHTML()))
 	} catch (error) {
 		say(error.status === 409
 			? `There is already a document called \u201c${name}\u201d. Choose another name.`
@@ -273,6 +274,7 @@ async function saveNew() {
 }
 
 // New: an empty document straight away, "Untitled" until it is given a name (which saves it).
+// It starts with the sender colours of the document that was open, so a new chapter matches it.
 export function newFile() {
 	if (dirty && !confirm('Discard unsaved changes?')) return
 	currentFile = null
@@ -338,6 +340,7 @@ export async function importRtf(file) {
 		return say(`Could not import ${file.name}: ${error.message}`, true)
 	}
 	currentFile = null
+	setSenders([]) // an imported chapter starts with no colours: import them from a chapter that has them
 	$('doc-name').value = name
 	createEditor(result.html)
 	setDirty(true)

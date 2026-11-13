@@ -17,7 +17,7 @@ block per line, using only these shapes:
         width: …", worked out by row_widths)
         <div class="journal"><p>…</p>…</div>
         <div class="email" data-from="alice"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
-        (data-from is the sender, written on save for book.css to colour the email by)
+        (data-from is the sender, written on save for the document's own sender colours to colour the email by)
         <div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
 
 Inline: <strong>, <em>, <code> (inline code), <br>, and footnote markers:
@@ -34,15 +34,28 @@ Every save reads the editor's blocks and writes the whole file afresh (blocks_to
 each file is in this one form; the <head>, data-from and a row's layout are worked out
 again each time. A save holding anything else is refused rather than have it lost.
 
+The email colours belong to the document, not the folder. The <head> holds the table,
+
+        <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
+
+(data, never run) and, worked out from it on every save, the rules that colour the emails:
+        <style id="sender-colors">body div.email[data-from="alice"] { --sender: …; }</style>
+An email takes the colour of the entry whose name is its From line (capitals and spacing aside).
+The editor is handed the table as that same <script> ahead of the blocks, and sends it back
+the same way. A file with no table (made before tables existed) is given one on first read,
+from the folder's old senders.json, for the senders it uses; senders.json is read for nothing else.
+
 A body paragraph may carry data-note="…": a note from the RTF importer about a paragraph
 it could not match to a style. The editor lists these until they are dealt with; the RTF
 export ignores them.
 """
 import html as htmllib
+import json
 import re
 from html.parser import HTMLParser
 
-from .styles import load_styles, sender_key
+from .styles import clean_senders, load_senders, load_styles, sender_key
+from .css import sender_rules
 from .pictures import row_widths
 
 
@@ -89,6 +102,9 @@ class _DocParser(HTMLParser):
 		self.in_marker = False  # inside a footnote marker, whose number is not text
 		self.in_back = False  # inside a note's number (a.fnback), which isn't text either
 		self.unknown = []  # what was passed over: tags not in the format, text outside any block
+		self.senders_text = None  # the JSON of the sender table, once its <script> is seen
+		self.in_senders = False  # inside that <script>
+		self.in_sender_style = False  # inside <style id="sender-colors">, worked out from the table, so not read
 
 	def known(self, tag, classes):
 		if tag == 'img':
@@ -102,6 +118,12 @@ class _DocParser(HTMLParser):
 	def handle_starttag(self, tag, attrs):
 		attrs = dict(attrs)
 		classes = (attrs.get('class') or '').split()
+		if tag == 'script' and attrs.get('id') == 'senders':
+			self.in_senders, self.senders_text = True, ''
+			return
+		if tag == 'style' and attrs.get('id') == 'sender-colors':
+			self.in_sender_style = True
+			return
 		if not self.known(tag, classes):
 			self.unknown.append(f'<{tag}>')
 		if tag in TEXT_TAGS:
@@ -148,7 +170,11 @@ class _DocParser(HTMLParser):
 			self.marks.append(MARK_TAGS[tag])
 
 	def handle_endtag(self, tag):
-		if tag in TEXT_TAGS or tag == 'figcaption':
+		if tag == 'script' and self.in_senders:
+			self.in_senders = False
+		elif tag == 'style' and self.in_sender_style:
+			self.in_sender_style = False
+		elif tag in TEXT_TAGS or tag == 'figcaption':
 			self._close()
 		elif tag == 'div':
 			kind = self.divs.pop() if self.divs else None
@@ -176,6 +202,11 @@ class _DocParser(HTMLParser):
 			self.marks.remove(MARK_TAGS[tag])
 
 	def handle_data(self, data):
+		if self.in_senders:
+			self.senders_text += data
+			return
+		if self.in_sender_style:
+			return
 		if self.runs is None or self.in_marker:
 			# whitespace between blocks, or a marker's or note's number; anything else is lost
 			if self.runs is None and not self.in_back and data.strip():
@@ -212,17 +243,51 @@ class _DocParser(HTMLParser):
 			self.blocks.append(block)
 
 
-def parse_html(html: str, strict=False) -> list[dict]:
-	"""The blocks of a document's HTML. Anything that isn't one of the format's shapes is
-	passed over; with strict, it is raised instead (UnknownContent), naming what it is, so
-	that a save never loses what it can't read."""
+def parse_document(html: str, strict=False) -> tuple[list[dict], list[dict] | None]:
+	"""The blocks of a document's HTML and its sender table (None if it has none). Anything
+	that isn't one of the format's shapes is passed over; with strict, it is raised instead
+	(UnknownContent), naming what it is, so that a save never loses what it can't read."""
 	parser = _DocParser()
 	parser.feed(html)
 	parser.close()
 	if strict and parser.unknown:
 		found = ', '.join(list(dict.fromkeys(parser.unknown))[:5])
 		raise UnknownContent(f'The document holds something the book’s file format has no place for: {found}')
-	return parser.blocks
+	senders = None
+	if parser.senders_text is not None:
+		try:
+			senders = clean_senders(json.loads(parser.senders_text))
+		except ValueError:
+			senders = []
+	return parser.blocks, senders
+
+
+def parse_html(html: str, strict=False) -> list[dict]:
+	"""The blocks of a document's HTML: see parse_document."""
+	return parse_document(html, strict)[0]
+
+
+def senders_script(senders) -> str:
+	"""The sender table as the <script> that holds it. "<" is escaped so no name can end the script."""
+	return '<script type="application/json" id="senders">' + json.dumps(
+		clean_senders(senders), ensure_ascii=False).replace('<', '\\u003c') + '</script>\n'
+
+
+def senders_of(document: str, base_dir=None) -> list[dict]:
+	"""A saved file's sender table. A file with none (from before tables) is given the folder's
+	old senders.json entries for the senders it uses, if base_dir is given."""
+	blocks, senders = parse_document(document)
+	if senders is not None:
+		return senders
+	if not base_dir:
+		return []
+	used = {sender_key(_plain(block['from'])) for block in blocks if block['type'] == 'email'}
+	return [sender for sender in load_senders(base_dir) if sender_key(sender['name']) in used]
+
+
+def editor_text(document: str, base_dir=None) -> str:
+	"""What the editor is given for a saved file: its sender table, then its blocks."""
+	return senders_script(senders_of(document, base_dir)) + body_of(document)
 
 
 # ---------------------------------------------------------------- blocks -> HTML
@@ -361,12 +426,14 @@ def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=N
 	"""The file to save for the editor's blocks. They are read and written afresh, so the file
 	is in the one form blocks_to_html writes whatever the editor sent; and anything that can't
 	be read is refused (UnknownContent) rather than lost, unless strict is False."""
-	return document_html(parse_html(blocks_html, strict), fallback_title, base_dir, styles)
+	blocks, senders = parse_document(blocks_html, strict)
+	return document_html(blocks, fallback_title, base_dir, styles, senders or [])
 
 
-def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None) -> str:
+def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None, senders=()) -> str:
 	"""A complete HTML file for a document's blocks, titled after its chapter header if it has
-	one. base_dir is the documents folder, where the pictures are (for rows of them)."""
+	one. base_dir is the documents folder, where the pictures are (for rows of them). senders is
+	the document's table of email colours."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
 	title = next((' '.join(_plain(block['runs']).split()) for block in blocks if block['type'] == 'chapter'), '') or fallback_title
 	return (
@@ -377,6 +444,8 @@ def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles
 		f'<meta name="generator" content="bookeditor {DOC_FORMAT}">\n'
 		f'<title>{htmllib.escape(title)}</title>\n'
 		f'<link rel="stylesheet" href="{BOOK_CSS}">\n'
+		f'{senders_script(senders)}'
+		f'<style id="sender-colors">\n{sender_rules(clean_senders(senders))}</style>\n'
 		'</head>\n'
 		'<body>\n'
 		f'{blocks_to_html(blocks, base_dir, styles)}'

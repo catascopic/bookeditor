@@ -6,7 +6,7 @@ import zipfile
 
 from .styles import load_styles
 from .typography import SHORT_PREFIX_HYPHEN
-from .format import parse_html
+from .format import parse_document
 from .export import _Builder, _twips_in, _twips_pt
 
 
@@ -51,8 +51,8 @@ def _hex(color: str) -> str:
 class _DocxBuilder(_Builder):
 	HAIRLINE = 0.75  # points: the border of a box on its own background
 
-	def __init__(self, styles, base_dir=None):
-		super().__init__(styles, base_dir)
+	def __init__(self, styles, base_dir=None, senders=()):
+		super().__init__(styles, base_dir, senders)
 		self.media = []  # (file name, bytes) of the pictures
 
 	# -- text
@@ -244,10 +244,12 @@ class _DocxBuilder(_Builder):
 		return buffer.getvalue()
 
 
-def to_docx(blocks: list[dict], styles=None, base_dir=None) -> bytes:
-	"""base_dir is the folder the document lives in; pictures are found relative to it."""
-	return _DocxBuilder(styles or load_styles(), base_dir).document(blocks)
+def to_docx(blocks: list[dict], styles=None, base_dir=None, senders=()) -> bytes:
+	"""base_dir is the folder the document lives in; pictures are found relative to it.
+	senders is the document's table of email colours."""
+	return _DocxBuilder(styles or load_styles(), base_dir, senders).document(blocks)
 
 
 def html_to_docx(html: str, styles=None, base_dir=None) -> bytes:
-	return to_docx(parse_html(html), styles, base_dir)
+	blocks, senders = parse_document(html)
+	return to_docx(blocks, styles, base_dir, senders or [])

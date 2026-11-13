@@ -8,7 +8,6 @@ changes, and on Ctrl+C (press it twice to quit).  Documents are the .html files 
 alone (.html), a .docx for Google Docs, or RTF, each saved wherever you choose.
 """
 import argparse
-import json
 import os
 import re
 import socket
@@ -74,13 +73,13 @@ def write_atomic(path: Path, text: str, encoding='utf-8'):
 
 
 def sync_book_css():
-	"""Keep the documents folder's book.css in step with styles.json and the senders.
+	"""Keep the documents folder's book.css in step with styles.json.
 
 	It is only for reading the chapters outside the editor, so failing to write it never
 	fails a save: it is tried again on the next one.
 	"""
 	path = docs_dir / bookdoc.BOOK_CSS
-	css = bookdoc.book_css(bookdoc.load_senders(docs_dir))
+	css = bookdoc.book_css()
 	try:
 		if path.read_text(encoding='utf-8') == css:
 			return
@@ -131,8 +130,17 @@ def read_doc(name):
 	path = doc_path(name)
 	if not path.exists():
 		abort(404)
-	# the editor only ever sees the blocks; the wrapper around them is ours to write
-	return Response(bookdoc.body_of(path.read_text(encoding='utf-8')), mimetype='text/plain')
+	# the editor only ever sees the sender table and the blocks; the wrapper around them is ours to write
+	return Response(bookdoc.editor_text(path.read_text(encoding='utf-8'), docs_dir), mimetype='text/plain')
+
+
+@app.get('/api/doc/<name>/senders')
+def read_doc_senders(name):
+	"""One document's table of email colours, for importing them into another."""
+	path = doc_path(name)
+	if not path.exists():
+		abort(404)
+	return jsonify(senders=bookdoc.senders_of(path.read_text(encoding='utf-8'), docs_dir))
 
 
 @app.errorhandler(bookdoc.UnknownContent)
@@ -160,7 +168,7 @@ def rename_doc(name):
 	if target.exists() and not os.path.samefile(path, target):  # (the same file: only the capitals change)
 		abort(409, 'a document with that name already exists')
 	# worked out before the move, so a file that can't be read stays where it was
-	text = bookdoc.wrap_document(bookdoc.body_of(path.read_text(encoding='utf-8')), fallback_title=target.stem, base_dir=docs_dir)
+	text = bookdoc.wrap_document(bookdoc.editor_text(path.read_text(encoding='utf-8'), docs_dir), fallback_title=target.stem, base_dir=docs_dir)
 	os.replace(path, target)
 	write_atomic(target, text)
 	return jsonify(renamed=target.name)
@@ -170,19 +178,6 @@ def rename_doc(name):
 def read_document_file(name):
 	# the folder exactly as it is on disk: a saved chapter here looks as it would opened from Explorer
 	return send_from_directory(docs_dir, name)
-
-
-@app.get('/api/senders')
-def read_senders():
-	return jsonify(senders=bookdoc.load_senders(docs_dir))
-
-
-@app.put('/api/senders')
-def save_senders():
-	senders = bookdoc.clean_senders(request.get_json(force=True))
-	write_atomic(docs_dir / bookdoc.SENDERS_FILE, json.dumps(senders, indent='\t', ensure_ascii=False) + '\n')
-	sync_book_css()
-	return jsonify(senders=senders)
 
 
 @app.get('/images/<path:name>')
@@ -224,8 +219,8 @@ def import_rtf():
 # editor's Save dialog names the same formats and types (EXPORTS in static/editor/documents.js).
 EXPORTS = {
 	'html': ('text/html', lambda html, path: bookdoc.printable_html(html, path.parent, fallback_title=path.stem).encode('utf-8')),
-	'docx': (bookdoc.DOCX_TYPE, lambda html, path: bookdoc.html_to_docx(html, base_dir=path.parent)),
-	'rtf': ('application/rtf', lambda html, path: bookdoc.html_to_rtf(html, base_dir=path.parent).encode('ascii')),
+	'docx': (bookdoc.DOCX_TYPE, lambda html, path: bookdoc.html_to_docx(bookdoc.editor_text(html, path.parent), base_dir=path.parent)),
+	'rtf': ('application/rtf', lambda html, path: bookdoc.html_to_rtf(bookdoc.editor_text(html, path.parent), base_dir=path.parent).encode('ascii')),
 }
 
 

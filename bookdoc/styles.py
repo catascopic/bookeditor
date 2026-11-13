@@ -14,8 +14,10 @@ def load_styles():
 
 # ---------------------------------------------------------------- email senders
 #
-# Each folder of documents has a senders.json: [{"name": "ALICE", "color": "#b3261e"}, ...].
-# An email whose From line is that name (capitals and spacing aside) is drawn in that colour.
+# The colours of the senders are a table in each document: [{"name": "ALICE", "color": "#b3261e"}, ...]
+# (see bookdoc/format.py). An email whose From line is that name (capitals and spacing aside)
+# is drawn in that colour. A folder's senders.json is how it used to be done, and is read only
+# to give an older document its table the first time it is opened.
 
 SENDERS_FILE = 'senders.json'
 

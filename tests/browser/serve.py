@@ -3,7 +3,7 @@
 	python tests/browser/serve.py [--port 8766]
 
 then open http://127.0.0.1:8766/?smoke in a browser. Each load with ?smoke starts again from a
-fresh documents folder (tests/sample.html, its pictures and a sender) and runs smoke.js in the
+fresh documents folder (tests/sample.html, its pictures and a second chapter) and runs smoke.js in the
 page, which works every part of the editor through its buttons, menus and keys and compares
 what it sees with expected.json. The result shows on the page, and as window.smokeResult.
 
@@ -26,7 +26,12 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent.parent))
 import app  # noqa: E402  (the editor's server, run here on the test folder)
 import bookdoc  # noqa: E402
-from tests.support import PICTURES, SAMPLE, SENDERS, png  # noqa: E402
+from tests.support import PICTURES, SAMPLE, png  # noqa: E402
+
+# a second chapter, for importing sender colours from: ALICE in another colour than the sample's, and BOB
+SEQUEL = (
+	'<script type="application/json" id="senders">[{"name": "ALICE", "color": "#1a5fb4"}, {"name": "BOB", "color": "#26734d"}]</script>\n'
+	'<h1>The Sequel</h1>\n')
 
 EXPECTED = HERE / 'expected.json'
 SMOKE = '/api/smoke/'  # under /api, so the server never lets the browser cache it
@@ -38,8 +43,8 @@ def fresh_folder(folder: Path):
 	(folder / 'images').mkdir(parents=True)
 	for name, size in PICTURES.items():
 		(folder / 'images' / name).write_bytes(png(*size))
-	(folder / 'senders.json').write_text(json.dumps(SENDERS), encoding='utf-8')
-	(folder / 'Sample.html').write_text(SAMPLE, encoding='utf-8', newline='\n')
+	(folder / 'Sample.html').write_text(bookdoc.wrap_document(SAMPLE, 'Sample', folder), encoding='utf-8', newline='\n')
+	(folder / 'Sequel.html').write_text(bookdoc.wrap_document(SEQUEL, 'Sequel', folder), encoding='utf-8', newline='\n')
 	app.sync_book_css()
 
 
@@ -64,7 +69,13 @@ def add_smoke_test(response):
 @app.app.get(f'{SMOKE}sample-as-written')
 def sample_as_written():
 	"""The sample as bookdoc writes it: what the editor's save of it should come to, exactly."""
-	return bookdoc.document_html(bookdoc.parse_html(SAMPLE), 'Sample', base_dir=app.docs_dir)
+	return bookdoc.wrap_document(SAMPLE, 'Sample', base_dir=app.docs_dir)
+
+
+@app.app.get(f'{SMOKE}sample-source')
+def sample_source():
+	"""The sample as the editor is sent it, to put Sample.html back after a step that saved changes to it."""
+	return SAMPLE
 
 
 @app.app.get(f'{SMOKE}<path:name>')

@@ -130,12 +130,17 @@
 <dialog id="senders-dialog">
 	<form method="dialog">
 		<h2>Email senders</h2>
-		<p class="hint">An email takes the colour of the sender named in its From line. Capitals don't matter. These settings apply to every document in this folder.</p>
+		<p class="hint">An email takes the colour of the sender named in its From line. Capitals don't matter. These colours belong to this document: to match another chapter, import its colours below.</p>
 		<div id="sender-rows"></div>
 		<button type="button" id="sender-add">Add sender</button>
+		<div class="sender-import">
+			<select id="sender-import-from" aria-label="Import colours from another chapter"></select>
+			<div id="sender-import-rows"></div>
+			<button type="button" id="sender-import-apply" hidden>Add the ticked ones</button>
+		</div>
 		<menu>
 			<button type="button" id="senders-cancel">Cancel</button>
-			<button value="save" class="primary">Save</button>
+			<button value="save" class="primary" id="senders-save">OK</button>
 		</menu>
 	</form>
 </dialog>

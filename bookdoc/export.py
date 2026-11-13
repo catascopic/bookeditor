@@ -1,7 +1,7 @@
 """The layout the word-processor exports (RTF, .docx) share: see _Builder."""
 from pathlib import Path
 
-from .styles import load_senders, sender_key, text_color_on
+from .styles import sender_key, text_color_on
 from .typography import plain_edge_spaces, space_quotes
 from .pictures import load_picture, picture_width, row_widths
 from .format import _plain
@@ -49,11 +49,11 @@ class _Builder:
 	points), fill (a background colour) and tab_stop (in twips, right-aligned).
 	"""
 
-	def __init__(self, styles, base_dir=None):
+	def __init__(self, styles, base_dir=None, senders=()):
 		self.base_dir = Path(base_dir) if base_dir else None
 		self.styles = styles
 		self.blocks = styles['blocks']
-		self.senders = {sender_key(s['name']): s['color'] for s in load_senders(base_dir)} if base_dir else {}
+		self.senders = {sender_key(s['name']): s['color'] for s in senders}
 		self.out = []
 		self.space_above = 0  # the space after the paragraph written last, in points
 		self.footnotes = {}  # footnote ID -> number, filled in as the markers are written

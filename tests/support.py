@@ -1,9 +1,9 @@
 """What the tests share: the sample document, a documents folder to try it in, and pictures to put there.
 
-sample.html is a document's blocks as the editor saves them, with one of every shape in the
-format (see the top of bookdoc/format.py). Its pictures are made here, so the folder needs nothing else.
+sample.html is a document as the editor sends it (its sender table, then its blocks), with one
+of every shape in the format (see the top of bookdoc/format.py). Its pictures are made here, so
+the folder needs nothing else.
 """
-import json
 import shutil
 import struct
 import tempfile
@@ -13,7 +13,6 @@ from pathlib import Path
 HERE = Path(__file__).parent
 SAMPLE = (HERE / 'sample.html').read_text(encoding='utf-8')
 PICTURES = {'wide.png': (300, 150), 'tall.png': (100, 200)}  # file -> (width, height) in pixels
-SENDERS = [{'name': 'ALICE', 'color': '#b3261e'}]
 
 
 def png(width, height) -> bytes:
@@ -27,13 +26,12 @@ def png(width, height) -> bytes:
 
 
 def make_folder(test) -> Path:
-	"""A documents folder for one test, removed after it: the sample's pictures and senders."""
+	"""A documents folder for one test, removed after it: the sample's pictures."""
 	folder = Path(tempfile.mkdtemp(prefix='bookeditor-test-'))
 	test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
 	(folder / 'images').mkdir()
 	for name, (width, height) in PICTURES.items():
 		(folder / 'images' / name).write_bytes(png(width, height))
-	(folder / 'senders.json').write_text(json.dumps(SENDERS), encoding='utf-8')
 	return folder
 
 

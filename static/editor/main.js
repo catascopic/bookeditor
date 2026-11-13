@@ -4,7 +4,7 @@ import { addFootnote } from './footnotes.js'
 import { showImportReport } from './problems.js'
 import { applyMark, applyStyle } from './styles.js'
 import { insert } from './boxes.js'
-import { NEW_SENDER_COLORS, loadSenders, openSenders, saveSenders, senderRow } from './senders.js'
+import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, senderRow, showImportChoices } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
 import { commitName, currentFile, dirty, displayName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, setDirty, showOpenDialog } from './documents.js'
 
@@ -82,7 +82,9 @@ $('pictures-file').addEventListener('change', async event => {
 	if (files.length) await addPicturesSideBySide(files)
 })
 
-$('senders').addEventListener('click', openSenders)
+$('senders').addEventListener('click', () => openSenders(currentFile))
+$('sender-import-from').addEventListener('change', event => showImportChoices(event.target.value))
+$('sender-import-apply').addEventListener('click', applyImport)
 $('sender-add').addEventListener('click', () => {
 	const count = document.querySelectorAll('#sender-rows .sender-row').length
 	const row = senderRow({ name: '', color: NEW_SENDER_COLORS[count % NEW_SENDER_COLORS.length] })
@@ -90,8 +92,10 @@ $('sender-add').addEventListener('click', () => {
 	row.children[1].focus()
 })
 $('senders-cancel').addEventListener('click', () => $('senders-dialog').close(''))
-$('senders-dialog').addEventListener('close', event => {
-	if (event.target.returnValue === 'save') saveSenders()
+$('senders-save').addEventListener('click', () => {
+	saveSenders()
+	setDirty(true) // the colours are part of the document: saved with it
+	say('Sender colours changed.')
 })
 
 $('import').addEventListener('click', () => $('import-file').click())
@@ -175,7 +179,6 @@ window.addEventListener('beforeunload', event => {
 })
 
 applyZoom(recall('zoom') || 1)
-await loadSenders()
 const { files } = await listFiles()
 if (files.length) {
 	const last = recall('lastFile')
@@ -185,4 +188,4 @@ if (files.length) {
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
 // for the browser smoke test (tests/browser/smoke.js), and handy in the browser console
-window.bookEditor = { get editor() { return editor }, addPicture, importRtf }
+window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders }

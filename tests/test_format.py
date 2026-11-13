@@ -8,11 +8,20 @@ from tests.support import SAMPLE, make_folder, styles
 
 F = frozenset
 FOOTNOTE_IDS = ['k3x', 'q7', 'zz9']
+BLOCKS = SAMPLE.split('\n', 1)[1]  # the sample without its sender table: what blocks_to_html writes
 
 
 class ReadAndWrite(unittest.TestCase):
 	def test_writer_gives_back_the_file_it_read(self):
-		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(SAMPLE)), SAMPLE)
+		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(SAMPLE)), BLOCKS)
+
+	def test_sender_table_is_read_apart_from_the_blocks(self):
+		blocks, senders = bookdoc.parse_document(SAMPLE, strict=True)
+		self.assertEqual(senders, [{'name': 'ALICE', 'color': '#b3261e'}])
+		self.assertEqual(blocks, bookdoc.parse_html(BLOCKS))
+		self.assertIsNone(bookdoc.parse_document(BLOCKS)[1])  # no table, as in a file from before tables
+		self.assertEqual(bookdoc.parse_document('<script type="application/json" id="senders">{oops</script>')[1], [])
+		self.assertEqual(bookdoc.senders_script(senders) + BLOCKS, SAMPLE)
 
 	def test_every_shape_is_read(self):
 		blocks = bookdoc.parse_html(SAMPLE)
@@ -40,7 +49,7 @@ class ReadAndWrite(unittest.TestCase):
 		self.assertEqual(bookdoc.footnote_numbers(blocks), {'k3x': 1, 'q7': 2, 'zz9': 3})
 		# the numbers in a file are only for reading it: wrong ones are put right on writing
 		muddled = SAMPLE.replace('">1</a>', '">7</a>').replace('">3</a>', '">1</a>')
-		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(muddled)), SAMPLE)
+		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(muddled)), BLOCKS)
 
 
 class SavedFile(unittest.TestCase):
@@ -86,7 +95,7 @@ class SavedFile(unittest.TestCase):
 			{'type': 'body', 'runs': [('Kept.', F())]}])
 
 	def test_saving_again_changes_nothing(self):
-		self.assertEqual(self.save(bookdoc.body_of(self.saved)), self.saved)
+		self.assertEqual(self.save(bookdoc.editor_text(self.saved)), self.saved)
 
 	def test_line_breaks_in_what_the_editor_sends_dont_matter(self):
 		# the editor sends its blocks all on one line; the file has one block a line either way
@@ -105,7 +114,7 @@ class SavedFile(unittest.TestCase):
 
 	def test_email_tagged_with_its_sender_for_book_css(self):
 		self.assertIn('<div class="email" data-from="alice">', self.saved)
-		self.assertEqual(self.save(bookdoc.body_of(self.saved)).count('data-from='), 1)
+		self.assertEqual(self.save(bookdoc.editor_text(self.saved)).count('data-from='), 2)  # the email, and its rule in the head
 
 	def test_picture_row_given_its_layout(self):
 		# wide.png is 2:1 and tall.png 1:2, so at one height across 6.25in (6.5in less one gap): 5in and 1.25in

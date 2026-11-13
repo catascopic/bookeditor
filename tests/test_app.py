@@ -42,7 +42,10 @@ class Documents(ServerTest):
 		saved = (self.folder / 'Sample.html').read_text(encoding='utf-8')
 		self.assertIn('<title>The Sample Chapter</title>', saved)
 		self.assertIn('<link rel="stylesheet" href="book.css">', saved)
-		self.assertIn('div.email[data-from="alice"]', (self.folder / 'book.css').read_text(encoding='utf-8'))
+		# the colours are in the document itself, not in book.css
+		self.assertIn('<script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}]</script>', saved)
+		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', saved)
+		self.assertNotIn('data-from', (self.folder / 'book.css').read_text(encoding='utf-8'))
 		self.assertEqual(self.leftovers(), [])
 
 	def test_new_document_never_overwrites_one(self):
@@ -134,11 +137,56 @@ class Pictures(ServerTest):
 
 
 class Senders(ServerTest):
+	"""The email colours are a table in each document."""
+
+	def table(self, name):
+		return self.client.get(f'/api/doc/{name}/senders').get_json()['senders']
+
 	def test_only_well_formed_senders_kept(self):
 		sent = [{'name': ' Bob ', 'color': '#ABCDEF'}, {'name': '', 'color': '#000000'}, {'name': 'X', 'color': 'red'}, 'junk']
-		self.assertEqual(self.client.put('/api/senders', json=sent).get_json(), {'senders': [{'name': 'Bob', 'color': '#abcdef'}]})
-		self.assertEqual(self.client.get('/api/senders').get_json(), {'senders': [{'name': 'Bob', 'color': '#abcdef'}]})
-		self.assertIn('div.email[data-from="bob"]', (self.folder / 'book.css').read_text(encoding='utf-8'))
+		self.save('A.html', bookdoc.senders_script(sent) + '<p>x</p>')
+		self.assertEqual(self.table('A.html'), [{'name': 'Bob', 'color': '#abcdef'}])
+		self.assertIn('div.email[data-from="bob"] { --sender: #abcdef;', (self.folder / 'A.html').read_text(encoding='utf-8'))
+
+	def test_each_document_has_its_own_table(self):
+		self.save('A.html', bookdoc.senders_script([{'name': 'Bob', 'color': '#111111'}]) + '<p>x</p>')
+		self.save('B.html', bookdoc.senders_script([{'name': 'Bob', 'color': '#222222'}]) + '<p>x</p>')
+		self.assertEqual(self.table('A.html'), [{'name': 'Bob', 'color': '#111111'}])
+		self.assertEqual(self.table('B.html'), [{'name': 'Bob', 'color': '#222222'}])
+		self.assertEqual(self.client.get('/api/doc/Nothing.html/senders').status_code, 404)
+
+	def test_a_name_cannot_close_the_script_or_style(self):
+		name = '</script></style><b>'
+		self.save('A.html', bookdoc.senders_script([{'name': name, 'color': '#111111'}]) + '<p>x</p>')
+		saved = (self.folder / 'A.html').read_text(encoding='utf-8')
+		self.assertEqual(saved.count('</script>'), 1)
+		self.assertEqual(saved.count('</style>'), 1)
+		self.assertEqual(self.table('A.html'), [{'name': name, 'color': '#111111'}])
+
+	def test_rename_keeps_the_table(self):
+		self.save('A.html')
+		self.client.post('/api/rename/A.html?to=B.html')
+		self.assertEqual(self.table('B.html'), [{'name': 'ALICE', 'color': '#b3261e'}])
+
+	def test_an_old_document_is_given_the_colours_of_the_senders_it_uses(self):
+		# before tables, colours were the folder's senders.json
+		(self.folder / 'senders.json').write_text(
+			'[{"name": "ALICE", "color": "#b3261e"}, {"name": "Carol", "color": "#123456"}]', encoding='utf-8')
+		(self.folder / 'Old.html').write_text(
+			'<html><body>\n<div class="email" data-from="alice">\n<div class="email-from">Alice</div>\n'
+			'<div class="email-to">BOB</div>\n<p>Hi.</p>\n</div>\n</body></html>\n', encoding='utf-8')
+		self.assertEqual(self.table('Old.html'), [{'name': 'ALICE', 'color': '#b3261e'}])  # not Carol: not in this chapter
+		opened = self.client.get('/api/doc/Old.html').get_data(as_text=True)
+		self.assertTrue(opened.startswith('<script type="application/json" id="senders">[{"name": "ALICE"'))
+		self.assertEqual(self.save('Old.html', opened).status_code, 200)  # saved back, it keeps them
+		self.assertEqual(self.table('Old.html'), [{'name': 'ALICE', 'color': '#b3261e'}])
+
+	def test_exports_use_the_documents_own_colours(self):
+		self.save('A.html', bookdoc.senders_script([{'name': 'ALICE', 'color': '#00ff00'}]) + SAMPLE.split('\n', 1)[1])
+		page = self.client.post('/api/export/A.html?format=html').get_data(as_text=True)
+		self.assertIn('body div.email[data-from="alice"] { --sender: #00ff00;', page)
+		rtf = self.client.post('/api/export/A.html?format=rtf').get_data(as_text=True)
+		self.assertIn('\\red0\\green255\\blue0', rtf)
 
 
 class Import(ServerTest):
@@ -148,7 +196,7 @@ class Import(ServerTest):
 		result = self.client.post('/api/import?name=chapter.rtf', data=rtf.encode('ascii')).get_json()
 		self.assertEqual(result['html'], '<h1>Imported</h1>\n<p>Some text.</p>\n')
 		self.assertIn('2 paragraphs', result['report']['summary'])
-		self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ['images', 'senders.json'])  # nothing saved
+		self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ['images'])  # nothing saved
 
 
 class LockedFiles(ServerTest):
@@ -192,7 +240,7 @@ class LockedFiles(ServerTest):
 		lock, _ = self.locked('book.css')
 		with lock, contextlib.redirect_stdout(io.StringIO()) as said:
 			self.assertEqual(self.save('Sample.html').status_code, 200)
-			self.assertEqual(self.client.put('/api/senders', json=[]).status_code, 200)
+			self.assertEqual(self.save('Other.html', '<p>x</p>').status_code, 200)
 		self.assertIn('book.css', said.getvalue())
 		self.assertTrue((self.folder / 'Sample.html').exists())
 		self.assertFalse((self.folder / 'book.css').exists())

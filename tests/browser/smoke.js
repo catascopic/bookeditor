@@ -302,6 +302,38 @@ async function run() {
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
 		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
 	})
+	// the colours of the sample's senders are its own table: importing another chapter's brings the
+	// new ones (ticked) and, only if ticked, replaces a colour that differs; saved with the document
+	await step('senderImport', async () => {
+		const rows = () => [...document.querySelectorAll('#sender-rows .sender-row')].map(row => [row.children[0].value, row.children[1].value])
+		const pick = async file => { $('sender-import-from').value = file; $('sender-import-from').dispatchEvent(new Event('change')); await wait(300) }
+		const offered = () => [...document.querySelectorAll('#sender-import-rows label')].map(l => [l.querySelector('input').dataset.name, l.querySelector('input').checked, l.lastChild.textContent])
+		const r = {}
+		$('senders').click(); await wait(300)
+		r.choices = [...$('sender-import-from').options].map(o => o.textContent)
+		await pick('Sequel.html')
+		r.offered = offered() // BOB is new here (ticked); ALICE has another colour there (not ticked)
+		$('sender-import-apply').click()
+		r.rowsAfterAdd = rows()
+		document.querySelector('#senders-save').click(); await wait(300)
+		r.table = window.bookEditor.getSenders()
+		r.dirty = document.title.startsWith('•')
+		$('senders').click(); await wait(300)
+		await pick('Sequel.html')
+		document.querySelector('#sender-import-rows input').checked = true // ALICE: take the colour from there
+		$('sender-import-apply').click()
+		document.querySelector('#senders-save').click(); await wait(300)
+		r.replaced = window.bookEditor.getSenders()
+		r.emailStyle = document.querySelector('.ProseMirror div.email')?.getAttribute('style')
+		$('save').click(); await wait(400)
+		const saved = await (await fetch('/documents/Sample.html', { cache: 'no-store' })).text()
+		r.inFile = [saved.includes('"name": "BOB", "color": "#26734d"'), saved.includes('div.email[data-from="bob"] { --sender: #26734d;')]
+		// the sample back as it was, for the steps after
+		await fetch('/api/doc/Sample.html', { method: 'PUT', body: await (await fetch('/api/smoke/sample-source')).text() })
+		await window.bookEditor.openFile('Sample.html')
+		r.restored = window.bookEditor.getSenders()
+		return r
+	})
 	await step('importRtf', async () => {
 		const rtf = await (await fetch('/api/export/Sample.html?format=rtf', { method: 'POST' })).blob()
 		await window.bookEditor.importRtf(new File([rtf], 'Sample.rtf')); await wait(400)
