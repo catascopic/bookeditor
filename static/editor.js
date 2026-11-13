@@ -1028,9 +1028,10 @@ const StyleShortcuts = Extension.create({
 				const at = noteAround(editor.state.selection.$from)
 				return !!at && goToFootnote('footnoteRef', at.node.attrs.id)
 			},
-			// Ctrl+B and Ctrl+I inside inline code: the same as the buttons. Elsewhere TipTap's own handle them.
-			'Mod-b': () => editor.isActive('code') && applyMark('bold'),
-			'Mod-i': () => editor.isActive('code') && applyMark('italic'),
+			// the same as the buttons (see applyMark), rather than TipTap's own
+			'Mod-b': () => applyMark('bold'),
+			'Mod-i': () => applyMark('italic'),
+			'Mod-e': () => applyMark('code'),
 		}
 	},
 })
@@ -1283,11 +1284,29 @@ document.addEventListener('mousedown', event => {
 document.addEventListener('keydown', event => {
 	if (event.key === 'Escape') closeMenus()
 })
-// Bold and italic can't sit inside inline code, so applying one there takes the code off first.
+// Bold, italic and inline code, from the buttons and Ctrl+B, Ctrl+I and Ctrl+E.
+// - Spaces at either end of the selection are left out, so a double-clicked word (which on
+//   Windows takes the space after it too) is formatted without its space.
+// - Bold and italic can't sit inside inline code, so applying one there takes the code off first.
 function applyMark(mark) {
 	const chain = editor.chain().focus()
+	const { from, to, empty } = editor.state.selection
+	if (!empty) {
+		const trimmed = withoutEdgeSpaces(from, to)
+		if (trimmed) chain.setTextSelection(trimmed)
+	}
 	if (mark !== 'code' && editor.isActive('code')) chain.unsetMark('code')
 	return chain.toggleMark(mark).run()
+}
+
+// The range from..to without the spaces (and paragraph ends) at either end, or null if
+// that leaves nothing.
+function withoutEdgeSpaces(from, to) {
+	const { doc } = editor.state
+	const blank = pos => /^\s?$/.test(doc.textBetween(pos, pos + 1, '\n', '\ufffc'))
+	while (from < to && blank(from)) from++
+	while (to > from && blank(to - 1)) to--
+	return from < to ? { from, to } : null
 }
 
 for (const button of document.querySelectorAll('[data-mark]')) {

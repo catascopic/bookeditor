@@ -327,7 +327,9 @@ class Importer:
 				out.append((run.text, marks))
 		for stray in sorted(strays):
 			self.fixed(para, f'Some of the text was in {stray}; it is now in {font} like the rest.')
-		return bookdoc.space_quotes(out)  # “‘ gets the thin space the editor gives it when typed
+		# “‘ gets the thin space the editor gives it when typed, and spaces at the edges of
+		# bold or italic text are made plain
+		return bookdoc.plain_edge_spaces(bookdoc.space_quotes(out))
 
 	# -- footnotes
 

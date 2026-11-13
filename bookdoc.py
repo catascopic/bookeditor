@@ -257,6 +257,40 @@ def space_quotes(runs):
 	return out
 
 
+_EDGE_MARKS = frozenset({'b', 'i', 'code'})
+
+
+def plain_edge_spaces(runs):
+	"""runs with the spaces at the edges of bold, italic and inline-code text made plain.
+
+	A space only keeps such a mark where the text on both sides of it has the mark too (the
+	space inside an italic phrase). Footnote markers count as plain text.
+	"""
+	marks_of = lambda i: runs[i][1] if 0 <= i < len(runs) and 'fnref' not in runs[i][1] else frozenset()
+	pieces = []
+	for k, (text, marks) in enumerate(runs):
+		styled = marks & _EDGE_MARKS
+		if 'fnref' in marks or not styled:
+			pieces.append((text, marks))
+		elif not text.strip():
+			pieces.append((text, marks - (styled - (marks_of(k - 1) & marks_of(k + 1)))))
+		else:
+			lead = text[:len(text) - len(text.lstrip())]
+			trail = text[len(text.rstrip()):]
+			if lead:
+				pieces.append((lead, marks - (styled - marks_of(k - 1))))
+			pieces.append((text[len(lead):len(text) - len(trail)], marks))
+			if trail:
+				pieces.append((trail, marks - (styled - marks_of(k + 1))))
+	out = []
+	for text, marks in pieces:  # join neighbours that now look alike
+		if out and out[-1][1] == marks and 'fnref' not in marks:
+			out[-1] = (out[-1][0] + text, marks)
+		else:
+			out.append((text, marks))
+	return out
+
+
 # ---------------------------------------------------------------- blocks -> HTML
 
 def _marker_html(marker, number) -> str:
@@ -489,7 +523,7 @@ class _RtfBuilder:
 	def runs(self, runs, style, typeset=True):
 		"""RTF for runs of text. typeset=False is for code, which goes out exactly as written."""
 		parts = []
-		for text, marks in space_quotes(runs) if typeset else runs:
+		for text, marks in plain_edge_spaces(space_quotes(runs)) if typeset else runs:
 			if 'fnref' in marks:
 				parts.append(self.marker(text))
 				continue
