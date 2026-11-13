@@ -37,10 +37,9 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">View</button>
 			<div class="menu-list" role="menu" hidden>
-				<button role="menuitemradio" aria-checked="false" data-zoom="1">Zoom 100%</button>
-				<button role="menuitemradio" aria-checked="false" data-zoom="1.25">Zoom 125%</button>
-				<button role="menuitemradio" aria-checked="false" data-zoom="1.5">Zoom 150%</button>
-				<button role="menuitemradio" aria-checked="false" data-zoom="2">Zoom 200%</button>
+				<button role="menuitem" id="zoom-in">Zoom in<kbd>Ctrl+=</kbd></button>
+				<button role="menuitem" id="zoom-out">Zoom out<kbd>Ctrl+&minus;</kbd></button>
+				<button role="menuitem" id="zoom-reset">Reset zoom<kbd>Ctrl+0</kbd></button>
 			</div>
 		</div>
 		<div class="menu">
@@ -99,6 +98,7 @@
 	<span id="status-block"></span>
 	<span id="status-words"></span>
 	<span id="status-message"></span>
+	<button id="status-zoom" title="Zoom: Ctrl+= and Ctrl+&minus;. Click or press Ctrl+0 to go back to 100%."></button>
 	<button id="smart-quotes" title="Typed quotes become curly ones. Click or press Ctrl+Shift+&quot; to turn this on or off."></button>
 </footer>
 <dialog id="senders-dialog">

@@ -1338,29 +1338,50 @@ $('file').addEventListener('change', async event => {
 	await openFile(event.target.value)
 })
 
-// View menu: the zoom in use is ticked
+// Zoom (View menu, Ctrl+= / Ctrl+- / Ctrl+0, the status bar): the page only, not the toolbar,
+// in the steps browsers use. Remembered in this browser.
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+let zoom = 1
+
 function applyZoom(value) {
-	document.querySelector('.page').style.zoom = value
-	for (const item of document.querySelectorAll('[data-zoom]')) item.setAttribute('aria-checked', String(item.dataset.zoom === value))
-}
-for (const item of document.querySelectorAll('[data-zoom]')) {
-	item.addEventListener('click', () => {
-		applyZoom(item.dataset.zoom)
-		remember('zoom', item.dataset.zoom)
-	})
+	zoom = Math.min(ZOOM_STEPS.at(-1), Math.max(ZOOM_STEPS[0], Number(value) || 1))
+	document.querySelector('.page').style.zoom = zoom
+	$('status-zoom').textContent = `${Math.round(zoom * 100)}%`
+	$('zoom-in').disabled = zoom >= ZOOM_STEPS.at(-1)
+	$('zoom-out').disabled = zoom <= ZOOM_STEPS[0]
+	remember('zoom', String(zoom))
 }
 
+function stepZoom(direction) {
+	const next = direction > 0
+		? ZOOM_STEPS.find(step => step > zoom + 0.001)
+		: ZOOM_STEPS.findLast(step => step < zoom - 0.001)
+	if (next) applyZoom(next)
+}
+$('zoom-in').addEventListener('click', () => stepZoom(1))
+$('zoom-out').addEventListener('click', () => stepZoom(-1))
+$('zoom-reset').addEventListener('click', () => applyZoom(1))
+$('status-zoom').addEventListener('mousedown', event => event.preventDefault())
+$('status-zoom').addEventListener('click', () => applyZoom(1))
+
 document.addEventListener('keydown', event => {
-	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+	if (!(event.ctrlKey || event.metaKey) || event.altKey) return // (Ctrl+Alt+0 is the Body style)
+	if (event.key.toLowerCase() === 's') {
 		event.preventDefault()
 		save()
 	}
+	// zoom the page rather than the whole window, as the browser would
+	const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[event.code]
+	if (zoomKey === undefined || (zoomKey === 0 && event.shiftKey)) return
+	event.preventDefault()
+	if (zoomKey) stepZoom(zoomKey)
+	else applyZoom(1)
 })
 window.addEventListener('beforeunload', event => {
 	if (dirty) event.preventDefault()
 })
 
-applyZoom(recall('zoom') || '1.25')
+applyZoom(recall('zoom') || 1)
 await loadSenders()
 const files = await refreshFiles()
 if (files.length) {
