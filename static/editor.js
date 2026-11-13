@@ -199,7 +199,20 @@ function toggleSpellcheck() {
 	spellcheck = !spellcheck
 	remember('spellcheck', spellcheck ? 'on' : 'off')
 	applySpellcheck()
+	redrawText()
 	say(spellcheck ? 'Spellcheck on' : 'Spellcheck off')
+}
+
+// Chrome keeps the red underlines on text it has already checked when spellcheck goes off
+// (and doesn't check text it passed over once it comes back on) until that text is drawn
+// again. ProseMirror redraws the whole document when given a new set of node views, so it is
+// given copies of the ones it has, which do just the same. Content, selection and Undo stay.
+function redrawText() {
+	if (!editor) return
+	const views = editor.view.props.nodeViews || {}
+	editor.view.setProps({
+		nodeViews: Object.fromEntries(Object.entries(views).map(([name, make]) => [name, (...args) => make(...args)])),
+	})
 }
 
 function toggleSmartQuotes() {
