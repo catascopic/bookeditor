@@ -109,12 +109,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .toolbar [data-mark="code"].active { background: var(--accent-soft); }
 /* the document's name: a white box, set apart from the menus, edited in place to rename it */
 #doc-name {
-	width: 16em;
-	height: 28px;
+	width: 17em;
+	height: 30px;
 	margin-left: 6px;
 	padding: 0 8px;
 	font: inherit;
-	font-size: 14px;
+	font-size: 16px;
 	color: inherit;
 	background: var(--paper);
 	border: 1px solid var(--line);

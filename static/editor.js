@@ -1176,9 +1176,15 @@ function refreshToolbar() {
 	$('footnote').disabled = !canAddFootnote()
 	$('style-button').disabled = !canStyle()
 	$('status-block').textContent = current
-	const words = editor.getText().trim().split(/\s+/).filter(Boolean).length
-	$('status-words').textContent = `${words.toLocaleString()} words`
+	// the whole document's words, and the selection's too while there is one
+	const { from, to, empty } = editor.state.selection
+	const all = `${countWords(editor.getText()).toLocaleString()} words`
+	const picked = empty ? 0 : countWords(editor.state.doc.textBetween(from, to, ' ', ''))
+	$('status-words').textContent = picked ? `${all} · ${picked.toLocaleString()} selected` : all
 }
+
+// words are what lies between spaces (footnote numbers count as nothing)
+const countWords = text => text.split(/\s+/).filter(Boolean).length
 
 function setDirty(value) {
 	dirty = value
