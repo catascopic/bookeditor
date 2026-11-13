@@ -112,7 +112,7 @@ def save_doc(name):
 	path = doc_path(name)
 	if request.args.get('new') and path.exists():
 		abort(409, 'file already exists')
-	write_atomic(path, bookdoc.wrap_document(request.get_data(as_text=True), fallback_title=path.stem))
+	write_atomic(path, bookdoc.wrap_document(request.get_data(as_text=True), fallback_title=path.stem, base_dir=docs_dir))
 	sync_book_css()
 	return jsonify(saved=str(path))
 
@@ -126,7 +126,8 @@ def rename_doc(name):
 	if target.exists() and not os.path.samefile(path, target):  # (the same file: only the capitals change)
 		abort(409, 'a document with that name already exists')
 	os.replace(path, target)
-	write_atomic(target, bookdoc.wrap_document(bookdoc.body_of(target.read_text(encoding='utf-8')), fallback_title=target.stem))
+	write_atomic(target, bookdoc.wrap_document(
+		bookdoc.body_of(target.read_text(encoding='utf-8')), fallback_title=target.stem, base_dir=docs_dir))
 	return jsonify(renamed=target.name)
 
 

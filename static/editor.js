@@ -662,6 +662,13 @@ const Figure = Node.create({
 			image.draggable = false
 			image.title = 'Click to add or edit the caption'
 			if (node.attrs.width) image.style.width = `${node.attrs.width}in`
+			// In a row, each picture's share of the width is its width over its height, so all are
+			// one height (div.figure-row in bookdoc.to_css); a lone picture ignores this.
+			const share = () => {
+				if (image.naturalHeight) dom.style.flex = `${image.naturalWidth / image.naturalHeight} 1 0`
+			}
+			image.addEventListener('load', share)
+			share()
 			const remove = Object.assign(document.createElement('button'), {
 				type: 'button', className: 'figure-remove', textContent: 'Remove picture',
 			})

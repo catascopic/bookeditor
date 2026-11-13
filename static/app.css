@@ -209,6 +209,9 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	cursor: nwse-resize;
 }
 .ProseMirror figure.active .figure-resize { display: block; }
+/* in a row the pictures fill their shares, all one height: nothing to resize */
+.ProseMirror .figure-row .figure-frame { display: block; }
+.ProseMirror figure.active .figure-row .figure-resize, .ProseMirror .figure-row figure.active .figure-resize { display: none; }
 /* Captions are optional. An empty one (ProseMirror keeps a lone <br> in it) takes no room
    until the cursor is in it, and then shows a prompt laid over the line rather than in it. */
 .ProseMirror figcaption { position: relative; cursor: text; }

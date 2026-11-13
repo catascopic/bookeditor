@@ -12,6 +12,8 @@ block per line, using only these shapes:
 	<figure><img src="images/x.png" style="width: 3in"><figcaption>…</figcaption></figure>   picture with caption
 	(the width is optional: without one, a picture is its own size; either way, no wider than the style allows)
 	<div class="figure-row"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
+	(a row fills the column, its pictures all one height; on save, each <figure> in a row is
+	given its share of the width as style="flex: …", from its picture's proportions)
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
 	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
@@ -465,9 +467,25 @@ def _tag_sender(match):
 		f'<div class="email-from">{sender}</div>')
 
 
-def wrap_document(blocks_html: str, fallback_title: str) -> str:
-	"""A complete HTML file around the editor's blocks. Titled after the chapter header, if any."""
+_FIGURE_ROW = re.compile(r'<div class="figure-row">.*?</div>', re.DOTALL)
+_ROW_FIGURE = re.compile(r'<figure>(?=<img\b[^>]*?\bsrc="([^"]*)")')
+
+
+def _row_shares(body: str, base_dir) -> str:
+	"""Each picture in a row given its share of the row's width (see row_widths), for book.css."""
+	def figures(row):
+		return _ROW_FIGURE.sub(
+			lambda m: f'<figure style="flex: {picture_ratio(base_dir, htmllib.unescape(m.group(1))):.4g} 1 0">',
+			row.group(0))
+	return _FIGURE_ROW.sub(figures, body)
+
+
+def wrap_document(blocks_html: str, fallback_title: str, base_dir=None) -> str:
+	"""A complete HTML file around the editor's blocks. Titled after the chapter header, if any.
+	base_dir is the documents folder, where the pictures are (for rows of them)."""
 	body = tidy_html(blocks_html)
+	if base_dir:
+		body = _row_shares(body, base_dir)
 	title = next(
 		(' '.join(''.join(text for text, marks in block['runs'] if 'fnref' not in marks).split())
 			for block in parse_html(body) if block['type'] == 'chapter'), '') or fallback_title
@@ -535,19 +553,20 @@ def load_picture(base_dir, src):
 	return (data, info) if info else (None, None)
 
 
+def picture_ratio(base_dir, src) -> float:
+	"""A picture's width over its height (1 if it can't be read)."""
+	_, info = load_picture(base_dir, src)
+	return info[1] / info[2] if info and info[2] else 1.0
+
+
 def row_widths(figures, base_dir, styles) -> list:
-	"""The width of each picture in a row, in inches, worked out as the browser lays the row out
-	(div.figure-row in to_css), so the editor, print and the exports agree: each picture at its
-	chosen width or else its own size, and if they and the gaps between them overflow the column,
-	all scaled down together in proportion."""
-	widths = []
-	for figure in figures:
-		_, info = load_picture(base_dir, figure.get('src'))
-		widths.append(figure.get('width_in') or (info[1] / SCREEN_DPI if info else 1.0))
-	room = column_width(styles) - (len(widths) - 1) * styles['blocks']['figure'].get('row_gap_in', 0.25)
-	if sum(widths) > room > 0:
-		widths = [width * room / sum(widths) for width in widths]
-	return widths
+	"""The width of each picture in a row, in inches. A row fills the text column (less the gaps
+	between its pictures) with its pictures all the same height, so each one's share is in
+	proportion to its width over its height. The same rule as div.figure-row in to_css, so the
+	editor, print and the exports agree."""
+	ratios = [picture_ratio(base_dir, figure.get('src')) for figure in figures]
+	room = column_width(styles) - (len(ratios) - 1) * styles['blocks']['figure'].get('row_gap_in', 0.25)
+	return [room * ratio / sum(ratios) for ratio in ratios]
 
 
 IMAGE_SRC_RE = re.compile(r'^images/[\w\- .()]+\.(png|jpe?g)$', re.IGNORECASE)
@@ -1310,9 +1329,12 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} figcaption {{ padding: {f.get('caption_gap', 0)}pt {f.get('indent_in', 0)}in 0; }}")
 	# pictures side by side: each its own width, all shrunk together if the row would overflow
 	rules.append(
-		f"{root} div.figure-row {{ display: flex; justify-content: center; align-items: flex-start; "
+		f"{root} div.figure-row {{ display: flex; align-items: flex-start; "
 		f"gap: {f.get('row_gap_in', 0.25)}in; margin: {f.get('space_before', 0)}pt 0 {f.get('space_after', 0)}pt; }}")
-	rules.append(f"{root} div.figure-row > figure {{ flex: 0 1 auto; min-width: 0; margin: 0; }}")
+	# all one height: each picture's share of the width (flex-grow, from style="flex: …" on each
+	# figure, see _row_shares) is its width over its height; and it fills its share
+	rules.append(f"{root} div.figure-row > figure {{ flex: 1 1 0; min-width: 0; margin: 0; }}")
+	rules.append(f"{root} div.figure-row img {{ width: 100% !important; max-width: 100%; }}")
 	# a caption wraps within its picture's width, rather than widen the picture's share of the row
 	rules.append(f"{root} div.figure-row figcaption {{ padding-left: 0; padding-right: 0; contain: inline-size; }}")
 	# Footnotes. The files hold only the numbers; any brackets around them come from the
@@ -1436,7 +1458,7 @@ def printable_html(document: str, base_dir, styles=None, fallback_title='', prin
 	"""A saved document as a page that stands alone. print_now opens the print dialog once it has loaded."""
 	styles = styles or load_styles()
 	base_dir = Path(base_dir)
-	html = wrap_document(body_of(document), fallback_title=fallback_title)
+	html = wrap_document(body_of(document), fallback_title=fallback_title, base_dir=base_dir)
 
 	def embed(match):
 		src = htmllib.unescape(match.group(2))
