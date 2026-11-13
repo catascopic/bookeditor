@@ -117,32 +117,64 @@ class RtfRoundTrip(unittest.TestCase):
 		self.assertEqual(report.unknown, [])
 		return report
 
-	def test_text_boxes_and_pictures(self):
-		report = self.assertRoundTrip(self.without('figures', 'footnotes'))
+	def test_whole_sample_with_nothing_to_report(self):
+		report = self.assertRoundTrip(self.blocks)
 		self.assertEqual(report.fixed, [])
 
-	@unittest.expectedFailure
+	def test_text_boxes_and_pictures(self):
+		self.assertRoundTrip(self.without('figures', 'footnotes'))
+
 	def test_footnotes(self):
-		# Known bug: the export labels each note "1.", "2." (label in styles.json), but the
-		# importer only takes a note that starts with a [keyword], so the notes come back as
-		# body text after empty footnotes.
+		# the export labels notes "1." (label in styles.json), set off by tabs
 		self.assertRoundTrip(self.without('figures'))
 
-	@unittest.expectedFailure
 	def test_picture_rows(self):
-		# Known bug: the export writes a row as a table, and the RTF parser doesn't know table
-		# cells, so the row's pictures, its captions and the paragraph after it come back as
-		# one paragraph.
+		# the export writes a row as a table: pictures in one row of cells, captions in the next
 		self.assertRoundTrip(self.without('footnotes'))
 
+	def test_row_without_captions(self):
+		blocks = self.without('footnotes')
+		for block in blocks:
+			for figure in block.get('figures', []):
+				figure['runs'] = []
+		self.assertRoundTrip(blocks)
+
+
+class RtfImport(unittest.TestCase):
+	"""Importing RTF written by hand (or by a word processor), not by the export."""
+
+	def setUp(self):
+		rtf_parser_or_skip(self)
+		self.folder = make_folder(self)
+
+	def import_rtf(self, body):
+		path = self.folder / 'chapter.rtf'
+		path.write_text('{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil Source Serif 4;}{\\f1\\fnil Comic Sans MS;}}\n' + body + '}', encoding='ascii')
+		return rtfimport.import_rtf(path, styles())
+
 	def test_paragraph_in_no_style_gets_a_note(self):
-		path = self.folder / 'odd.rtf'
-		path.write_text('{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil Comic Sans MS;}}\\pard\\f0\\fs60 Hello there.\\par}', encoding='ascii')
-		blocks, report = rtfimport.import_rtf(path, self.styles)
+		blocks, report = self.import_rtf('\\pard\\f1\\fs60 Hello there.\\par')
 		self.assertEqual(len(blocks), 1)
 		self.assertEqual(blocks[0]['type'], 'body')
 		self.assertIn('Comic Sans MS 30pt', blocks[0]['note'])
 		self.assertEqual(len(report.unknown), 1)
+
+	def test_keyword_footnotes(self):
+		blocks, report = self.import_rtf(
+			'\\pard\\f0\\fs20\\fi720 Text{\\super [Smith]}.\\par\n\\pard\\f0\\fs20 Footnotes\\par\n'
+			'\\pard\\f0\\fs20 [smith] First.\\par\n'
+			'\\pard\\f0\\fs20 2. A second paragraph that happens to start with a number.\\par\n')
+		self.assertEqual(blocks[0]['runs'], [('Text', F()), ('n1', F({'fnref'})), ('.', F())])
+		self.assertEqual(blocks[-1], {'type': 'footnotes', 'notes': [{'id': 'n1', 'paras': [
+			[('First.', F())], [('2. A second paragraph that happens to start with a number.', F())]]}]})
+		self.assertIn('Footnotes are numbered in the order they appear: [Smith] is 1.', [issue.message for issue in report.fixed])
+
+	def test_other_tables_taken_apart(self):
+		blocks, report = self.import_rtf(
+			'\\trowd\\cellx2000\\cellx4000\n\\pard\\intbl\\f0\\fs20\\fi720 One\\cell\\pard\\intbl\\f0\\fs20\\fi720 Two\\cell\\row\n'
+			'\\pard\\f0\\fs20\\fi720 After.\\par\n')
+		self.assertEqual([block['runs'] for block in blocks], [[('One', F())], [('Two', F())], [('After.', F())]])
+		self.assertTrue(any('table' in issue.message for issue in report.fixed))
 
 
 class Docx(unittest.TestCase):

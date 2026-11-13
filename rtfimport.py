@@ -15,7 +15,13 @@ indents, and bold/italic where the style calls for them) and comes out one of th
 Footnotes: a superscript [keyword] in the text is a footnote marker, and its note is the
 paragraph starting [keyword] (capitals aside) under a "Footnotes" heading near the end,
 with any paragraphs after it that don't start with a [keyword] of their own.
-The keywords become numbers, 1, 2, 3... in the order the markers appear.
+The keywords become numbers, 1, 2, 3... in the order the markers appear. Footnotes as the
+editor's own exports write them work too: a marker and a label made from the templates in
+styles.json ("[1]" in the text; a tab, "1." and a tab starting the note).
+
+Pictures side by side are a paragraph holding several pictures, or a table as the export
+writes one: a row with a picture in each cell, and under it a row of their captions. Any
+other table is taken apart, each cell a paragraph of its own.
 
 Checking is importing without saving, so there is only one set of rules.
 
@@ -44,6 +50,13 @@ DINKUS_CHARS = set('✻✽✱＊*⁂')
 FOOTNOTE_KEY = re.compile(r'\[\s*([^\[\]]+?)\s*\]')  # [keyword], as a superscript marker
 UNBROKEN_PREFIX = re.compile('(?<![\\w\u2011-])([^\\W_])\u2011(?=[^\\W_])')  # T\u2011junction
 NOTE_LABEL = re.compile(r'^\s*\[\s*([^\[\]]+?)\s*\]\s*')  # [keyword] starting a note
+
+
+def numbered(template: str):
+	"""A regular expression for a footnote's marker or label as the export writes it from its
+	template in styles.json ("[{n}]" -> "[3]"), the number its one group; None without {n}."""
+	before, n, after = template.partition('{n}')
+	return re.escape(before.strip()) + r'\s*(\d+)\s*' + re.escape(after.strip()) if n else None
 
 
 def load_parser():
@@ -85,6 +98,7 @@ class Para:
 	align: str
 	indent: int  # twips
 	first_line: int
+	cell: tuple = None  # (row, column) in a table, rows counted through the whole document
 
 	def __post_init__(self):
 		self.text = ''.join(run.text for run in self.runs)
@@ -127,6 +141,7 @@ def read_paragraphs(path) -> list[Para]:
 		def __init__(self, doc):
 			super().__init__(doc)
 			self.runs = []
+			self.at_row = self.at_column = 0  # the table cell being read, while in a table
 
 		def add(self, text, picture=None):
 			prop, doc = self.prop, self._doc
@@ -144,12 +159,20 @@ def read_paragraphs(path) -> list[Para]:
 		def picture(self, pic):
 			self.add('', pic)
 
-		def par(self):
+		def par(self, in_cell=False):
 			prop = self.prop
 			paragraphs.append(Para(
 				len(paragraphs) + 1, self.runs, ALIGNMENTS.get(prop.get('q'), 'left'),
-				int(prop.get('li') or 0), int(prop.get('fi') or 0)))
+				int(prop.get('li') or 0), int(prop.get('fi') or 0),
+				(self.at_row, self.at_column) if in_cell or prop.get('intbl') else None))
 			self.runs = []
+
+		def cell(self):  # the end of a table cell's last paragraph
+			self.par(in_cell=True)
+			self.at_column += 1
+
+		def row(self):  # the end of a table row
+			self.at_row, self.at_column = self.at_row + 1, 0
 
 		def page_break(self):
 			pass
@@ -158,7 +181,18 @@ def read_paragraphs(path) -> list[Para]:
 			if any(run.text.strip() or run.picture is not None for run in self.runs):
 				self.par()  # text after the last \par
 
-	rtf.Parser(Collector).parse(path)
+	class Parser(rtf.Parser):
+		# The parser itself passes over tables' \cell and \row, which would run every cell of a
+		# row and the paragraph after it together. Its control words are methods named after them.
+		def _cell(self):
+			if self.dest is self.output:
+				self.output.cell()
+
+		def _row(self):
+			if self.dest is self.output:
+				self.output.row()
+
+	Parser(Collector).parse(path)
 	return paragraphs
 
 
@@ -229,6 +263,10 @@ class Importer:
 		# "From: ALICE" alone, or "From: ALICE   To: BOB" on one line; and "To: BOB" alone
 		self.from_line = re.compile(rf"^\s*{label('from_label')}\s*(.*?)(?:\s+{label('to_label')}\s*(.*?))?\s*$", re.I | re.S)
 		self.to_line = re.compile(rf"^\s*{label('to_label')}\s*(.*?)\s*$", re.I | re.S)
+		# footnotes as the export writes them (see the top of this file), besides [keyword]s
+		marker, label = numbered(self.notes_style['marker']), numbered(self.notes_style['label'])
+		self.marker_key = re.compile(FOOTNOTE_KEY.pattern + (f'|{marker}' if marker else ''))
+		self.numbered_label = re.compile(rf'^\t{label}\t\s*') if label else None
 
 	def run(self, paragraphs):
 		self.blocks, self.report = [], Report()
@@ -236,11 +274,14 @@ class Importer:
 		self.report.paragraphs = sum(1 for p in paragraphs if not p.blank)
 		self.joinable = False  # may the next paragraph continue the block before it?
 		self.markers = []  # (ID, keyword, paragraph) for each footnote marker, in order
-		notes_at = self.find_notes(paragraphs)
+		self.notes_at = notes_at = self.find_notes(paragraphs)
+		self.table_end = 0  # the end of a table taken apart into paragraphs, once seen
 		i = 0
 		while i < notes_at:
 			para = paragraphs[i]
-			if para.blank:
+			if para.cell is not None and i >= self.table_end:
+				i = self.table(i)
+			elif para.blank:
 				self.blank(i)
 				i += 1
 			elif para.pictures:
@@ -335,7 +376,8 @@ class Importer:
 	# -- footnotes
 
 	def find_markers(self, para, runs):
-		"""runs, with each superscript [keyword] replaced by the ID of a new footnote marker."""
+		"""runs, with each superscript [keyword] (or marker as the export writes one) replaced
+		by the ID of a new footnote marker."""
 		out, i = [], 0
 		while i < len(runs):
 			if not (runs[i].superscript and runs[i].text):
@@ -348,11 +390,11 @@ class Importer:
 				group.append(runs[i])
 				i += 1
 			text, done = ''.join(run.text for run in group), 0
-			for match in FOOTNOTE_KEY.finditer(text):
+			for match in self.marker_key.finditer(text):
 				if match.start() > done:
 					out.append(replace(group[0], text=text[done:match.start()], superscript=False))
 				marker = f'n{len(self.markers) + 1}'
-				self.markers.append((marker, match.group(1), para))
+				self.markers.append((marker, match.group(match.lastindex), para))  # (one group or the other)
 				out.append(marker)
 				done = match.end()
 			if done < len(text):
@@ -362,13 +404,19 @@ class Importer:
 					self.fixed(para, f'The superscript "{rest.strip()}" is now ordinary text: only a superscript [keyword] becomes a footnote.')
 		return out
 
+	def note_start(self, text):
+		"""(match, keyword) for a paragraph that starts a note: with [keyword], or with a label
+		as the export writes one; else None. The match is of the label, to take off the text."""
+		match = NOTE_LABEL.match(text) or (self.numbered_label and self.numbered_label.match(text))
+		return (match, match.group(1)) if match else None
+
 	def find_notes(self, paragraphs):
 		"""Where the Footnotes heading is, or len(paragraphs) if there is none. A paragraph
-		reading "Footnotes" counts only if a [keyword] note comes after it."""
+		reading "Footnotes" counts only if a note comes after it."""
 		heading = self.notes_style['heading'].strip().casefold()
 		for i, para in enumerate(paragraphs):
 			if para.text.strip().rstrip(':').strip().casefold() == heading and any(
-					NOTE_LABEL.match(p.text) for p in paragraphs[i + 1:] if not p.blank):
+					self.note_start(p.text) for p in paragraphs[i + 1:] if not p.blank):
 				return i
 		return len(paragraphs)
 
@@ -381,15 +429,16 @@ class Importer:
 			if para.blank:
 				self.report.blank_lines += 1
 				continue
-			match = NOTE_LABEL.match(para.text)
-			if match:
-				key = match.group(1).casefold()
+			start = self.note_start(para.text)
+			if start:
+				match, label = start
+				key = label.casefold()
 				runs = self.inline(para, font, runs=drop_chars(para.runs, match.end()))
 				if key in notes:
-					self.fixed(para, f'A second note labelled [{match.group(1)}] was added to the end of the first.')
+					self.fixed(para, f'A second note labelled [{label}] was added to the end of the first.')
 					notes[key]['paras'].append(runs)
 				else:
-					notes[key] = {'label': match.group(1), 'paras': [runs], 'para': para}
+					notes[key] = {'label': label, 'paras': [runs], 'para': para}
 					order.append(key)
 				current = notes[key]
 			elif current:
@@ -420,8 +469,10 @@ class Importer:
 		self.blocks += strays
 		if block['notes']:
 			self.blocks.append(block)
-			numbered = ', '.join(f'[{label}] is {n}' for n, (_, label, _) in enumerate(self.markers, 1))
-			self.fixed(heading or self.markers[0][2], f'Footnotes are numbered in the order they appear: {numbered}.')
+			# (said only if that changes them: not for footnotes already numbered, as exported ones are)
+			if any(label != str(n) for n, (_, label, _) in enumerate(self.markers, 1)):
+				renumbered = ', '.join(f'[{label}] is {n}' for n, (_, label, _) in enumerate(self.markers, 1))
+				self.fixed(heading or self.markers[0][2], f'Footnotes are numbered in the order they appear: {renumbered}.')
 
 	# -- building blocks
 
@@ -517,33 +568,94 @@ class Importer:
 		# a centred line of body text straight after a lone picture is its caption
 		if not caption and len(para.pictures) == 1 and i < len(self.paragraphs):
 			after = self.paragraphs[i]
-			if not after.blank and not after.pictures and after.align == 'centered' \
+			if not after.blank and not after.pictures and after.cell is None and after.align == 'centered' \
 					and (after.font, after.size) == (body['font'], body['size']) and not self.is_dinkus(after):
 				caption = self.inline(after, body['font'])
 				self.report.paragraphs -= 1  # picture and caption count as one
 				i += 1
-		figures = []
-		for n, picture in enumerate(para.pictures):
-			info = bookdoc.image_info(picture.data or b'')
-			if not info:
-				note = (f'A picture here could not be imported: it is in {picture.format or "an unknown"} format, '
-					'and the editor takes PNG and JPEG. Add it again with the Picture button.')
-				self.blocks.append({'type': 'body', 'note': note, 'runs': [('[picture]', frozenset())]})
-				self.report.unknown.append(Issue(para.number, '[picture]', note))
-				continue
-			src = self.store_picture(picture.data, info[0]) if self.store_picture else 'images/(not saved)'
-			last = n == len(para.pictures) - 1
-			# the size it was shown at in the RTF, if it says (in twips, and scaled by a percentage)
-			width_in = None
-			if picture.goal_width:
-				width_in = round(picture.goal_width * (picture.scale_x or 100) / 100 / TWIPS_PER_INCH, 2)
-			figures.append({'type': 'figure', 'src': src, 'runs': caption if last else [], 'width_in': width_in})
+		last = len(para.pictures) - 1
 		# several pictures in one paragraph sit side by side: a row
-		self.blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)
+		self.add_pictures([self.picture(para, picture, caption if n == last else []) for n, picture in enumerate(para.pictures)])
 		if para.align != 'centered':
 			self.fixed(para, 'A picture that was not centred is now centred.')
-		self.joinable = False
 		return i
+
+	def picture(self, para, picture, caption):
+		"""The block for an embedded picture, with its caption; or None for a picture in a format
+		the editor can't show, which gets a paragraph saying so instead."""
+		info = bookdoc.image_info(picture.data or b'')
+		if not info:
+			note = (f'A picture here could not be imported: it is in {picture.format or "an unknown"} format, '
+				'and the editor takes PNG and JPEG. Add it again with the Picture button.')
+			self.blocks.append({'type': 'body', 'note': note, 'runs': [('[picture]', frozenset())]})
+			self.report.unknown.append(Issue(para.number, '[picture]', note))
+			return None
+		src = self.store_picture(picture.data, info[0]) if self.store_picture else 'images/(not saved)'
+		# the size it was shown at in the RTF, if it says (in twips, and scaled by a percentage)
+		width_in = None
+		if picture.goal_width:
+			width_in = round(picture.goal_width * (picture.scale_x or 100) / 100 / TWIPS_PER_INCH, 2)
+		return {'type': 'figure', 'src': src, 'runs': caption, 'width_in': width_in}
+
+	def add_pictures(self, figures):
+		"""Pictures as a row of them, or for one, just that picture."""
+		figures = [figure for figure in figures if figure]
+		self.blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)
+		self.joinable = False
+
+	# -- tables
+
+	def table(self, i):
+		"""The table starting at paragraphs[i]. Pictures side by side as the export writes them
+		(see picture_rows) become rows of pictures again, and the index after the table is
+		returned. Any other table is left to be read a paragraph at a time: i is returned."""
+		end = i
+		while end < self.notes_at and self.paragraphs[end].cell is not None:
+			end += 1
+		rows = {}  # row -> column -> the cell's paragraphs
+		for para in self.paragraphs[i:end]:
+			row, column = para.cell
+			rows.setdefault(row, {}).setdefault(column, []).append(para)
+		rows = [[cells[column] for column in sorted(cells)] for _, cells in sorted(rows.items())]
+		pairs = self.picture_rows(rows)
+		if pairs is None:
+			self.fixed(self.paragraphs[i], 'This was in a table, which the book has no style for: each of its cells is now a paragraph of its own.')
+			self.table_end = end
+			return i
+		body = self.kinds['body']
+		for pictures, captions in pairs:
+			figures = []
+			for (para, picture), cell in zip(pictures, captions):
+				caption = []
+				for k, line in enumerate(p for p in cell if not p.blank):
+					caption += ([('\n', frozenset())] if k else []) + self.inline(line, body['font'])
+					self.report.paragraphs -= 1  # picture and caption count as one
+				figures.append(self.picture(para, picture, caption))
+			self.add_pictures(figures)
+		return end
+
+	@staticmethod
+	def picture_rows(rows):
+		"""[(pictures, captions)] for table rows that are each a picture in every cell, maybe
+		followed by a row of their captions: (paragraph, picture) for each picture, and each
+		caption cell's paragraphs. None if the rows are anything else."""
+		def lone_picture(cell):
+			inked = [para for para in cell if not para.blank]
+			if len(inked) == 1 and len(inked[0].pictures) == 1 and not inked[0].text.strip():
+				return inked[0], inked[0].pictures[0]
+			return None
+		pairs, k = [], 0
+		while k < len(rows):
+			pictures = [lone_picture(cell) for cell in rows[k]]
+			if not all(pictures):
+				return None
+			k += 1
+			captions = [[] for _ in pictures]
+			if k < len(rows) and len(rows[k]) == len(pictures) and not any(para.pictures for cell in rows[k] for para in cell):
+				captions = rows[k]
+				k += 1
+			pairs.append((pictures, captions))
+		return pairs
 
 
 def import_rtf(path, styles=None, store_picture=None):
