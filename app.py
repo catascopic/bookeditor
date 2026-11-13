@@ -34,6 +34,7 @@ WATCH_INTERVAL = 0.5  # seconds between checks for changed code
 WATCH_SKIP = {'vendor', 'documents', 'static', '__pycache__'}
 CHILD_ENV = 'BOOKEDITOR_SERVER'  # set in the process that actually serves
 NAME_RE = re.compile(r'^[\w\- .()]+\.html$')
+REPLACE_TRIES, REPLACE_WAIT = 10, 0.05  # write_atomic: tries at replacing a file, seconds between
 
 app = Flask(__name__, static_folder=None)
 docs_dir = HERE / 'documents'
@@ -46,14 +47,38 @@ def doc_path(name: str) -> Path:
 
 
 def write_atomic(path: Path, text: str, encoding='utf-8'):
-	fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
-	with os.fdopen(fd, 'w', encoding=encoding, newline='\n') as f:
-		f.write(text)
-	os.replace(tmp, path)
+	"""Write a file whole or not at all: into a temporary file beside it, then over it.
+
+	On Windows the last step fails while another program briefly has the file open (a virus
+	scanner, a browser showing it), so it is tried a few times. If it still fails, the
+	temporary file is removed and the error raised.
+	"""
+	fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.', suffix='.tmp')
+	try:
+		with os.fdopen(fd, 'w', encoding=encoding, newline='\n') as f:
+			f.write(text)
+		for attempt in range(REPLACE_TRIES):
+			try:
+				os.replace(tmp, path)
+				return
+			except PermissionError:
+				if attempt == REPLACE_TRIES - 1:
+					raise
+				time.sleep(REPLACE_WAIT)
+	except BaseException:
+		try:
+			os.unlink(tmp)
+		except OSError:
+			pass
+		raise
 
 
 def sync_book_css():
-	"""Keep the documents folder's book.css in step with styles.json and the senders."""
+	"""Keep the documents folder's book.css in step with styles.json and the senders.
+
+	It is only for reading the chapters outside the editor, so failing to write it never
+	fails a save: it is tried again on the next one.
+	"""
 	path = docs_dir / bookdoc.BOOK_CSS
 	css = bookdoc.book_css(bookdoc.load_senders(docs_dir))
 	try:
@@ -61,7 +86,10 @@ def sync_book_css():
 			return
 	except OSError:
 		pass
-	write_atomic(path, css)
+	try:
+		write_atomic(path, css)
+	except OSError as error:
+		print(f'Could not update {path} ({error}); it will be tried again on the next save.', flush=True)
 
 
 @app.get('/')
