@@ -42,6 +42,7 @@ STYLE_NAMES = {
 }
 DINKUS_CHARS = set('✻✽✱＊*⁂')
 FOOTNOTE_KEY = re.compile(r'\[\s*([^\[\]]+?)\s*\]')  # [keyword], as a superscript marker
+UNBROKEN_PREFIX = re.compile('(?<![\\w\u2011-])([^\\W_])\u2011(?=[^\\W_])')  # T\u2011junction
 NOTE_LABEL = re.compile(r'^\s*\[\s*([^\[\]]+?)\s*\]\s*')  # [keyword] starting a note
 
 
@@ -329,7 +330,10 @@ class Importer:
 			self.fixed(para, f'Some of the text was in {stray}; it is now in {font} like the rest.')
 		# “‘ gets the thin space the editor gives it when typed, and spaces at the edges of
 		# bold or italic text are made plain
-		return bookdoc.plain_edge_spaces(bookdoc.space_quotes(out))
+		out = bookdoc.plain_edge_spaces(bookdoc.space_quotes(out))
+		# the non-breaking hyphen of an exported T-junction becomes an ordinary one again: the
+		# editor and the export keep such words together themselves
+		return [(text if 'code' in marks else UNBROKEN_PREFIX.sub(r'\1-', text), marks) for text, marks in out]
 
 	# -- footnotes
 

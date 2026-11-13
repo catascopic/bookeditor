@@ -258,6 +258,9 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	color: #aaa;
 	pointer-events: none;
 }
+/* the start of a word like T-junction, kept on one line (see keepTogether in editor.js) */
+.ProseMirror .keep-together { white-space: nowrap; }
+
 @keyframes footnote-flash { from { background: var(--flag-soft); } to { background: transparent; } }
 .ProseMirror .flash { animation: footnote-flash 1.4s ease-out; }
 

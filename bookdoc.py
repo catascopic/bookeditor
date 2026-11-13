@@ -257,6 +257,22 @@ def space_quotes(runs):
 	return out
 
 
+# A word that starts with one letter or digit and a hyphen (T-junction, X-ray, e-book, 3-D)
+# is never broken at that hyphen: a line ending in "T-" reads badly. The editor keeps such
+# words together on screen; the export writes the hyphen as RTF's non-breaking hyphen.
+SHORT_PREFIX_HYPHEN = re.compile(r'(?<![\w-])([^\W_])-(?=[^\W_])')
+
+
+def _escape_text(text: str) -> str:
+	"""_escape, with the hyphen of a T-junction made non-breaking."""
+	out, done = [], 0
+	for match in SHORT_PREFIX_HYPHEN.finditer(text):
+		hyphen = match.end(1)
+		out.append(_escape(text[done:hyphen]) + '\\_')
+		done = hyphen + 1
+	return ''.join(out) + _escape(text[done:])
+
+
 _EDGE_MARKS = frozenset({'b', 'i', 'code'})
 
 
@@ -536,7 +552,8 @@ class _RtfBuilder:
 				codes += '\\i0' if style.get('italic') else '\\i'
 			if 'code' in marks:
 				codes += f"\\f{self.font(inline_code['font'])}"
-			parts.append(f'{{{codes} {_escape(text)}}}' if codes else _escape(text))
+			escaped = _escape_text(text) if typeset and 'code' not in marks else _escape(text)
+			parts.append(f'{{{codes} {escaped}}}' if codes else escaped)
 		return ''.join(parts)
 
 	def marker(self, marker):

@@ -123,6 +123,42 @@ const dashes = new InputRule({
 	},
 })
 
+// A word that starts with one letter or digit and a hyphen (T-junction, X-ray, e-book, 3-D)
+// is never broken at that hyphen: a line ending in "T-" reads badly. On screen, the first
+// three characters ("T-j") are marked to stay on one line (.keep-together in app.css); the
+// text itself is unchanged. The RTF export makes that hyphen non-breaking (bookdoc.py).
+const SHORT_PREFIX_HYPHEN = /(?<![\p{L}\p{N}-])[\p{L}\p{N}]-(?=[\p{L}\p{N}])/gu
+const keepTogetherKey = new PluginKey('keepTogether')
+
+function keepTogetherDecorations(doc) {
+	const decorations = []
+	doc.descendants((node, pos) => {
+		if (!node.isTextblock) return true
+		if (!node.type.spec.code) {
+			// one character per position: footnote markers and line breaks are one each
+			const text = node.textBetween(0, node.content.size, null, '\ufffc')
+			for (const match of text.matchAll(SHORT_PREFIX_HYPHEN)) {
+				const from = pos + 1 + match.index
+				decorations.push(Decoration.inline(from, from + 3, { class: 'keep-together' }))
+			}
+		}
+		return false
+	})
+	return DecorationSet.create(doc, decorations)
+}
+
+const KeepTogether = Extension.create({
+	name: 'keepTogether',
+	addProseMirrorPlugins: () => [new Plugin({
+		key: keepTogetherKey,
+		state: {
+			init: (config, state) => keepTogetherDecorations(state.doc),
+			apply: (tr, decorations) => tr.docChanged ? keepTogetherDecorations(tr.doc) : decorations,
+		},
+		props: { decorations: state => keepTogetherKey.getState(state) },
+	})],
+})
+
 const Typing = Extension.create({
 	name: 'typing',
 	priority: 1000, // ahead of TipTap's own Backspace
@@ -1083,6 +1119,7 @@ function createEditor(html) {
 			BoxEdges,
 			Dinkus,
 			Typing,
+			KeepTogether,
 			Journal,
 			emailField('emailFrom', 'email-from'),
 			emailField('emailTo', 'email-to'),
