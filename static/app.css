@@ -154,9 +154,9 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 
 .ProseMirror p[data-note] { background: var(--flag-soft); box-shadow: -6px 0 0 var(--flag-soft), -10px 0 0 var(--flag); }
 
+/* the page's width and margins come from styles.json (see /styles.css) */
 .page {
 	margin: 0 auto;
-	padding: 0.9in 1in;
 	box-sizing: content-box;
 	background: var(--paper);
 	box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
@@ -166,7 +166,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 .ProseMirror {
 	outline: none;
 	min-height: 6in;
-	line-height: 1.25;
+	line-height: normal; /* single spacing: each font's own, as in Google Docs, Word and the RTF export */
 	white-space: pre-wrap;
 	word-wrap: break-word;
 	font-variant-ligatures: none;

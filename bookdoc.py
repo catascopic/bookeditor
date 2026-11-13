@@ -715,11 +715,15 @@ class _RtfBuilder:
 		fonts = ''.join(f'{{\\f{i}\\fnil\\fcharset0 {name};}}' for i, name in enumerate(self.fonts))
 		colors = ''.join(
 			f'\\red{int(c[1:3], 16)}\\green{int(c[3:5], 16)}\\blue{int(c[5:7], 16)};' for c in self.colors)
+		page = self.styles['page']
+		margin = _twips_in(page['margin_in'])
 		return (
 			'{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1033'
 			f'{{\\fonttbl{fonts}}}\n'
 			+ (f'{{\\colortbl ;{colors}}}\n' if colors else '') +
 			'{\\*\\generator bookeditor;}\\viewkind4\\uc1\n'
+			f"\\paperw{_twips_in(page['width_in'])}\\paperh{_twips_in(page['height_in'])}"
+			f'\\margl{margin}\\margr{margin}\\margt{margin}\\margb{margin}\n'
 			+ ''.join(self.out) + '}\n')
 
 
@@ -774,6 +778,12 @@ def _css_string(text):
 	return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
+def column_width(styles) -> float:
+	"""The width of the text column in inches: the page less its margins."""
+	page = styles['page']
+	return page['width_in'] - 2 * page['margin_in']
+
+
 def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	"""The look of every block type, as CSS.
 
@@ -782,7 +792,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	"""
 	styles = styles or load_styles()
 	b = styles['blocks']
-	rules = [f".page {{ width: {styles['editor']['column_width_in']}in; }}"] if chrome else []
+	rules = [f".page {{ width: {column_width(styles)}in; padding: {styles['page']['margin_in']}in; }}"] if chrome else []
 	for selector, kind in (('h1', 'chapter'), ('h2', 'section'), ('> p', 'body'), ('hr', 'dinkus')):
 		rules.append(f'{root} {selector} {{ {_css_text(b[kind])}{_css_box(b[kind])}}}')
 	rules.append(f"{root} hr::before {{ content: {_css_string(b['dinkus']['text'])}; }}")
@@ -870,8 +880,8 @@ _BOOK_CSS_BASE = """\
 /* Written by the book editor from styles.json and senders.json. Edits here are overwritten. */
 html { background: #e9e7e2; }
 body {
-	box-sizing: content-box; width: %(width)sin; margin: 24px auto; padding: 0.9in 1in;
-	background: #fff; color: #000; line-height: 1.25; font-variant-ligatures: none;
+	box-sizing: content-box; width: %(width)sin; margin: 24px auto; padding: %(margin)sin;
+	background: #fff; color: #000; line-height: normal; font-variant-ligatures: none;
 	box-shadow: 0 1px 4px rgb(0 0 0 / 18%%);
 }
 body p, body h1, body h2, body pre, body hr, body figure { margin: 0; padding: 0; }
@@ -898,7 +908,7 @@ def book_css(senders=(), styles=None) -> str:
 		f"{{ --sender: {s['color']}; --sender-text: {text_color_on(s['color'])}; }}"
 		for s in senders]
 	return (
-		_BOOK_CSS_BASE % {'width': styles['editor']['column_width_in']}
+		_BOOK_CSS_BASE % {'width': column_width(styles), 'margin': styles['page']['margin_in']}
 		+ to_css(styles, root='body', chrome=False) + '\n'.join(rules) + ('\n' if rules else '')
 		# last, so it wins over the screen rules for the footnotes above
 		+ '@media print { body div.footnotes { margin-top: 0; padding-top: 0; border-top: 0; break-before: page; } }\n')

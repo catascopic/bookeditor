@@ -1,8 +1,9 @@
 {
 	"_comment": "The one place formatting lives. Sizes and spacing are in points, indents in inches. Both the editor's on-screen look and the RTF export are generated from this file.",
 
-	"editor": {
-		"column_width_in": 6.0
+	"page": {
+		"_comment": "As in Google Docs' Page setup: US Letter, 1in margins all round. The editor's text column is the width less both margins; the RTF export sets the same page. Line spacing is single: each font's own, as in Docs and Word.",
+		"width_in": 8.5, "height_in": 11, "margin_in": 1
 	},
 
 	"inline_code": { "font": "IBM Plex Mono", "bold": true },
