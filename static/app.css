@@ -229,25 +229,11 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 .ProseMirror div.journal::after { content: "journal"; }
 .ProseMirror div.email::after { content: "email"; }
 
-/* Footnotes. A number in the text goes to its note when clicked, and a note's number goes
-   back. The notes start a new page when exported; here a dashed rule marks where. */
+/* Footnotes. A number in the text goes to its note when clicked, and a note's number goes back. */
 .ProseMirror sup.fnref, .ProseMirror a.fnback { cursor: pointer; user-select: none; }
 /* (.page for weight: /styles.css comes later and gives these the text colour, for the saved files) */
 .page .ProseMirror sup.fnref a, .page .ProseMirror a.fnback { color: var(--accent); }
 .ProseMirror sup.fnref.ProseMirror-selectednode { background: var(--accent-soft); }
-.ProseMirror div.footnotes { position: relative; }
-.ProseMirror div.footnotes::after {
-	content: "new page";
-	position: absolute;
-	top: -0.7em;
-	right: 0;
-	padding-left: 6px;
-	background: var(--paper);
-	color: var(--muted);
-	font: 9px/1.4 system-ui, sans-serif;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-}
 .ProseMirror .footnote-text > p { position: relative; }
 /* an empty note (one paragraph, holding the lone <br> ProseMirror keeps) shows a prompt laid over the line */
 .ProseMirror .footnote-text > p:only-child:has(> br:only-child)::before {

@@ -1175,8 +1175,9 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} figure img {{ max-width: min(100%, {f.get('max_width_in', 100)}in); }}")
 	rules.append(f"{root} figcaption {{ padding-top: {f.get('caption_gap', 0)}pt; }}")
 	# Footnotes. The files hold only the numbers; any brackets around them come from the
-	# templates in styles.json. The notes start a new page: on screen a dashed rule stands in.
-	# They are numbered like a list (an <ol>): the number right-aligned in the left margin.
+	# templates in styles.json. A short rule at the left sets the notes off from the text, as
+	# in a printed book; printed, they also start a new page. They are numbered like a list
+	# (an <ol>): the number right-aligned in the left margin.
 	n = b['footnotes']
 	marker_before, _, marker_after = n['marker'].partition('{n}')
 	label_before, _, label_after = n['label'].partition('{n}')
@@ -1185,8 +1186,8 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} sup.fnref a::before {{ content: {_css_string(marker_before)}; }}")
 	rules.append(f"{root} sup.fnref a::after {{ content: {_css_string(marker_after)}; }}")
 	rules.append(
-		f"{root} div.footnotes {{ {_css_text(n)}text-indent: 0; "
-		f"margin: 24pt 0 0; padding-top: 18pt; border-top: 1px dashed #b9b5ab; }}")
+		f"{root} div.footnotes {{ {_css_text(n)}text-indent: 0; margin: 24pt 0 0; padding-top: 14pt; "
+		f"background: linear-gradient(#000, #000) no-repeat left top / {n.get('rule_width_in', 1.5)}in 0.75pt; }}")
 	rules.append(
 		f"{root} div.footnotes::before {{ content: {_css_string(n['heading'])}; display: block; "
 		f"font-weight: {'bold' if n.get('heading_bold') else 'normal'}; margin-bottom: {n.get('space_after', 0)}pt; }}")
@@ -1249,7 +1250,7 @@ def book_css(senders=(), styles=None) -> str:
 		_BOOK_CSS_BASE % {'width': column_width(styles), 'margin': styles['page']['margin_in']}
 		+ to_css(styles, root='body', chrome=False) + '\n'.join(rules) + ('\n' if rules else '')
 		# last, so it wins over the screen rules for the footnotes above
-		+ '@media print { body div.footnotes { margin-top: 0; padding-top: 0; border-top: 0; break-before: page; } }\n')
+		+ '@media print { body div.footnotes { margin-top: 0; break-before: page; } }\n')
 
 
 # ---------------------------------------------------------------- printable page
