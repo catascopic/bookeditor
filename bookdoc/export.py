@@ -45,8 +45,8 @@ class _Builder:
 
 	look is formatting for a whole paragraph (font, bold, color), which each format puts where
 	it belongs: RTF on the paragraph, .docx on each run. layout is keep_next, keep_lines,
-	page_break, box (colour, border width in points or None for a hairline, padding in
-	points), fill (a background colour) and tab_stop (in twips, right-aligned).
+	page_break, box (color, border width in points or None for a hairline, padding in
+	points), fill (a background color) and tab_stop (in twips, right-aligned).
 	"""
 
 	def __init__(self, styles, base_dir=None, senders=()):
@@ -91,7 +91,7 @@ class _Builder:
 		return any(text.strip() for text, _ in runs)
 
 	def caption_style(self, held_in=True):
-		"""Captions are centred, in the body's font; held in from both margins, except in a row."""
+		"""Captions are centered, in the body's font; held in from both margins, except in a row."""
 		figure, body = self.blocks['figure'], self.blocks['body']
 		style = {'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'), 'align': 'center'}
 		if held_in:
@@ -132,7 +132,7 @@ class _Builder:
 
 	def shading(self, style):
 		"""A box on its own background (journals, code), made as for emails: a hairline border in
-		the background's colour round every paragraph, the box's padding as the gap, and the
+		the background's color round every paragraph, the box's padding as the gap, and the
 		paragraph shaded."""
 		if not style.get('background'):
 			return {}
@@ -151,10 +151,10 @@ class _Builder:
 				keep_next=not last, keep_lines=True, **layout)
 
 	def email(self, block, style):
-		"""A box in the sender's colour, with From and To on a band of that colour across the top.
+		"""A box in the sender's color, with From and To on a band of that color across the top.
 
 		Neither format has boxes as such: each paragraph gets the same border on all four sides,
-		and word processors that honour paragraph borders (Word and Docs do) join neighbours
+		and word processors that honor paragraph borders (Word and Docs do) join neighbors
 		that share one into one box.
 		"""
 		color = self.senders.get(sender_key(_plain(block['from']))) or style.get('default_color') or '#000000'
@@ -177,7 +177,7 @@ class _Builder:
 			self.add(text, self.runs(block['runs'], text), after=style.get('space_after'))
 
 	def row(self, block):
-		"""Pictures side by side: a table without borders, centred and kept on one page. Its first
+		"""Pictures side by side: a table without borders, centered and kept on one page. Its first
 		row holds the pictures, standing on one bottom edge; its second, their captions, starting
 		on one line."""
 		style, text = self.blocks['figure'], self.caption_style(held_in=False)

@@ -94,8 +94,8 @@ $('sender-add').addEventListener('click', () => {
 $('senders-cancel').addEventListener('click', () => $('senders-dialog').close(''))
 $('senders-save').addEventListener('click', () => {
 	saveSenders()
-	setDirty(true) // the colours are part of the document: saved with it
-	say('Sender colours changed.')
+	setDirty(true) // the colors are part of the document: saved with it
+	say('Sender colors changed.')
 })
 
 $('import').addEventListener('click', () => $('import-file').click())

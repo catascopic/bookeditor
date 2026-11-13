@@ -121,14 +121,14 @@ export const Figure = Node.create({
 				return true
 			}
 			if (!view.endOfTextblock(direction < 0 ? 'up' : 'down')) return false
-			const neighbour = doc.maybeChild($from.index(0) + direction)
-			if (!neighbour || (neighbour.type.name !== 'figure' && neighbour.type.name !== 'figureRow')) return false
-			let start = direction < 0 ? $from.before(1) - neighbour.nodeSize : $from.after(1)
-			let figure = neighbour
-			if (neighbour.type.name === 'figureRow') {
+			const neighbor = doc.maybeChild($from.index(0) + direction)
+			if (!neighbor || (neighbor.type.name !== 'figure' && neighbor.type.name !== 'figureRow')) return false
+			let start = direction < 0 ? $from.before(1) - neighbor.nodeSize : $from.after(1)
+			let figure = neighbor
+			if (neighbor.type.name === 'figureRow') {
 				// into a row: the first picture's caption going down, the last one's going up
-				figure = direction > 0 ? neighbour.firstChild : neighbour.lastChild
-				start = direction > 0 ? start + 1 : start + neighbour.nodeSize - 1 - figure.nodeSize
+				figure = direction > 0 ? neighbor.firstChild : neighbor.lastChild
+				start = direction > 0 ? start + 1 : start + neighbor.nodeSize - 1 - figure.nodeSize
 			}
 			return this.editor.commands.setTextSelection(start + 1 + figure.content.size)
 		}

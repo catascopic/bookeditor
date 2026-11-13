@@ -28,14 +28,14 @@
 			"font": "Source Sans 3", "size": 10, "indent_in": 0.5,
 			"right_indent_in": 0.5,
 			"space_before": 12, "space_after": 12, "para_spacing": 12,
-			"_comment": "Emails are boxed. The box and the From/To band take the sender's colour (set in the editor under Senders); default_color is for senders with no colour set.",
+			"_comment": "Emails are boxed. The box and the From/To band take the sender's color (set in the editor under Senders); default_color is for senders with no color set.",
 			"border_width": 1.5, "box_padding": 6, "default_color": "#5f6368",
 			"header_font": "IBM Plex Mono", "header_bold": true,
 			"_comment_labels": "The band reads: from_label, sender, to_label, recipient, all on one line. Spaces count. For 'ALICE → BOB' use an empty from_label and ' → ' as to_label.",
 			"from_label": "From: ", "to_label": "   To: "
 		},
 		"journal": {
-			"_comment": "Journals and code blocks are boxes on a background of their own: background, and text colour if not black. box_padding is the room inside the box.",
+			"_comment": "Journals and code blocks are boxes on a background of their own: background, and text color if not black. box_padding is the room inside the box.",
 			"font": "Courier New", "size": 10, "indent_in": 0.5, "right_indent_in": 0.5,
 			"space_before": 10, "space_after": 10, "para_spacing": 10,
 			"background": "#f3e9d2", "box_padding": 6

@@ -302,8 +302,8 @@ async function run() {
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
 		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
 	})
-	// the colours of the sample's senders are its own table: importing another chapter's brings the
-	// new ones (ticked) and, only if ticked, replaces a colour that differs; saved with the document
+	// the colors of the sample's senders are its own table: importing another chapter's brings the
+	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document
 	await step('senderImport', async () => {
 		const rows = () => [...document.querySelectorAll('#sender-rows .sender-row')].map(row => [row.children[0].value, row.children[1].value])
 		const pick = async file => { $('sender-import-from').value = file; $('sender-import-from').dispatchEvent(new Event('change')); await wait(300) }
@@ -312,7 +312,7 @@ async function run() {
 		$('senders').click(); await wait(300)
 		r.choices = [...$('sender-import-from').options].map(o => o.textContent)
 		await pick('Sequel.html')
-		r.offered = offered() // BOB is new here (ticked); ALICE has another colour there (not ticked)
+		r.offered = offered() // BOB is new here (ticked); ALICE has another color there (not ticked)
 		$('sender-import-apply').click()
 		r.rowsAfterAdd = rows()
 		document.querySelector('#senders-save').click(); await wait(300)
@@ -320,7 +320,7 @@ async function run() {
 		r.dirty = document.title.startsWith('•')
 		$('senders').click(); await wait(300)
 		await pick('Sequel.html')
-		document.querySelector('#sender-import-rows input').checked = true // ALICE: take the colour from there
+		document.querySelector('#sender-import-rows input').checked = true // ALICE: take the color from there
 		$('sender-import-apply').click()
 		document.querySelector('#senders-save').click(); await wait(300)
 		r.replaced = window.bookEditor.getSenders()

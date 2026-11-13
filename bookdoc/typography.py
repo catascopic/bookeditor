@@ -73,7 +73,7 @@ def plain_edge_spaces(runs):
 			if trail:
 				pieces.append((trail, marks - (styled - marks_of(k + 1))))
 	out = []
-	for text, marks in pieces:  # join neighbours that now look alike
+	for text, marks in pieces:  # join neighbors that now look alike
 		if out and out[-1][1] == marks and 'fnref' not in marks:
 			out[-1] = (out[-1][0] + text, marks)
 		else:

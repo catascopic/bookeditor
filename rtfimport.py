@@ -565,7 +565,7 @@ class Importer:
 		para, body = self.paragraphs[i], self.kinds['body']
 		caption = self.inline(para, body['font']) if para.text.strip() else []
 		i += 1
-		# a centred line of body text straight after a lone picture is its caption
+		# a centered line of body text straight after a lone picture is its caption
 		if not caption and len(para.pictures) == 1 and i < len(self.paragraphs):
 			after = self.paragraphs[i]
 			if not after.blank and not after.pictures and after.cell is None and after.align == 'centered' \
@@ -577,7 +577,7 @@ class Importer:
 		# several pictures in one paragraph sit side by side: a row
 		self.add_pictures([self.picture(para, picture, caption if n == last else []) for n, picture in enumerate(para.pictures)])
 		if para.align != 'centered':
-			self.fixed(para, 'A picture that was not centred is now centred.')
+			self.fixed(para, 'A picture that was not centered is now centered.')
 		return i
 
 	def picture(self, para, picture, caption):

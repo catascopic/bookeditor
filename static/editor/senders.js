@@ -3,12 +3,12 @@ import { Plugin } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { $, api, editor, say } from './common.js'
 
-// ---------------------------------------------------------------- email sender colours
+// ---------------------------------------------------------------- email sender colors
 //
-// The senders and their colours are a table in the document itself (see the top of
+// The senders and their colors are a table in the document itself (see the top of
 // bookdoc/format.py), so a chapter looks the same wherever it is opened and in any past
-// version. An email is coloured by looking its From line up in that table. To keep the
-// colours the same from one chapter to the next, a chapter can import another's table.
+// version. An email is colored by looking its From line up in that table. To keep the
+// colors the same from one chapter to the next, a chapter can import another's table.
 
 let senders = [] // the open document's table: [{ name, color }]
 
@@ -32,7 +32,7 @@ export function splitSenders(text) {
 export const withSenders = html =>
 	`<script type="application/json" id="senders">${JSON.stringify(senders).replace(/</g, '\\u003c')}</script>\n${html}`
 
-// White or black, whichever reads better on the colour (same rule as bookdoc.text_color_on).
+// White or black, whichever reads better on the color (same rule as bookdoc.text_color_on).
 function textColorOn(color) {
 	const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
 	return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 ? '#000000' : '#ffffff'
@@ -61,11 +61,11 @@ export const SenderColors = Extension.create({
 	},
 })
 
-// The Senders dialog: one row per sender, with a colour and the name as written in From.
+// The Senders dialog: one row per sender, with a color and the name as written in From.
 export function senderRow(sender) {
 	const row = document.createElement('div')
 	row.className = 'sender-row'
-	const color = Object.assign(document.createElement('input'), { type: 'color', value: sender.color, title: 'Colour' })
+	const color = Object.assign(document.createElement('input'), { type: 'color', value: sender.color, title: 'Color' })
 	const name = Object.assign(document.createElement('input'), {
 		type: 'text', value: sender.name, placeholder: 'Name, as written after From:', spellcheck: false,
 	})
@@ -84,7 +84,7 @@ export function senderRow(sender) {
 	return row
 }
 
-// Names used in From lines of the open document that have no colour yet: offered as rows to fill in.
+// Names used in From lines of the open document that have no color yet: offered as rows to fill in.
 function unlistedSenders() {
 	const known = new Set(senders.map(sender => senderKey(sender.name)))
 	const names = []
@@ -118,17 +118,17 @@ export function saveSenders() {
 	senders = [...document.querySelectorAll('#sender-rows .sender-row')]
 		.map(row => ({ color: row.children[0].value, name: row.children[1].value.trim() }))
 		.filter(sender => sender.name)
-	editor.view.dispatch(editor.state.tr) // redraw the emails in their new colours
+	editor.view.dispatch(editor.state.tr) // redraw the emails in their new colors
 }
 
-// ---- importing the colours of another chapter
+// ---- importing the colors of another chapter
 
 const dialogRows = () => [...document.querySelectorAll('#sender-rows .sender-row')]
 
 // the other chapters of the folder, to choose from
 async function fillImportChoices(current) {
 	const choose = $('sender-import-from')
-	choose.replaceChildren(new Option('Import colours from another chapter…', ''))
+	choose.replaceChildren(new Option('Import colors from another chapter…', ''))
 	try {
 		const { files } = await (await api('GET', '/api/files')).json()
 		for (const file of files) if (file !== current) choose.append(new Option(file.replace(/\.html$/i, ''), file))
@@ -136,7 +136,7 @@ async function fillImportChoices(current) {
 }
 
 // Each sender of the chosen chapter beside what the dialog has now: new ones are ticked to be
-// added; ones whose colour differs are left unticked, to replace the colour here only if asked.
+// added; ones whose color differs are left unticked, to replace the color here only if asked.
 export async function showImportChoices(file) {
 	const box = $('sender-import-rows')
 	box.replaceChildren()
@@ -146,7 +146,7 @@ export async function showImportChoices(file) {
 	try {
 		theirs = (await (await api('GET', `/api/doc/${encodeURIComponent(file)}/senders`)).json()).senders
 	} catch (error) {
-		return say(`Could not read the colours of ${file}: ${error.message}`, true)
+		return say(`Could not read the colors of ${file}: ${error.message}`, true)
 	}
 	const here = new Map(dialogRows().map(row => [senderKey(row.children[1].value), row.children[0].value]))
 	let offered = 0
@@ -170,7 +170,7 @@ export async function showImportChoices(file) {
 		box.append(line)
 		offered++
 	}
-	if (!offered) box.textContent = theirs.length ? 'This chapter already has all of these colours.' : 'That chapter has no sender colours.'
+	if (!offered) box.textContent = theirs.length ? 'This chapter already has all of these colors.' : 'That chapter has no sender colors.'
 	$('sender-import-apply').hidden = !offered
 }
 

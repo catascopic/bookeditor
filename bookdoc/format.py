@@ -17,7 +17,7 @@ block per line, using only these shapes:
         width: …", worked out by row_widths)
         <div class="journal"><p>…</p>…</div>
         <div class="email" data-from="alice"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
-        (data-from is the sender, written on save for the document's own sender colours to colour the email by)
+        (data-from is the sender, written on save for the document's own sender colors to color the email by)
         <div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
 
 Inline: <strong>, <em>, <code> (inline code), <br>, and footnote markers:
@@ -34,13 +34,13 @@ Every save reads the editor's blocks and writes the whole file afresh (blocks_to
 each file is in this one form; the <head>, data-from and a row's layout are worked out
 again each time. A save holding anything else is refused rather than have it lost.
 
-The email colours belong to the document, not the folder. The <head> holds the table,
+The email colors belong to the document, not the folder. The <head> holds the table,
 
         <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
 
-(data, never run) and, worked out from it on every save, the rules that colour the emails:
+(data, never run) and, worked out from it on every save, the rules that color the emails:
         <style id="sender-colors">body div.email[data-from="alice"] { --sender: …; }</style>
-An email takes the colour of the entry whose name is its From line (capitals and spacing aside).
+An email takes the color of the entry whose name is its From line (capitals and spacing aside).
 The editor is handed the table as that same <script> ahead of the blocks, and sends it back
 the same way. A file with no table (made before tables existed) is given one on first read,
 from the folder's old senders.json, for the senders it uses; senders.json is read for nothing else.
@@ -346,7 +346,7 @@ def _plain(runs) -> str:
 def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 	"""The reverse of parse_html: blocks as HTML, one per line, in the one form every saved
 	file is written in. Each email is tagged with its sender (data-from) for book.css to
-	colour it; given base_dir, the documents folder, each row of pictures is given its layout
+	color it; given base_dir, the documents folder, each row of pictures is given its layout
 	for book.css too (see row_widths). Neither is part of the document: both are worked out
 	afresh each time."""
 	lines = []
@@ -433,7 +433,7 @@ def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=N
 def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None, senders=()) -> str:
 	"""A complete HTML file for a document's blocks, titled after its chapter header if it has
 	one. base_dir is the documents folder, where the pictures are (for rows of them). senders is
-	the document's table of email colours."""
+	the document's table of email colors."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
 	title = next((' '.join(_plain(block['runs']).split()) for block in blocks if block['type'] == 'chapter'), '') or fallback_title
 	return (

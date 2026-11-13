@@ -14,9 +14,9 @@ def load_styles():
 
 # ---------------------------------------------------------------- email senders
 #
-# The colours of the senders are a table in each document: [{"name": "ALICE", "color": "#b3261e"}, ...]
+# The colors of the senders are a table in each document: [{"name": "ALICE", "color": "#b3261e"}, ...]
 # (see bookdoc/format.py). An email whose From line is that name (capitals and spacing aside)
-# is drawn in that colour. A folder's senders.json is how it used to be done, and is read only
+# is drawn in that color. A folder's senders.json is how it used to be done, and is read only
 # to give an older document its table the first time it is opened.
 
 SENDERS_FILE = 'senders.json'
@@ -49,7 +49,7 @@ def sender_key(name: str) -> str:
 
 
 def text_color_on(color: str) -> str:
-	"""White or black, whichever reads better on the given background colour."""
+	"""White or black, whichever reads better on the given background color."""
 	r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
 	return '#000000' if colorsys.rgb_to_yiq(r / 255, g / 255, b / 255)[0] > 0.6 else '#ffffff'
 

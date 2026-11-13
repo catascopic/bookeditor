@@ -136,7 +136,7 @@ def read_doc(name):
 
 @app.get('/api/doc/<name>/senders')
 def read_doc_senders(name):
-	"""One document's table of email colours, for importing them into another."""
+	"""One document's table of email colors, for importing them into another."""
 	path = doc_path(name)
 	if not path.exists():
 		abort(404)

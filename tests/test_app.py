@@ -42,7 +42,7 @@ class Documents(ServerTest):
 		saved = (self.folder / 'Sample.html').read_text(encoding='utf-8')
 		self.assertIn('<title>The Sample Chapter</title>', saved)
 		self.assertIn('<link rel="stylesheet" href="book.css">', saved)
-		# the colours are in the document itself, not in book.css
+		# the colors are in the document itself, not in book.css
 		self.assertIn('<script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}]</script>', saved)
 		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', saved)
 		self.assertNotIn('data-from', (self.folder / 'book.css').read_text(encoding='utf-8'))
@@ -137,7 +137,7 @@ class Pictures(ServerTest):
 
 
 class Senders(ServerTest):
-	"""The email colours are a table in each document."""
+	"""The email colors are a table in each document."""
 
 	def table(self, name):
 		return self.client.get(f'/api/doc/{name}/senders').get_json()['senders']
@@ -168,8 +168,8 @@ class Senders(ServerTest):
 		self.client.post('/api/rename/A.html?to=B.html')
 		self.assertEqual(self.table('B.html'), [{'name': 'ALICE', 'color': '#b3261e'}])
 
-	def test_an_old_document_is_given_the_colours_of_the_senders_it_uses(self):
-		# before tables, colours were the folder's senders.json
+	def test_an_old_document_is_given_the_colors_of_the_senders_it_uses(self):
+		# before tables, colors were the folder's senders.json
 		(self.folder / 'senders.json').write_text(
 			'[{"name": "ALICE", "color": "#b3261e"}, {"name": "Carol", "color": "#123456"}]', encoding='utf-8')
 		(self.folder / 'Old.html').write_text(
@@ -181,7 +181,7 @@ class Senders(ServerTest):
 		self.assertEqual(self.save('Old.html', opened).status_code, 200)  # saved back, it keeps them
 		self.assertEqual(self.table('Old.html'), [{'name': 'ALICE', 'color': '#b3261e'}])
 
-	def test_exports_use_the_documents_own_colours(self):
+	def test_exports_use_the_documents_own_colors(self):
 		self.save('A.html', bookdoc.senders_script([{'name': 'ALICE', 'color': '#00ff00'}]) + SAMPLE.split('\n', 1)[1])
 		page = self.client.post('/api/export/A.html?format=html').get_data(as_text=True)
 		self.assertIn('body div.email[data-from="alice"] { --sender: #00ff00;', page)

@@ -65,7 +65,7 @@ export const Footnote = Node.create({
 		}
 	},
 	// A note holds paragraphs: Enter starts another (Ctrl+Enter goes back to the text: see
-	// StyleShortcuts). A note is never split in two or joined to its neighbours; to remove
+	// StyleShortcuts). A note is never split in two or joined to its neighbors; to remove
 	// one, remove its marker.
 	addKeyboardShortcuts() {
 		const editor = this.editor

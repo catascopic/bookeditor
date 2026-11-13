@@ -44,7 +44,7 @@ export function figureView({ node, editor, getPos }) {
 	caption.addEventListener('mousedown', event => {
 		if (current().content.size === 0) toCaption(event)
 	})
-	// Resizing: the width follows the pointer (both edges move, the picture being centred) and
+	// Resizing: the width follows the pointer (both edges move, the picture being centered) and
 	// the height follows the width. The style's max_width_in caps it, as the CSS does here.
 	// In a row each picture has its own width: resizing one first fixes the others at the
 	// widths they are drawn at, so only the one being resized changes; and the row may be
@@ -76,8 +76,8 @@ export function figureView({ node, editor, getPos }) {
 	}
 	// The handle is at the corner that moves as the picture grows, and the drag follows the
 	// pointer: the width chosen is the one that puts that corner nearest it. Alone, the picture
-	// is centred and its top stays put, so its bottom right corner moves; in a row the bottoms
-	// are lined up and the row is centred, so it is the top right corner, which rises as the
+	// is centered and its top stays put, so its bottom right corner moves; in a row the bottoms
+	// are lined up and the row is centered, so it is the top right corner, which rises as the
 	// picture grows (until it is the tallest in the row: then the row grows downwards).
 	resize.addEventListener('mousedown', event => {
 		event.preventDefault()

@@ -145,7 +145,7 @@ class _DocxBuilder(_Builder):
 		return f'<w:p><w:pPr>{"".join(props)}</w:pPr>{content}</w:p>'
 
 	def borders(self, color, width_pt, gap_pt):
-		"""The same border on all four sides: Word and Docs join neighbours that share it into one box."""
+		"""The same border on all four sides: Word and Docs join neighbors that share it into one box."""
 		width_pt = self.HAIRLINE if width_pt is None else width_pt
 		size, gap = max(2, round((width_pt or 0) * 8)), min(31, round(gap_pt or 0))
 		sides = ''.join(
@@ -246,7 +246,7 @@ class _DocxBuilder(_Builder):
 
 def to_docx(blocks: list[dict], styles=None, base_dir=None, senders=()) -> bytes:
 	"""base_dir is the folder the document lives in; pictures are found relative to it.
-	senders is the document's table of email colours."""
+	senders is the document's table of email colors."""
 	return _DocxBuilder(styles or load_styles(), base_dir, senders).document(blocks)
 
 

@@ -45,7 +45,7 @@ class _RtfBuilder(_Builder):
 		self.colors = []
 
 	def color(self, color):
-		"""Index of a #rrggbb colour in the RTF colour table (which counts from 1; 0 is 'automatic')."""
+		"""Index of a #rrggbb color in the RTF color table (which counts from 1; 0 is 'automatic')."""
 		if color not in self.colors:
 			self.colors.append(color)
 		return self.colors.index(color) + 1
@@ -164,7 +164,7 @@ class _RtfBuilder(_Builder):
 
 def to_rtf(blocks: list[dict], styles=None, base_dir=None, senders=()) -> str:
 	"""base_dir is the folder the document lives in; pictures are found relative to it.
-	senders is the document's table of email colours."""
+	senders is the document's table of email colors."""
 	return _RtfBuilder(styles or load_styles(), base_dir, senders).document(blocks)
 
 

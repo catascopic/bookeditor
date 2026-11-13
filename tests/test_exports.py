@@ -240,7 +240,7 @@ class PrintPage(unittest.TestCase):
 		page = bookdoc.printable_html('<p>Kept.</p><table><tr><td>A cell</td></tr></table>', self.folder, fallback_title='Odd')
 		self.assertIn('<p>Kept.</p>', page)
 
-	def test_sender_colour_included(self):
+	def test_sender_color_included(self):
 		self.assertIn('body div.email[data-from="alice"] { --sender: #b3261e;', self.page)
 
 

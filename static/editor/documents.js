@@ -222,7 +222,7 @@ export async function exportAs(format) {
 				id: `export-${format}`, suggestedName, types: [{ description, accept: { [type]: [ext] } }],
 			})
 		} catch (error) {
-			if (error.name === 'AbortError') return say('Export cancelled')
+			if (error.name === 'AbortError') return say('Export canceled')
 			target = null // the dialog isn't allowed here after all: download instead
 		}
 	}
@@ -274,7 +274,7 @@ async function saveNew() {
 }
 
 // New: an empty document straight away, "Untitled" until it is given a name (which saves it).
-// It starts with the sender colours of the document that was open, so a new chapter matches it.
+// It starts with the sender colors of the document that was open, so a new chapter matches it.
 export function newFile() {
 	if (dirty && !confirm('Discard unsaved changes?')) return
 	currentFile = null
@@ -340,7 +340,7 @@ export async function importRtf(file) {
 		return say(`Could not import ${file.name}: ${error.message}`, true)
 	}
 	currentFile = null
-	setSenders([]) // an imported chapter starts with no colours: import them from a chapter that has them
+	setSenders([]) // an imported chapter starts with no colors: import them from a chapter that has them
 	$('doc-name').value = name
 	createEditor(result.html)
 	setDirty(true)

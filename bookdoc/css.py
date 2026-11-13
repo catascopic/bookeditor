@@ -68,8 +68,8 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} pre {{ {_css_text(b['code'])}{_css_shaded(b['code'])}}}")
 	rules.append(f"{root} div.journal > p {{ margin-bottom: {s.get('para_spacing', 0)}pt; }}")
 	rules.append(f'{root} div.journal > p:last-child {{ margin-bottom: 0; }}')
-	# An email is a box in the sender's colour. The editor sets --sender and --sender-text on
-	# each email from its From line; without them the default colour applies.
+	# An email is a box in the sender's color. The editor sets --sender and --sender-text on
+	# each email from its From line; without them the default color applies.
 	e = b['email']
 	pad = f"{e.get('box_padding', 0)}pt"
 	default = e.get('default_color', '#000000')
@@ -159,7 +159,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 
 # What the editor's own stylesheet does for its text area, restated for a bare <body>.
 _BOOK_CSS_BASE = """\
-/* Written by the book editor from styles.json. Edits here are overwritten. (Sender colours are in each document.) */
+/* Written by the book editor from styles.json. Edits here are overwritten. (Sender colors are in each document.) */
 html { background: #e9e7e2; }
 body {
 	box-sizing: content-box; width: %(width)sin; margin: 24px auto; padding: %(margin)sin;
@@ -182,8 +182,8 @@ body div.journal > p { text-indent: 0; }
 
 
 def sender_rules(senders) -> str:
-	"""One rule per sender, colouring that sender's emails: written into each document's own
-	<head>, since the colours belong to the document."""
+	"""One rule per sender, coloring that sender's emails: written into each document's own
+	<head>, since the colors belong to the document."""
 	return ''.join(
 		f"body div.email[data-from={_css_string(sender_key(s['name']))}] "
 		f"{{ --sender: {s['color']}; --sender-text: {text_color_on(s['color'])}; }}\n"

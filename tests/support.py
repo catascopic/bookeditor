@@ -16,7 +16,7 @@ PICTURES = {'wide.png': (300, 150), 'tall.png': (100, 200)}  # file -> (width, h
 
 
 def png(width, height) -> bytes:
-	"""A real PNG of one colour, of the given size."""
+	"""A real PNG of one color, of the given size."""
 	def chunk(kind, data):
 		return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
 	rows = (b'\x00' + b'\x80\x40\x20' * width) * height

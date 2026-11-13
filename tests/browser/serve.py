@@ -28,7 +28,7 @@ import app  # noqa: E402  (the editor's server, run here on the test folder)
 import bookdoc  # noqa: E402
 from tests.support import PICTURES, SAMPLE, png  # noqa: E402
 
-# a second chapter, for importing sender colours from: ALICE in another colour than the sample's, and BOB
+# a second chapter, for importing sender colors from: ALICE in another color than the sample's, and BOB
 SEQUEL = (
 	'<script type="application/json" id="senders">[{"name": "ALICE", "color": "#1a5fb4"}, {"name": "BOB", "color": "#26734d"}]</script>\n'
 	'<h1>The Sequel</h1>\n')

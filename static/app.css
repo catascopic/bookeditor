@@ -284,7 +284,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 
 /* Footnotes. A number in the text goes to its note when clicked, and a note's number goes back. */
 .ProseMirror sup.fnref, .ProseMirror a.fnback { cursor: pointer; user-select: none; }
-/* (.page for weight: /styles.css comes later and gives these the text colour, for the saved files) */
+/* (.page for weight: /styles.css comes later and gives these the text color, for the saved files) */
 .page .ProseMirror sup.fnref a, .page .ProseMirror a.fnback { color: var(--accent); }
 .ProseMirror sup.fnref.ProseMirror-selectednode { background: var(--accent-soft); }
 .ProseMirror .footnote-text > p { position: relative; }
