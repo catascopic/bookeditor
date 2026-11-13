@@ -33,7 +33,7 @@ const dashes = new InputRule({
 // A word that starts with one letter or digit and a hyphen (T-junction, X-ray, e-book, 3-D)
 // is never broken at that hyphen: a line ending in "T-" reads badly. On screen, the first
 // three characters ("T-j") are marked to stay on one line (.keep-together in app.css); the
-// text itself is unchanged. The RTF export makes that hyphen non-breaking (bookdoc.py).
+// text itself is unchanged. The exports make that hyphen non-breaking (bookdoc/typography.py).
 const SHORT_PREFIX_HYPHEN = /(?<![\p{L}\p{N}-])[\p{L}\p{N}]-(?=[\p{L}\p{N}])/gu
 const keepTogetherKey = new PluginKey('keepTogether')
 

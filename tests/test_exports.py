@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import bookdoc
+from bookdoc.format import _block_runs
 import rtfimport
 from tests.support import PICTURES, SAMPLE, make_folder, rtf_parser_or_skip, styles
 
@@ -95,7 +96,7 @@ class RtfRoundTrip(unittest.TestCase):
 		for figure in figures:
 			figure['src'] = hashlib.sha1((self.folder / figure['src']).read_bytes()).hexdigest()[:10]
 		for block in blocks:
-			for runs in bookdoc._block_runs(block):
+			for runs in _block_runs(block):
 				runs[:] = [(ids.setdefault(text, f'n{len(ids) + 1}'), marks) if 'fnref' in marks else (text, marks)
 					for text, marks in runs]
 			for note in block.get('notes', []):
@@ -107,7 +108,7 @@ class RtfRoundTrip(unittest.TestCase):
 		blocks = [block for block in copy.deepcopy(self.blocks) if block['type'] not in kinds]
 		if 'footnotes' in kinds:
 			for block in blocks:
-				for runs in bookdoc._block_runs(block):
+				for runs in _block_runs(block):
 					runs[:] = [run for run in runs if 'fnref' not in run[1]]
 		return blocks
 

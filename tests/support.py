@@ -1,7 +1,7 @@
 """What the tests share: the sample document, a documents folder to try it in, and pictures to put there.
 
 sample.html is a document's blocks as the editor saves them, with one of every shape in the
-format (see the top of bookdoc.py). Its pictures are made here, so the folder needs nothing else.
+format (see the top of bookdoc/format.py). Its pictures are made here, so the folder needs nothing else.
 """
 import json
 import shutil

@@ -1,0 +1,23 @@
+"""The book's documents: the saved HTML (the master copy), and everything made from it.
+
+	format      the file format (see its description there): HTML -> blocks -> HTML
+	typography  quotes, edge spaces and hyphens, as text is written out
+	styles      styles.json, and a folder's email senders
+	pictures    pictures in the documents folder, and rows of them
+	export      the layout the RTF and .docx exports share
+	rtf, docx   those exports
+	css         the editor's CSS, and book.css for reading chapters from disk
+	printpage   the page to print or save as PDF
+
+Everything used from outside is here, so `import bookdoc` is all that is needed.
+"""
+from .styles import SENDERS_FILE, clean_senders, column_width, load_senders, load_styles, sender_key, text_color_on
+from .typography import plain_edge_spaces, space_quotes
+from .pictures import image_info, load_picture, picture_width, row_widths, store_image
+from .format import (
+	BOOK_CSS, DOC_FORMAT, UnknownContent, blocks_to_html, body_of, document_html, footnote_numbers, parse_html,
+	wrap_document)
+from .rtf import html_to_rtf, to_rtf
+from .docx import DOCX_TYPE, html_to_docx, to_docx
+from .css import book_css, to_css
+from .printpage import printable_html

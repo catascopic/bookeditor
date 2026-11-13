@@ -3,6 +3,7 @@ import re
 import unittest
 
 import bookdoc
+from bookdoc.rtf import _escape, _escape_text
 from tests.support import SAMPLE, make_folder, styles
 
 F = frozenset
@@ -158,9 +159,9 @@ class Typography(unittest.TestCase):
 		self.assertEqual(plain([('a', F('i')), (' ', F('i')), ('b', F('i'))]), [('a b', F('i'))])
 
 	def test_rtf_text(self):
-		self.assertEqual(bookdoc._escape_text('T-junction, well-known'), 'T\\_junction, well-known')
-		self.assertEqual(bookdoc._escape('{a\\b}\tc\nd'), '\\{a\\\\b\\}\\tab c\\line d')
-		self.assertEqual(bookdoc._escape('é😀'), '\\u233?\\u-10179?\\u-8704?')  # beyond 16 bits: a surrogate pair
+		self.assertEqual(_escape_text('T-junction, well-known'), 'T\\_junction, well-known')
+		self.assertEqual(_escape('{a\\b}\tc\nd'), '\\{a\\\\b\\}\\tab c\\line d')
+		self.assertEqual(_escape('é😀'), '\\u233?\\u-10179?\\u-8704?')  # beyond 16 bits: a surrogate pair
 
 
 if __name__ == '__main__':
