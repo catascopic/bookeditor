@@ -132,15 +132,18 @@ const Typing = Extension.create({
 	}),
 })
 
-// Smart quotes: a typed " or ' becomes a curly one. It opens at the start of a line or after
-// a space, bracket, dash or opening quote, and closes (or is an apostrophe) anywhere else.
+// Smart quotes: a typed " or ' becomes a curly one. It opens at the start of a line, after a
+// space or an opening bracket, and after an opening quote of the other kind (“‘ for a quote
+// within a quote). Anywhere else it closes, or is an apostrophe: after a letter or
+// punctuation, after a dash (“What the f—”), and after an opening quote of its own kind, so
+// that typing "" gives “” as in Google Docs (delete the first to get a lone ”).
 // Ctrl+Shift+" turns them on and off, remembered in this browser. Not in code.
 //
 // This is not one of TipTap's input rules, as the dashes are: those can be taken back with
 // Backspace, and a curly quote should delete like any other character. It is run from the
 // editor's handleTextInput, which is asked before TipTap's input rules are.
 let smartQuotes = recall('smartQuotes') !== 'off'
-const OPENS_AFTER = /^$|[\s([{\u201c\u2018\u2013\u2014]$/
+const OPENS_AFTER = { '"': /^$|[\s([{\u2018]$/, "'": /^$|[\s([{\u201c]$/ }
 const DASH_BEFORE = /(?<!-)-{2,3}$/ // a quote straight after -- or --- also makes the dash
 
 function typeQuote(view, from, to, text) {
@@ -158,7 +161,7 @@ function typeQuote(view, from, to, text) {
 		insert = before = hyphens.length === 2 ? '\u2013' : '\u2014'
 		from -= hyphens.length
 	}
-	const opening = OPENS_AFTER.test(before.slice(-1))
+	const opening = OPENS_AFTER[text].test(before.slice(-1))
 	insert += text === '"' ? (opening ? '\u201c' : '\u201d') : (opening ? '\u2018' : '\u2019')
 	view.dispatch(state.tr.insertText(insert, from, to))
 	return true
