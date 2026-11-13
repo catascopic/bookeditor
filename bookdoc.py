@@ -11,9 +11,10 @@ block per line, using only these shapes:
 	<pre><code>…</code></pre>       code block
 	<figure><img src="images/x.png" style="width: 3in"><figcaption>…</figcaption></figure>   picture with caption
 	(the width is optional: without one, a picture is its own size; either way, no wider than the style allows)
-	<div class="figure-row" style="width: 5in"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
-	(a row is centred, as wide as its width or else the column, its pictures all one height; on save, each <figure> in a row is
-	given its share of the width as style="flex: …", from its picture's proportions)
+	<div class="figure-row"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
+	(each picture at its own width, or if none has one, all one height filling the column; bottoms
+	and captions lined up. On save the row is given its layout as style="grid-template-columns: …;
+	width: …", worked out by row_widths)
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
 	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
@@ -146,7 +147,10 @@ class _DocParser(HTMLParser):
 			elif kind == 'footnote':
 				self.note = {'id': _id_after('fn-', attrs.get('id')), 'paras': []}
 			elif kind == 'figure-row':
-				width = re.search(r'(?:^|;)\s*width\s*:\s*([\d.]+)in', attrs.get('style') or '')
+				# a width chosen for the whole row, from files of an earlier version; not the layout
+				# written on save (with grid-template-columns), which is worked out afresh each time
+				style = attrs.get('style') or ''
+				width = None if 'grid-template' in style else re.search(r'(?:^|;)\s*width\s*:\s*([\d.]+)in', style)
 				self.row = {'type': 'figures', 'figures': [], 'width_in': float(width.group(1)) if width else None}
 		elif tag == 'span' and 'footnote-text' in classes:
 			self._open('para')  # an older one-paragraph note
@@ -470,24 +474,34 @@ def _tag_sender(match):
 
 
 _FIGURE_ROW = re.compile(r'<div class="figure-row"[^>]*>.*?</div>', re.DOTALL)
-_ROW_FIGURE = re.compile(r'<figure>(?=<img\b[^>]*?\bsrc="([^"]*)")')
 
 
-def _row_shares(body: str, base_dir) -> str:
-	"""Each picture in a row given its share of the row's width (see row_widths), for book.css."""
-	def figures(row):
-		return _ROW_FIGURE.sub(
-			lambda m: f'<figure style="flex: {picture_ratio(base_dir, htmllib.unescape(m.group(1))):.4g} 1 0">',
-			row.group(0))
-	return _FIGURE_ROW.sub(figures, body)
+def _row_shares(body: str, base_dir, styles=None) -> str:
+	"""Each row of pictures given its layout (see row_widths) as grid columns and a width, for book.css."""
+	styles = styles or load_styles()
+	gap = styles['blocks']['figure'].get('row_gap_in', 0.25)
+
+	def lay_out(match):
+		blocks = parse_html(match.group(0))
+		if len(blocks) != 1 or blocks[0]['type'] != 'figures':
+			return match.group(0)
+		row = blocks[0]
+		widths = row_widths(row['figures'], base_dir, styles, row.get('width_in'))
+		columns = ' '.join(f'minmax(0, {width:.4g}fr)' for width in widths)
+		total = sum(widths) + gap * (len(widths) - 1)
+		return re.sub(
+			r'^<div class="figure-row"[^>]*>',
+			f'<div class="figure-row" style="grid-template-columns: {columns}; width: {total:.4g}in">',
+			match.group(0))
+	return _FIGURE_ROW.sub(lay_out, body)
 
 
-def wrap_document(blocks_html: str, fallback_title: str, base_dir=None) -> str:
+def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=None) -> str:
 	"""A complete HTML file around the editor's blocks. Titled after the chapter header, if any.
 	base_dir is the documents folder, where the pictures are (for rows of them)."""
 	body = tidy_html(blocks_html)
 	if base_dir:
-		body = _row_shares(body, base_dir)
+		body = _row_shares(body, base_dir, styles)
 	title = next(
 		(' '.join(''.join(text for text, marks in block['runs'] if 'fnref' not in marks).split())
 			for block in parse_html(body) if block['type'] == 'chapter'), '') or fallback_title
@@ -562,14 +576,21 @@ def picture_ratio(base_dir, src) -> float:
 
 
 def row_widths(figures, base_dir, styles, row_width_in=None) -> list:
-	"""The width of each picture in a row, in inches. A row is as wide as row_width_in (chosen in
-	the editor) or else the text column, and never wider; less the gaps between its pictures, that
-	is shared out with the pictures all the same height, so each one's share is in proportion to
-	its width over its height. The same rule as div.figure-row in to_css, so the editor, print and
-	the exports agree."""
+	"""The width of each picture in a row, in inches; the same rule the editor lays a row out by.
+
+	If every picture has its own width (set in the editor), those, unless together with the gaps
+	between them they would overflow the text column: then all are scaled down in proportion.
+	Otherwise the pictures are all made one height and fill the column (or row_width_in, from
+	files of an earlier version), so each one's share is in proportion to its width over its height.
+	"""
+	gap = styles['blocks']['figure'].get('row_gap_in', 0.25) * (len(figures) - 1)
+	column = column_width(styles)
+	chosen = [figure.get('width_in') for figure in figures]
+	if all(chosen):
+		room = column - gap
+		return chosen if sum(chosen) <= room else [width * room / sum(chosen) for width in chosen]
 	ratios = [picture_ratio(base_dir, figure.get('src')) for figure in figures]
-	width = min(row_width_in or column_width(styles), column_width(styles))
-	room = width - (len(ratios) - 1) * styles['blocks']['figure'].get('row_gap_in', 0.25)
+	room = min(row_width_in or column, column) - gap
 	return [room * ratio / sum(ratios) for ratio in ratios]
 
 
@@ -716,29 +737,37 @@ class _RtfBuilder:
 		return ''.join(codes)
 
 	def row(self, block):
-		"""Pictures side by side: a one-row table without borders, centred and kept on one page,
-		with a picture and its caption in each cell."""
+		"""Pictures side by side: a table without borders, centred and kept on one page. Its first
+		row holds the pictures, standing on one bottom edge; its second, their captions."""
 		style, body = self.blocks['figure'], self.blocks['body']
 		text = {
 			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
 			'align': 'center'}
 		gap = style.get('row_gap_in', 0.25)
-		widths = row_widths(block['figures'], self.base_dir, self.styles, block.get('width_in'))
+		figures = block['figures']
+		widths = row_widths(figures, self.base_dir, self.styles, block.get('width_in'))
+		captioned = any(any(t.strip() for t, _ in figure['runs']) for figure in figures)
 		before = max(0, (style.get('space_before') or 0) - self.space_above)
-		edges, x = [], 0
-		for width in widths:
-			x += _twips_in(width + gap)
-			edges.append(f'\\clvertalt\\cellx{x}')
-		out = [f"\\trowd\\trqc\\trgaph{_twips_in(gap / 2)}\\trkeep{''.join(edges)}\n"]
-		for figure, width in zip(block['figures'], widths):
-			captioned = any(t.strip() for t, _ in figure['runs'])
-			picture_after = style.get('caption_gap') if captioned else style.get('space_after')
-			start = self.para_codes(text, before, picture_after, para_codes='\\intbl')
-			out.append(f"{start} {self.picture(figure['src'], style, width)}{'\\par' if captioned else '\\cell'}\n")
-			if captioned:
+
+		def table_row(align):
+			edges, x = [], 0
+			for width in widths:
+				x += _twips_in(width + gap)
+				edges.append(f'\\clvert{align}\\cellx{x}')
+			return f"\\trowd\\trqc\\trgaph{_twips_in(gap / 2)}\\trkeep{''.join(edges)}\n"
+		out = [table_row('alb')]
+		picture_after = style.get('caption_gap') if captioned else style.get('space_after')
+		for figure, width in zip(figures, widths):
+			start = self.para_codes(
+				text, before, picture_after, para_codes='\\intbl' + ('\\keepn' if captioned else ''))
+			out.append(f"{start} {self.picture(figure['src'], style, width)}\\cell\n")
+		out.append('\\row\n')
+		if captioned:
+			out.append(table_row('alt'))
+			for figure in figures:
 				start = self.para_codes(text, 0, style.get('space_after'), para_codes='\\intbl')
 				out.append(f"{start} {self.runs(figure['runs'], text)}\\cell\n")
-		out.append('\\row\n')
+			out.append('\\row\n')
 		self.out.append(''.join(out))
 		self.space_above = style.get('space_after') or 0
 
@@ -998,33 +1027,43 @@ class _DocxBuilder:
 		return f'<w:p><w:pPr>{"".join(props)}</w:pPr>{content}</w:p>'
 
 	def row(self, block):
-		"""Pictures side by side: a one-row table without borders, centred and kept on one page,
-		with a picture and its caption in each cell (as Google Docs itself does it)."""
+		"""Pictures side by side: a table without borders, centred and kept on one page (as Google
+		Docs itself does it). Its first row holds the pictures, standing on one bottom edge; its
+		second, their captions, starting on one line."""
 		style, body = self.blocks['figure'], self.blocks['body']
 		text = {
 			'font': body['font'], 'size': body['size'], 'bold': body.get('bold'), 'italic': body.get('italic'),
 			'align': 'center'}
 		gap = style.get('row_gap_in', 0.25)
-		widths = row_widths(block['figures'], self.base_dir, self.styles, block.get('width_in'))
+		figures = block['figures']
+		widths = row_widths(figures, self.base_dir, self.styles, block.get('width_in'))
+		captioned = any(any(t.strip() for t, _ in figure['runs']) for figure in figures)
 		before = max(0, (style.get('space_before') or 0) - self.space_above)
-		cells = []
-		for figure, width in zip(block['figures'], widths):
-			captioned = any(t.strip() for t, _ in figure['runs'])
-			paras = self.paragraph(
+
+		def cell(width, align, content):
+			return (
+				f'<w:tc><w:tcPr><w:tcW w:w="{_twips_in(width + gap)}" w:type="dxa"/>'
+				f'<w:vAlign w:val="{align}"/></w:tcPr>{content}</w:tc>')
+		pictures = ''.join(
+			cell(width, 'bottom', self.paragraph(
 				text, self.picture(figure['src'], style, text, width), before,
 				style.get('caption_gap') if captioned else style.get('space_after'),
-				keep_next=captioned, keep_lines=True, first_line=0)
-			if captioned:
-				paras += self.paragraph(text, self.runs(figure['runs'], text), 0, style.get('space_after'), first_line=0)
-			cells.append(f'<w:tc><w:tcPr><w:tcW w:w="{_twips_in(width + gap)}" w:type="dxa"/></w:tcPr>{paras}</w:tc>')
+				keep_next=captioned, keep_lines=True, first_line=0))
+			for figure, width in zip(figures, widths))
+		rows = f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{pictures}</w:tr>'
+		if captioned:
+			captions = ''.join(
+				cell(width, 'top', self.paragraph(text, self.runs(figure['runs'], text), 0, style.get('space_after'), first_line=0))
+				for figure, width in zip(figures, widths))
+			rows += f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{captions}</w:tr>'
 		none = ''.join(f'<w:{side} w:val="nil"/>' for side in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'))
 		half = _twips_in(gap / 2)
+		grid = ''.join(f'<w:gridCol w:w="{_twips_in(width + gap)}"/>' for width in widths)
 		self.out.append(
 			f'<w:tbl><w:tblPr><w:tblW w:w="{sum(_twips_in(w + gap) for w in widths)}" w:type="dxa"/>'
 			f'<w:jc w:val="center"/><w:tblBorders>{none}</w:tblBorders><w:tblLayout w:type="fixed"/>'
 			f'<w:tblCellMar><w:left w:w="{half}" w:type="dxa"/><w:right w:w="{half}" w:type="dxa"/></w:tblCellMar>'
-			f'</w:tblPr><w:tblGrid>{"".join(f"<w:gridCol w:w={chr(34)}{_twips_in(w + gap)}{chr(34)}/>" for w in widths)}</w:tblGrid>'
-			f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{"".join(cells)}</w:tr></w:tbl>')
+			f'</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{rows}</w:tbl>')
 		self.space_above = style.get('space_after') or 0
 
 	@staticmethod
@@ -1333,14 +1372,18 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} figcaption {{ padding: {f.get('caption_gap', 0)}pt {f.get('indent_in', 0)}in 0; }}")
 	# pictures side by side: each its own width, all shrunk together if the row would overflow
 	rules.append(
-		f"{root} div.figure-row {{ display: flex; align-items: flex-start; max-width: 100%; "
-		f"gap: {f.get('row_gap_in', 0.25)}in; margin: {f.get('space_before', 0)}pt auto {f.get('space_after', 0)}pt; }}")
-	# all one height: each picture's share of the width (flex-grow, from style="flex: …" on each
-	# figure, see _row_shares) is its width over its height; and it fills its share
-	rules.append(f"{root} div.figure-row > figure {{ flex: 1 1 0; min-width: 0; margin: 0; }}")
+		f"{root} div.figure-row {{ --row-gap: {f.get('row_gap_in', 0.25)}in; display: grid; "
+		"grid-auto-flow: column; grid-template-rows: auto auto; align-items: end; "
+		"column-gap: var(--row-gap); max-width: 100%; "
+		f"margin: {f.get('space_before', 0)}pt auto {f.get('space_after', 0)}pt; }}")
+	# Two lines: the pictures, standing on one bottom edge, and under them their captions, starting
+	# on one line. Each figure's picture and caption are a column; the columns' widths come from
+	# style="grid-template-columns: …" on the row (see _row_shares, and FigureRow in the editor).
+	rules.append(f"{root} div.figure-row > figure {{ display: contents; }}")
 	rules.append(f"{root} div.figure-row img {{ width: 100% !important; max-width: 100%; }}")
-	# a caption wraps within its picture's width, rather than widen the picture's share of the row
-	rules.append(f"{root} div.figure-row figcaption {{ padding-left: 0; padding-right: 0; contain: inline-size; }}")
+	rules.append(
+		f"{root} div.figure-row figcaption {{ align-self: start; padding-left: 0; padding-right: 0; "
+		"contain: inline-size; }")
 	# Footnotes. The files hold only the numbers; any brackets around them come from the
 	# templates in styles.json. A short rule at the left sets the notes off from the text, as
 	# in a printed book; printed, they also start a new page. They are numbered like a list

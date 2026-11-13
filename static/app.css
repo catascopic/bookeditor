@@ -38,6 +38,7 @@ body {
 }
 
 .group { display: flex; align-items: center; gap: 4px; }
+.group[hidden] { display: none; }
 .group.right { margin-left: auto; }
 .label { color: var(--muted); margin-right: 2px; }
 

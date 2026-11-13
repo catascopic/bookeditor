@@ -265,30 +265,91 @@ function showSmartQuotes() {
 	$('smart-quotes-item').setAttribute('aria-checked', String(smartQuotes)) // in the Tools menu
 }
 
-// Pictures side by side: a row of pictures, each with its own caption and size, shrunk
-// together if they would overflow the column (div.figure-row in bookdoc.to_css). A row of one
-// picture is just that picture, so a row left with one (or none) is tidied away.
+// Each picture's proportions (width over height) by its src, learnt as it loads: a row whose
+// pictures have no widths of their own makes them all one height by these.
+const pictureRatios = new Map()
+const learnRatio = image => {
+	if (image.naturalHeight) pictureRatios.set(image.getAttribute('src'), image.naturalWidth / image.naturalHeight)
+}
+
+// Lays out a row of pictures by the rule of bookdoc.row_widths. If every picture has its own
+// width, those, the row as wide as they are with the gaps between them (and if that would
+// overflow the column, max-width shrinks them all in proportion). Otherwise all one height,
+// filling the column (or the row's own width, from files of an earlier version). Each
+// picture's share is a column of the row's grid: picture above, caption below.
+function layOutRow(dom, node) {
+	const widths = [], ratios = []
+	node.forEach(figure => {
+		widths.push(figure.attrs.width)
+		ratios.push(pictureRatios.get(figure.attrs.src) || 1)
+	})
+	const own = widths.every(Boolean)
+	dom.style.gridTemplateColumns = (own ? widths : ratios).map(share => `minmax(0, ${share}fr)`).join(' ')
+	const total = own ? widths.reduce((sum, width) => sum + width, 0) : null
+	dom.style.width = own ? `calc(${Math.round(total * 1000) / 1000}in + ${widths.length - 1} * var(--row-gap))`
+		: node.attrs.width ? `${node.attrs.width}in` : ''
+}
+
+// Gives each picture in the row at pos its width in inches (null for all: all one height,
+// filling the column), as one change.
+function setRowWidths(pos, widths) {
+	const row = editor.state.doc.nodeAt(pos)
+	const tr = editor.state.tr
+	row.forEach((figure, offset, index) => {
+		const width = widths ? Math.round(widths[index] * 100) / 100 : null
+		tr.setNodeMarkup(pos + 1 + offset, null, { ...figure.attrs, width })
+	})
+	tr.setNodeMarkup(pos, null, { ...row.attrs, width: null })
+	editor.view.dispatch(tr)
+}
+
+// The width of the text column, in CSS pixels.
+function columnPixels() {
+	const look = getComputedStyle(editor.view.dom)
+	return editor.view.dom.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)
+}
+
+// Pictures side by side: a row of pictures, each with its own caption and width, their bottoms
+// and captions lined up (div.figure-row in bookdoc.to_css; layOutRow). A row of one picture is
+// just that picture, so a row left with one (or none) is tidied away.
 const FigureRow = Node.create({
 	name: 'figureRow',
 	group: 'block',
 	content: 'figure+',
 	isolating: true,
 	selectable: false,
-	// width: inches for the whole row (chosen with a picture's resize handle); null to fill the column
-	addAttributes: () => ({ width: { default: null, parseHTML: element => parseFloat(/^([\d.]+)in$/.exec(element.style.width)?.[1]) || null, renderHTML: () => ({}) } }),
+	// width: inches for the whole row, from files of an earlier version; null to fill the column
+	// (not the layout written on save, with grid-template-columns: that is worked out afresh)
+	addAttributes: () => ({ width: {
+		default: null,
+		parseHTML: element => (!element.style.gridTemplateColumns && parseFloat(/^([\d.]+)in$/.exec(element.style.width)?.[1])) || null,
+		renderHTML: () => ({}),
+	} }),
 	parseHTML: () => [{ tag: 'div.figure-row' }],
 	renderHTML: ({ node }) => ['div', { class: 'figure-row', style: node.attrs.width ? `width: ${node.attrs.width}in` : null }, 0],
-	// A view of its own, so that the width a picture's handle sets while dragging (see Figure) is
-	// left alone: ProseMirror would otherwise redraw the row at its old width as the mouse moves.
+	// A view of its own, which lays the row out as its pictures load and change, and leaves alone
+	// the layout a picture's handle sets while dragging (see Figure): ProseMirror would otherwise
+	// redraw the row as it was as the mouse moves.
 	addNodeView() {
 		return ({ node }) => {
 			const dom = Object.assign(document.createElement('div'), { className: 'figure-row' })
-			const width = attrs => { dom.style.width = attrs.width ? `${attrs.width}in` : '' }
-			width(node.attrs)
+			let current = node
+			layOutRow(dom, node)
+			// (a picture's load doesn't bubble, so it is caught on the way down)
+			dom.addEventListener('load', event => {
+				if (event.target.tagName !== 'IMG') return
+				learnRatio(event.target)
+				layOutRow(dom, current)
+			}, true)
 			return {
 				dom,
 				contentDOM: dom,
-				update: next => next.type.name === 'figureRow' && (width(next.attrs), true),
+				update: next => {
+					if (next.type.name !== 'figureRow') return false
+					current = next
+					layOutRow(dom, next)
+					return true
+				},
 				ignoreMutation: mutation => mutation.type === 'attributes' && mutation.target === dom,
 			}
 		}
@@ -679,13 +740,7 @@ const Figure = Node.create({
 			image.draggable = false
 			image.title = 'Click to add or edit the caption'
 			if (node.attrs.width) image.style.width = `${node.attrs.width}in`
-			// In a row, each picture's share of the width is its width over its height, so all are
-			// one height (div.figure-row in bookdoc.to_css); a lone picture ignores this.
-			const share = () => {
-				if (image.naturalHeight) dom.style.flex = `${image.naturalWidth / image.naturalHeight} 1 0`
-			}
-			image.addEventListener('load', share)
-			share()
+			image.addEventListener('load', () => learnRatio(image))
 			const remove = Object.assign(document.createElement('button'), {
 				type: 'button', className: 'figure-remove', textContent: '✕', title: 'Remove picture',
 				ariaLabel: 'Remove picture',
@@ -693,12 +748,12 @@ const Figure = Node.create({
 			const resize = Object.assign(document.createElement('span'), {
 				className: 'figure-resize', title: 'Drag to resize. Double-click for the picture\u2019s own size.',
 			})
-			// the width in inches, to type rather than drag (for a picture in a row, the row's width)
+			// the width in inches, to type rather than drag
 			const size = Object.assign(document.createElement('label'), { className: 'figure-size' })
 			const sizeName = document.createElement('span')
 			const sizeField = Object.assign(document.createElement('input'), {
 				type: 'text', inputMode: 'decimal', spellcheck: false, autocomplete: 'off',
-				title: 'Width in inches, then Enter. Empty: the picture\u2019s own size (for a row, the full column).',
+				title: 'Width in inches, then Enter',
 			})
 			size.append(sizeName, sizeField, document.createTextNode('in'))
 			frame.append(image, remove, size, resize)
@@ -717,57 +772,91 @@ const Figure = Node.create({
 			})
 			// Resizing: the width follows the pointer (both edges move, the picture being centred) and
 			// the height follows the width. The style's max_width_in caps it, as the CSS does here.
-			// A picture in a row resizes the whole row, its pictures staying one height.
-			const target = () => {
+			// In a row each picture has its own width: resizing one first fixes the others at the
+			// widths they are drawn at, so only the one being resized changes; and the row may be
+			// no wider than the column.
+			// (null too once this view has been replaced: ProseMirror draws a picture afresh when it changes)
+			const gone = () => typeof getPos() !== 'number'
+			const row = () => {
+				if (gone()) return null
 				const $pos = editor.state.doc.resolve(getPos())
-				return $pos.parent.type.name === 'figureRow'
-					? { pos: $pos.before(), node: $pos.parent, dom: dom.closest('.figure-row') }
-					: { pos: getPos(), node: current(), dom: image }
+				if ($pos.parent.type.name !== 'figureRow') return null
+				const dom = editor.view.nodeDOM($pos.before())
+				const images = [...dom.querySelectorAll(':scope > figure > .figure-frame > img')]
+				const gaps = (images.length - 1) * (parseFloat(getComputedStyle(dom).columnGap) || 0)
+				return {
+					pos: $pos.before(), dom, index: $pos.index(), gaps,
+					widths: images.map(each => each.offsetWidth), // as drawn, in CSS pixels
+				}
 			}
-			const setWidth = (what, width) => {
-				editor.view.dispatch(editor.state.tr.setNodeMarkup(what.pos, null, { ...what.node.attrs, width }))
+			// the most this picture may be, in CSS pixels: in a row, what the others leave of the column
+			const room = within => columnPixels() - (within
+				? within.gaps + within.widths.reduce((sum, width, index) => sum + (index === within.index ? 0 : width), 0)
+				: 0)
+			// width: CSS pixels, or null (alone: the picture's own size; in a row: all one height, filling it)
+			const setWidth = width => {
+				const within = row()
+				if (!within) {
+					const inches = width === null ? null : Math.round(width / 96 * 100) / 100
+					editor.view.dispatch(editor.state.tr.setNodeMarkup(getPos(), null, { ...current().attrs, width: inches }))
+				} else if (width === null) {
+					setRowWidths(within.pos, null)
+				} else {
+					within.widths[within.index] = width
+					setRowWidths(within.pos, within.widths.map(each => each / 96))
+				}
 				setTimeout(() => showSize(true)) // (a picture in a row stays on screen as the row changes)
 			}
 			resize.addEventListener('mousedown', event => {
 				event.preventDefault()
-				const what = target(), sized = what.dom
-				const scale = sized.getBoundingClientRect().width / sized.offsetWidth || 1 // the page's zoom
-				const startX = event.clientX, startWidth = sized.offsetWidth
-				const least = what.node.type.name === 'figureRow' ? 48 * what.node.childCount : 48
+				const within = row()
+				const scale = image.getBoundingClientRect().width / image.offsetWidth || 1 // the page's zoom
+				const startX = event.clientX, startWidth = image.offsetWidth, most = room(within)
+				let width = startWidth
 				const follow = move => {
-					sized.style.width = `${Math.max(least, startWidth + 2 * (move.clientX - startX) / scale)}px`
+					width = Math.min(most, Math.max(48, startWidth + 2 * (move.clientX - startX) / scale))
+					if (!within) {
+						image.style.width = `${width}px`
+						return
+					}
+					// the row drawn with this picture at its new width, the others as they were
+					const widths = within.widths.map((each, index) => index === within.index ? width : each)
+					within.dom.style.gridTemplateColumns = widths.map(each => `minmax(0, ${each}fr)`).join(' ')
+					within.dom.style.width = `${widths.reduce((sum, each) => sum + each, 0) + within.gaps}px`
 				}
 				document.addEventListener('mousemove', follow)
 				document.addEventListener('mouseup', () => {
 					document.removeEventListener('mousemove', follow)
-					setWidth(what, Math.round(sized.offsetWidth / 96 * 100) / 100) // as drawn, so within the limit
+					if (width !== startWidth) setWidth(within ? width : image.offsetWidth) // alone: as drawn, so within the limit
+					else if (within) layOutRow(within.dom, editor.state.doc.nodeAt(within.pos)) // as it was
 				}, { once: true })
 			})
-			resize.addEventListener('dblclick', () => setWidth(target(), null))
+			resize.addEventListener('dblclick', () => setWidth(null))
 
-			const inches = element => Math.round(element.offsetWidth / 96 * 100) / 100
 			// shows the current width; while the box is being typed in, only when asked (force)
 			const showSize = (force = false) => {
-				const what = target()
+				if (gone()) return
 				// a compact label (↔): on a narrow picture in a row there's little room
 				sizeName.textContent = '↔'
-				size.title = what.node.type.name === 'figureRow'
-					? 'Width of the whole row, in inches. Empty: the full column.'
+				size.title = row()
+					? 'Width of this picture, in inches. Empty: the row\u2019s pictures all one height, filling the column.'
 					: 'Width of the picture, in inches. Empty: its own size.'
-				if ((force || document.activeElement !== sizeField) && what.dom.offsetWidth) sizeField.value = inches(what.dom)
+				if ((force || document.activeElement !== sizeField) && image.offsetWidth) {
+					sizeField.value = Math.round(image.offsetWidth / 96 * 100) / 100
+				}
 			}
 			image.addEventListener('load', () => showSize())
 			image.addEventListener('mousedown', () => setTimeout(showSize)) // selected: the box shows
 			sizeField.addEventListener('focus', () => { showSize(true); sizeField.select() })
 			const applySize = () => {
-				const what = target(), text = sizeField.value.trim()
-				if (!text) return setWidth(what, null)
+				if (gone()) return
+				const text = sizeField.value.trim()
+				if (!text) return setWidth(null)
 				const wanted = parseFloat(text)
 				if (!(wanted > 0)) return showSize()
-				const least = what.node.type.name === 'figureRow' ? 0.5 * what.node.childCount : 0.5
-				const most = editor.view.dom.clientWidth / 96 // the text column
-				const width = Math.round(Math.min(Math.max(wanted, least), most) * 100) / 100
-				if (width !== what.node.attrs.width) setWidth(what, width)
+				const width = Math.min(Math.max(wanted * 96, 48), room(row()))
+				if (Math.abs(width - image.offsetWidth) >= 0.5) setWidth(width)
+				else showSize(true)
 			}
 			sizeField.addEventListener('keydown', event => {
 				if (event.key === 'Enter') {
@@ -894,12 +983,17 @@ async function addPicturesSideBySide(files) {
 	const pictures = srcs.map(src => figure.create({ src }))
 	return editor.chain().focus().command(({ tr }) => {
 		let first // where the first new picture goes
+		// (a row the pictures join starts again with all its pictures one height, filling the column)
 		if ($from.parent.type === figure && $from.node(-1).type === figureRow) {
+			const start = $from.before(-1)
+			$from.node(-1).forEach((each, offset) => tr.setNodeMarkup(start + 1 + offset, null, { ...each.attrs, width: null }))
+			tr.setNodeMarkup(start, null, { ...$from.node(-1).attrs, width: null })
 			first = $from.after()
 			tr.insert(first, pictures)
 		} else if ($from.parent.type === figure) {
 			const pos = $from.before()
-			tr.replaceWith(pos, pos + $from.parent.nodeSize, figureRow.create(null, [$from.parent, ...pictures]))
+			const alone = figure.create({ ...$from.parent.attrs, width: null }, $from.parent.content)
+			tr.replaceWith(pos, pos + $from.parent.nodeSize, figureRow.create(null, [alone, ...pictures]))
 			first = pos + 1 + $from.parent.nodeSize
 		} else {
 			const block = pictures.length > 1 ? figureRow.create(null, pictures) : pictures[0]
@@ -1408,6 +1502,7 @@ function refreshToolbar() {
 		// bold and italic can be applied inside inline code, where they take the code off first
 		button.disabled = !(mark !== 'code' && editor.isActive('code')) && !editor.can().toggleMark(mark)
 	}
+	refreshPictureTools()
 	$('footnote').disabled = !canAddFootnote()
 	$('style-button').disabled = !canStyle()
 	$('status-block').textContent = current
@@ -1416,6 +1511,77 @@ function refreshToolbar() {
 	const all = `${countWords(editor.getText()).toLocaleString()} words`
 	const picked = empty ? 0 : countWords(editor.state.doc.textBetween(from, to, ' ', ''))
 	$('status-words').textContent = picked ? `${all} · ${picked.toLocaleString()} selected` : all
+}
+
+// ---------------------------------------------------------------- the Picture group
+//
+// Shown while the cursor is in a picture's caption. For a picture in a row: Same height (all
+// the row's pictures one height, the row as wide as it is now) and Full width (all one height,
+// filling the column). For a picture alone: Full width (as wide as the column) and Own size.
+
+// The picture the cursor is in, and its row if it is in one: { pos, node, row: { pos, node } }.
+function pictureHere() {
+	const { $from } = editor.state.selection
+	if ($from.parent.type.name !== 'figure') return null
+	const row = $from.node(-1).type.name === 'figureRow' ? { pos: $from.before(-1), node: $from.node(-1) } : null
+	return { pos: $from.before(), node: $from.parent, row }
+}
+
+// The widths (inches) that make a row's pictures one height, together as wide as they are now.
+function sameHeightWidths(row) {
+	const images = [...editor.view.nodeDOM(row.pos).querySelectorAll(':scope > figure > .figure-frame > img')]
+	const total = images.reduce((sum, image) => sum + image.offsetWidth, 0) / 96
+	const ratios = []
+	row.node.forEach(figure => ratios.push(pictureRatios.get(figure.attrs.src) || 1))
+	const sum = ratios.reduce((a, b) => a + b, 0)
+	return ratios.map(ratio => total * ratio / sum)
+}
+
+const columnInches = () => Math.floor(columnPixels() / 96 * 100) / 100
+
+function refreshPictureTools() {
+	const here = pictureHere()
+	$('picture-tools').hidden = !here
+	if (!here) return
+	const { row } = here
+	$('picture-same-height').hidden = !row
+	$('picture-own-size').hidden = !!row
+	$('picture-full-width').title = row
+		? 'The pictures in this row all one height, filling the column'
+		: 'The picture as wide as the column'
+	if (row) {
+		const widths = [], ratios = []
+		row.node.forEach(figure => {
+			widths.push(figure.attrs.width)
+			ratios.push(pictureRatios.get(figure.attrs.src) || 1)
+		})
+		const automatic = !widths.every(Boolean) // all one height already (see layOutRow)
+		const heights = widths.map((width, index) => width / ratios[index])
+		const even = automatic || Math.max(...heights) - Math.min(...heights) < 0.03
+		$('picture-same-height').classList.toggle('active', even)
+		$('picture-full-width').classList.toggle('active', automatic && !row.node.attrs.width)
+	} else {
+		const { width } = here.node.attrs
+		$('picture-own-size').classList.toggle('active', !width)
+		$('picture-full-width').classList.toggle('active', !!width && width >= columnInches())
+	}
+}
+
+function pictureSameHeight() {
+	const here = pictureHere()
+	if (here?.row) setRowWidths(here.row.pos, sameHeightWidths(here.row))
+}
+
+function pictureFullWidth() {
+	const here = pictureHere()
+	if (!here) return
+	if (here.row) return setRowWidths(here.row.pos, null)
+	editor.view.dispatch(editor.state.tr.setNodeMarkup(here.pos, null, { ...here.node.attrs, width: columnInches() }))
+}
+
+function pictureOwnSize() {
+	const here = pictureHere()
+	if (here && !here.row) editor.view.dispatch(editor.state.tr.setNodeMarkup(here.pos, null, { ...here.node.attrs, width: null }))
 }
 
 // words are what lies between spaces (footnote numbers count as nothing)
@@ -1730,6 +1896,13 @@ function withoutEdgeSpaces(from, to) {
 for (const button of document.querySelectorAll('[data-mark]')) {
 	button.addEventListener('mousedown', event => event.preventDefault())
 	button.addEventListener('click', () => applyMark(button.dataset.mark))
+}
+
+for (const [id, action] of [
+	['picture-same-height', pictureSameHeight], ['picture-full-width', pictureFullWidth], ['picture-own-size', pictureOwnSize],
+]) {
+	$(id).addEventListener('mousedown', event => event.preventDefault()) // the cursor stays in the caption
+	$(id).addEventListener('click', action)
 }
 
 $('smart-quotes').addEventListener('mousedown', event => event.preventDefault())
