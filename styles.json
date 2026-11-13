@@ -50,10 +50,10 @@
 			"background": "#000000", "color": "#ffffff", "box_padding": 6
 		},
 		"footnotes": {
-			"_comment": "Notes are gathered on a page of their own at the end of the chapter, under the heading. In marker (the superscript in the text) and label (what starts each note), {n} is the footnote's number.",
+			"_comment": "Notes are gathered on a page of their own at the end of the chapter, under the heading, numbered like a list. In marker (the superscript in the text) and label (the number before each note) {n} is the footnote's number. The label sits in a margin indent_in wide, which the note's text is held in past. para_spacing is the space between paragraphs within one note.",
 			"heading": "Footnotes", "heading_bold": true,
-			"font": "Source Serif 4", "size": 10, "space_after": 10,
-			"marker": "[{n}]", "label": "[{n}]", "label_bold": true
+			"font": "Source Serif 4", "size": 10, "space_after": 10, "para_spacing": 6, "indent_in": 0.3,
+			"marker": "[{n}]", "label": "{n}.", "label_bold": false
 		}
 	}
 }

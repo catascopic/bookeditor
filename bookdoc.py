@@ -11,7 +11,8 @@ block per line, using only these shapes:
 	<figure><img src="images/x.png"><figcaption>…</figcaption></figure>   picture with caption
 	<div class="journal"><p>…</p>…</div>
 	<div class="email"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
-	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><span class="footnote-text">…</span></div>…</div>
+	<div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
+	(older files have <span class="footnote-text">…</span>: a note of one paragraph)
 
 Inline: <strong>, <em>, <code> (inline code), <br>, and footnote markers:
 	<sup class="fnref"><a id="fnref-ID" href="#fn-ID">1</a></sup>
@@ -92,7 +93,7 @@ def text_color_on(color: str) -> str:
 
 # ---------------------------------------------------------------- HTML -> blocks
 
-DIV_KINDS = ('email-from', 'email-to', 'email', 'journal', 'footnotes', 'footnote')
+DIV_KINDS = ('email-from', 'email-to', 'email', 'journal', 'footnotes', 'footnote', 'footnote-text')
 
 
 def _id_after(prefix, value):
@@ -112,7 +113,7 @@ class _DocParser(HTMLParser):
 		self.kind = None
 		self.marks = []
 		self.divs = []  # the kind of each open <div>, so each </div> closes the right thing
-		self.note_id = None  # the footnote being read
+		self.note = None  # the footnote being read: {'id', 'paras'}
 		self.in_marker = False  # inside a footnote marker, whose number is not text
 
 	def handle_starttag(self, tag, attrs):
@@ -134,9 +135,9 @@ class _DocParser(HTMLParser):
 			elif kind == 'footnotes':
 				self.container = {'type': 'footnotes', 'notes': []}
 			elif kind == 'footnote':
-				self.note_id = _id_after('fn-', attrs.get('id'))
+				self.note = {'id': _id_after('fn-', attrs.get('id')), 'paras': []}
 		elif tag == 'span' and 'footnote-text' in classes:
-			self._open('note')
+			self._open('para')  # an older one-paragraph note
 		elif tag == 'sup' and 'fnref' in classes:
 			self.in_marker = True
 		elif tag == 'a' and self.in_marker:
@@ -157,12 +158,16 @@ class _DocParser(HTMLParser):
 			self.marks.append(MARK_TAGS[tag])
 
 	def handle_endtag(self, tag):
-		if tag in TEXT_TAGS or tag == 'figcaption' or (tag == 'span' and self.kind == 'note'):
+		if tag in TEXT_TAGS or tag == 'figcaption' or (tag == 'span' and self.note is not None):
 			self._close()
 		elif tag == 'div':
 			kind = self.divs.pop() if self.divs else None
 			if kind in ('email-from', 'email-to'):
 				self._close()
+			elif kind == 'footnote' and self.note is not None:
+				if self.note['id'] and self.container and self.container['type'] == 'footnotes':
+					self.container['notes'].append(self.note)
+				self.note = None
 			elif kind in ('email', 'journal', 'footnotes') and self.container is not None:
 				self.blocks.append(self.container)
 				self.container = None
@@ -197,9 +202,8 @@ class _DocParser(HTMLParser):
 		elif kind in ('from', 'to'):
 			if self.container and self.container['type'] == 'email':
 				self.container[kind] = runs
-		elif kind == 'note':
-			if self.container and self.container['type'] == 'footnotes' and self.note_id:
-				self.container['notes'].append({'id': self.note_id, 'runs': runs})
+		elif kind == 'para' and self.note is not None:
+			self.note['paras'].append(runs)
 		elif kind == 'para' and self.container is not None:
 			self.container['paras'].append(runs)
 		else:
@@ -281,9 +285,10 @@ def blocks_to_html(blocks: list[dict]) -> str:
 			lines.append('<div class="footnotes">')
 			for note in block['notes']:
 				ref = htmllib.escape(note['id'], quote=True)
+				paras = ''.join(f'<p>{runs_html(runs)}</p>' for runs in note['paras'] or [[]])
 				lines.append(
 					f'<div class="footnote" id="fn-{ref}"><a class="fnback" href="#fnref-{ref}">{numbers.get(note["id"], "?")}</a>'
-					f'<span class="footnote-text">{runs_html(note["runs"])}</span></div>')
+					f'<div class="footnote-text">{paras}</div></div>')
 			lines.append('</div>')
 		elif kind in ('email', 'journal'):
 			lines.append(f'<div class="{kind}">')
@@ -477,7 +482,11 @@ class _RtfBuilder:
 		return f"{{\\super {_escape(footnote_text(self.blocks['footnotes']['marker'], number))}}}"
 
 	def notes(self, block):
-		"""The footnotes, on a page of their own under a heading, in the order of their markers."""
+		"""The footnotes, on a page of their own under a heading, in the order of their markers.
+
+		Numbered like a list: each number right-aligned at a tab stop just inside a margin
+		indent_in wide (a hanging indent), and every line of the note held in past it.
+		"""
 		style = self.blocks['footnotes']
 		notes = sorted(
 			((self.footnotes[note['id']], note) for note in block['notes'] if note['id'] in self.footnotes),
@@ -485,13 +494,23 @@ class _RtfBuilder:
 		if not notes:
 			return
 		self.para(
-			style, _escape(style['heading']), before=style.get('space_before'), after=style.get('space_after'),
-			bold=style.get('heading_bold'), para_codes='\\pagebb')
+			{**style, 'indent_in': 0}, _escape(style['heading']), before=style.get('space_before'),
+			after=style.get('space_after'), bold=style.get('heading_bold'), para_codes='\\pagebb')
+		hang = style.get('indent_in') or 0
+		number_stop = max(0, _twips_in(hang) - 100)  # a little short of the text
 		for number, note in notes:
 			label = _escape(footnote_text(style['label'], number))
 			if style.get('label_bold'):
 				label = f'{{\\b {label}}}'
-			self.para(style, label + ' ' + self.runs(note['runs'], style), after=style.get('space_after'))
+			paras = note['paras'] or [[]]
+			for i, runs in enumerate(paras):
+				after = style.get('space_after') if i == len(paras) - 1 else style.get('para_spacing')
+				if i == 0:
+					self.para(
+						{**style, 'first_line_in': -hang}, f'\\tab {label}\\tab ' + self.runs(runs, style),
+						after=after, para_codes=f'\\tqr\\tx{number_stop}')
+				else:
+					self.para(style, self.runs(runs, style), after=after)
 
 	def para(self, style, content, before=0, after=0, font=None, bold=None, para_codes='', char_codes=''):
 		bold = style.get('bold') if bold is None else bold
@@ -742,6 +761,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} figcaption {{ padding-top: {f.get('caption_gap', 0)}pt; }}")
 	# Footnotes. The files hold only the numbers; any brackets around them come from the
 	# templates in styles.json. The notes start a new page: on screen a dashed rule stands in.
+	# They are numbered like a list (an <ol>): the number right-aligned in the left margin.
 	n = b['footnotes']
 	marker_before, _, marker_after = n['marker'].partition('{n}')
 	label_before, _, label_after = n['label'].partition('{n}')
@@ -755,10 +775,16 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(
 		f"{root} div.footnotes::before {{ content: {_css_string(n['heading'])}; display: block; "
 		f"font-weight: {'bold' if n.get('heading_bold') else 'normal'}; margin-bottom: {n.get('space_after', 0)}pt; }}")
-	rules.append(f"{root} div.footnote {{ margin-bottom: {n.get('space_after', 0)}pt; }}")
-	rules.append(f"{root} a.fnback {{ font-weight: {'bold' if n.get('label_bold') else 'inherit'}; }}")
+	hang = n.get('indent_in', 0)
+	rules.append(
+		f"{root} div.footnote {{ position: relative; padding-left: {hang}in; margin-bottom: {n.get('space_after', 0)}pt; }}")
+	rules.append(
+		f"{root} a.fnback {{ position: absolute; left: 0; width: {hang}in; padding-right: 0.4em; box-sizing: border-box; "
+		f"text-align: right; font-weight: {'bold' if n.get('label_bold') else 'inherit'}; }}")
 	rules.append(f"{root} a.fnback::before {{ content: {_css_string(label_before)}; }}")
-	rules.append(f"{root} a.fnback::after {{ content: {_css_string(label_after + ' ')}; }}")
+	rules.append(f"{root} a.fnback::after {{ content: {_css_string(label_after)}; }}")
+	rules.append(f"{root} .footnote-text > p {{ margin: 0 0 {n.get('para_spacing', 0)}pt; text-indent: 0; }}")
+	rules.append(f"{root} .footnote-text > p:last-child {{ margin-bottom: 0; }}")
 	if not chrome:
 		return '\n'.join(rules) + '\n'
 	# toolbar buttons are drawn in the font of the thing they produce

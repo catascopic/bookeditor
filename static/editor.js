@@ -210,21 +210,22 @@ const FootnoteRef = Node.create({
 
 const Footnote = Node.create({
 	name: 'footnote',
-	content: 'text*',
+	content: 'paragraph+',
 	defining: true,
 	isolating: true,
 	addAttributes: () => footnoteAttributes(element => idAfter('fn-', element.id)),
-	parseHTML: () => [{ tag: 'div.footnote', contentElement: 'span.footnote-text' }],
+	// .footnote-text is a <div> of paragraphs (in older files, a <span> holding a note of one)
+	parseHTML: () => [{ tag: 'div.footnote', contentElement: '.footnote-text' }],
 	renderHTML: ({ node }) => ['div', { class: 'footnote', id: `fn-${node.attrs.id}` },
 		['a', { class: 'fnback', href: `#fnref-${node.attrs.id}` }, String(node.attrs.number ?? '?')],
-		['span', { class: 'footnote-text' }, 0]],
+		['div', { class: 'footnote-text' }, 0]],
 	// In the editor the number sits outside the editable text.
 	addNodeView() {
 		return ({ node }) => {
 			const dom = Object.assign(document.createElement('div'), { className: 'footnote' })
 			const back = Object.assign(document.createElement('a'), {
 				className: 'fnback', contentEditable: 'false', title: 'Back to this footnote in the text' })
-			const text = Object.assign(document.createElement('span'), { className: 'footnote-text' })
+			const text = Object.assign(document.createElement('div'), { className: 'footnote-text' })
 			dom.append(back, text)
 			const show = note => {
 				dom.dataset.id = note.attrs.id
@@ -239,17 +240,36 @@ const Footnote = Node.create({
 			}
 		}
 	},
+	// A note holds paragraphs: Enter starts another (Ctrl+Enter goes back to the text: see
+	// StyleShortcuts). A note is never split in two or joined to its neighbours; to remove
+	// one, remove its marker.
 	addKeyboardShortcuts() {
-		const note = () => {
-			const { $from } = this.editor.state.selection
-			return $from.parent.type.name === 'footnote' ? $from : null
+		const editor = this.editor
+		const here = () => {
+			const { selection } = editor.state
+			const at = selection.empty && noteAround(selection.$from)
+			return at && { ...at, $from: selection.$from }
 		}
 		return {
-			// Enter goes back to the footnote in the text, to carry on writing from there.
-			Enter: () => !!note() && goToFootnote('footnoteRef', note().parent.attrs.id),
-			// A note can't be split or joined to its neighbours. To remove one, remove its marker.
-			Backspace: () => !!note() && this.editor.state.selection.empty && note().parentOffset === 0,
-			Delete: () => !!note() && this.editor.state.selection.empty && note().parentOffset === note().parent.content.size,
+			Enter: () => !!noteAround(editor.state.selection.$from) && editor.commands.splitBlock(),
+			Backspace: () => {
+				const at = here()
+				if (!at || at.$from.parentOffset > 0 || at.$from.index(at.depth) > 0) return false
+				// the start of the note: an empty first paragraph goes if there are more; otherwise nothing
+				const { $from } = at
+				if ($from.parent.content.size || at.node.childCount < 2) return true
+				const start = $from.before()
+				return editor.commands.command(({ tr }) => {
+					tr.delete(start, start + $from.parent.nodeSize)
+					tr.setSelection(TextSelection.create(tr.doc, start + 1))
+					return true
+				})
+			},
+			Delete: () => {
+				const at = here()
+				return !!at && at.$from.parentOffset === at.$from.parent.content.size
+					&& at.$from.index(at.depth) === at.node.childCount - 1
+			},
 		}
 	},
 })
@@ -320,7 +340,7 @@ function tidyFootnotes(state, removed) {
 			tr.delete(from, from + node.nodeSize)
 		}
 		if (wanted.length) {
-			const notesInOrder = wanted.map(({ id, number, text }) => footnote.create({ id, number }, text))
+			const notesInOrder = wanted.map(({ id, number, text }) => footnote.create({ id, number }, text ?? paragraph.create()))
 			tr.insert(tr.doc.content.size, footnotes.create(null, notesInOrder))
 		}
 	}
@@ -341,7 +361,8 @@ function findFootnote(type, id) {
 function goToFootnote(type, id) {
 	const target = id && findFootnote(type, id)
 	if (!target) return false
-	const pos = target.pos + 1 + (type === 'footnote' ? target.node.content.size : 0)
+	// the end of the note's last paragraph, or just after the marker
+	const pos = type === 'footnote' ? target.pos + target.node.nodeSize - 2 : target.pos + 1
 	editor.chain().focus().setTextSelection(pos).run()
 	const dom = editor.view.nodeDOM(target.pos)
 	if (dom instanceof HTMLElement) {
@@ -353,12 +374,20 @@ function goToFootnote(type, id) {
 	return true
 }
 
-const inFootnote = () => editor?.state.selection.$from.parent.type.name === 'footnote'
+// The note a position is in, and its depth, or null.
+function noteAround($pos) {
+	for (let depth = $pos.depth; depth > 0; depth--) {
+		if ($pos.node(depth).type.name === 'footnote') return { node: $pos.node(depth), depth }
+	}
+	return null
+}
+
+const inFootnote = () => !!editor && !!noteAround(editor.state.selection.$from)
 
 // Footnotes go in body text, headers, emails, journals and captions, but not in code or a note.
 function canAddFootnote() {
 	const { $to } = editor.state.selection
-	return $to.parent.canReplaceWith($to.index(), $to.index(), editor.schema.nodes.footnoteRef)
+	return !inFootnote() && $to.parent.canReplaceWith($to.index(), $to.index(), editor.schema.nodes.footnoteRef)
 }
 
 // A new footnote just after the cursor (or after the selected text), then on to its note to type it.
@@ -767,7 +796,11 @@ const BoxEdges = Extension.create({
 					})
 				}
 				// the end of a box's last line: nothing to pull in from below
-				return BOXES.has(top.type.name) && ($from.depth === 1 || $from.index(1) === top.childCount - 1)
+				if (!BOXES.has(top.type.name)) return false
+				for (let depth = $from.depth - 1; depth >= 1; depth--) {
+					if ($from.index(depth) < $from.node(depth).childCount - 1) return false
+				}
+				return true
 			},
 		}
 	},
@@ -967,6 +1000,11 @@ const StyleShortcuts = Extension.create({
 			'Mod-Alt-e': () => (insertBox('email'), true),
 			'Mod-Alt-j': () => (insertBox('journal'), true),
 			'Mod-Alt-f': () => (addFootnote(), true),
+			// in a note, Ctrl+Enter goes back to its marker in the text (elsewhere it is TipTap's line break)
+			'Mod-Enter': () => {
+				const at = noteAround(editor.state.selection.$from)
+				return !!at && goToFootnote('footnoteRef', at.node.attrs.id)
+			},
 			// Ctrl+B and Ctrl+I inside inline code: the same as the buttons. Elsewhere TipTap's own handle them.
 			'Mod-b': () => editor.isActive('code') && applyMark('bold'),
 			'Mod-i': () => editor.isActive('code') && applyMark('italic'),
@@ -1031,10 +1069,10 @@ function createEditor(html) {
 			},
 			// pictures pasted from the clipboard (a screenshot, say) or dropped from a folder
 			handlePaste: (view, event) => {
-				// a note is one line of text, so whatever is pasted into one arrives as plain text
+				if (!event.clipboardData) return false // the plain-text paste just below, coming round again
+				// a note holds only paragraphs, so what is pasted into one arrives as plain text, a paragraph a line
 				if (inFootnote()) {
-					const text = event.clipboardData.getData('text/plain').replace(/\s*\n\s*/g, ' ')
-					if (text) view.dispatch(view.state.tr.insertText(text))
+					view.pasteText(event.clipboardData.getData('text/plain'))
 					return true
 				}
 				const files = pictureFiles(event.clipboardData)

@@ -13,7 +13,8 @@ indents, and bold/italic where the style calls for them) and comes out one of th
 	          editor shows in its problems list until you give it a style or dismiss it
 
 Footnotes: a superscript [keyword] in the text is a footnote marker, and its note is the
-paragraph starting [keyword] (capitals aside) under a "Footnotes" heading near the end.
+paragraph starting [keyword] (capitals aside) under a "Footnotes" heading near the end,
+with any paragraphs after it that don't start with a [keyword] of their own.
 The keywords become numbers, 1, 2, 3... in the order the markers appear.
 
 Checking is importing without saving, so there is only one set of rules.
@@ -385,15 +386,15 @@ class Importer:
 				runs = self.inline(para, font, runs=drop_chars(para.runs, match.end()))
 				if key in notes:
 					self.fixed(para, f'A second note labelled [{match.group(1)}] was added to the end of the first.')
-					notes[key]['runs'] += [(' ', frozenset())] + runs
+					notes[key]['paras'].append(runs)
 				else:
-					notes[key] = {'label': match.group(1), 'runs': runs, 'para': para}
+					notes[key] = {'label': match.group(1), 'paras': [runs], 'para': para}
 					order.append(key)
 				current = notes[key]
 				self.report.matched += 1
 			elif current:
-				current['runs'] += [(' ', frozenset())] + self.inline(para, font)
-				self.fixed(para, f'This paragraph under Footnotes has no [keyword], so it was added to the end of note [{current["label"]}].')
+				current['paras'].append(self.inline(para, font))  # the note goes on
+				self.report.matched += 1
 			else:
 				note = 'This is under Footnotes but does not start with a [keyword], so it belongs to no footnote.'
 				strays.append({'type': 'body', 'note': note, 'runs': self.inline(para, para.font, para.bold, para.italic)})
@@ -407,13 +408,15 @@ class Importer:
 			elif key in used:
 				self.fixed(para, f'Footnote [{label}] is used more than once; each use now has its own copy of the note.')
 			used.add(key)
-			block['notes'].append({'id': marker, 'runs': list(note['runs']) if note else []})
+			block['notes'].append({'id': marker, 'paras': [list(runs) for runs in note['paras']] if note else [[]]})
 		for key in order:
 			if key not in used:
 				note = notes[key]
 				message = (f'Footnote [{note["label"]}] is not used anywhere in the text. Add a footnote where it '
 					'belongs and move this text into it, or delete it.')
-				self.blocks.append({'type': 'body', 'note': message, 'runs': [(f'[{note["label"]}] ', frozenset())] + note['runs']})
+				first, *rest = note['paras']
+				self.blocks.append({'type': 'body', 'note': message, 'runs': [(f'[{note["label"]}] ', frozenset())] + first})
+				self.blocks += [{'type': 'body', 'runs': runs} for runs in rest]
 				self.report.unknown.append(Issue(note['para'].number, note['para'].excerpt(), message))
 		self.blocks += strays
 		if block['notes']:

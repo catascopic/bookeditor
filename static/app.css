@@ -232,12 +232,12 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
 }
-.ProseMirror .footnote-text { position: relative; }
-/* an empty note (ProseMirror keeps a lone <br> in it) shows a prompt laid over the line */
-.ProseMirror .footnote-text:has(> br:only-child)::before {
-	content: "Type the note. Enter goes back to the text.";
+.ProseMirror .footnote-text > p { position: relative; }
+/* an empty note (one paragraph, holding the lone <br> ProseMirror keeps) shows a prompt laid over the line */
+.ProseMirror .footnote-text > p:only-child:has(> br:only-child)::before {
+	content: "Type the note. Ctrl+Enter goes back to the text.";
 	position: absolute;
-	left: 0.3em; /* the space after the number takes no room while the note is empty */
+	left: 0;
 	white-space: nowrap;
 	color: #aaa;
 	pointer-events: none;
