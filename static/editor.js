@@ -125,10 +125,12 @@ const dashes = new InputRule({
 
 const Typing = Extension.create({
 	name: 'typing',
+	priority: 1000, // ahead of TipTap's own Backspace
 	addInputRules: () => [dashes],
 	addKeyboardShortcuts: () => ({
 		'Mod-Shift-"': toggleSmartQuotes,
 		"Mod-Shift-'": toggleSmartQuotes, // the same keys, as some keyboards report them
+		Backspace: deleteSpacedQuote,
 	}),
 })
 
@@ -161,10 +163,28 @@ function typeQuote(view, from, to, text) {
 		insert = before = hyphens.length === 2 ? '\u2013' : '\u2014'
 		from -= hyphens.length
 	}
-	const opening = OPENS_AFTER[text].test(before.slice(-1))
+	const last = before.slice(-1)
+	const opening = OPENS_AFTER[text].test(last)
+	// Straight after a quote of the other kind (\u201c\u2018 or \u2019\u201d), a thin space first, so the two don't
+	// run together. A no-break one, so a line can't end between them.
+	if (last && (text === '"' ? OTHER_QUOTES.single : OTHER_QUOTES.double).includes(last)) insert += THIN_SPACE
 	insert += text === '"' ? (opening ? '\u201c' : '\u201d') : (opening ? '\u2018' : '\u2019')
 	view.dispatch(state.tr.insertText(insert, from, to))
 	return true
+}
+
+const THIN_SPACE = '\u202f' // narrow no-break space
+const OTHER_QUOTES = { single: '\u2018\u2019', double: '\u201c\u201d' }
+
+// Backspace on a quote that has one of those thin spaces before it takes the space too,
+// rather than leave an invisible one behind.
+function deleteSpacedQuote() {
+	const { selection } = editor.state
+	const { $from } = selection
+	if (!selection.empty || !$from.parent.isTextblock || $from.parentOffset < 3) return false
+	const before = $from.parent.textBetween($from.parentOffset - 3, $from.parentOffset, null, '\ufffc')
+	if (!/^[\u201c\u201d\u2018\u2019]\u202f[\u201c\u201d\u2018\u2019]$/.test(before)) return false
+	return editor.commands.deleteRange({ from: $from.pos - 2, to: $from.pos })
 }
 
 function toggleSmartQuotes() {
