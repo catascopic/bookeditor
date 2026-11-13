@@ -1,8 +1,8 @@
 import { Node } from '@tiptap/core'
 import { Plugin, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { $, api, editor, say } from './common.js'
-import { columnInches, layOutRow, learnRatio, pictureRatios, sameHeightWidths, setRowWidths } from './picture-layout.js'
+import { $, api, editor, newBlockRange, say } from './common.js'
+import { columnInches, layOutRow, learnRatio, ratioOf, sameHeightWidths, setRowWidths } from './picture-layout.js'
 import { figureView } from './picture-view.js'
 
 // Pictures with captions, alone or side by side in a row; adding them; and the Picture group
@@ -186,7 +186,7 @@ export async function addPicturesSideBySide(files) {
 	if (!srcs.length) return false
 	const { state } = editor
 	const { $from } = state.selection
-	const { figure, figureRow, paragraph } = state.schema.nodes
+	const { figure, figureRow } = state.schema.nodes
 	const pictures = srcs.map(src => figure.create({ src }))
 	return editor.chain().focus().command(({ tr }) => {
 		let first // where the first new picture goes
@@ -202,17 +202,9 @@ export async function addPicturesSideBySide(files) {
 			tr.replaceWith(pos, pos + $from.parent.nodeSize, figureRow.create(null, [alone, ...pictures]))
 			first = pos + 1 + $from.parent.nodeSize
 		} else {
-			const block = pictures.length > 1 ? figureRow.create(null, pictures) : pictures[0]
-			const top = $from.depth > 0 ? $from.node(1) : null
-			let pos
-			if ($from.depth === 1 && top.type === paragraph && top.content.size === 0) {
-				pos = $from.before(1)
-				tr.replaceWith(pos, pos + top.nodeSize, block)
-			} else {
-				pos = top ? $from.after(1) : state.selection.to
-				tr.insert(pos, block)
-			}
-			first = pictures.length > 1 ? pos + 1 : pos
+			const { from, to } = newBlockRange(state.selection)
+			tr.replaceWith(from, to, pictures.length > 1 ? figureRow.create(null, pictures) : pictures[0])
+			first = pictures.length > 1 ? from + 1 : from
 		}
 		tr.setSelection(TextSelection.create(tr.doc, first + 1))
 		return true
@@ -225,19 +217,11 @@ export async function addPicture(file) {
 	const src = await uploadPicture(file)
 	if (!src) return false
 	const { state } = editor
-	const { $from } = state.selection
 	const figure = state.schema.nodes.figure.create({ src })
 	return editor.chain().focus().command(({ tr }) => {
-		const top = $from.depth > 0 ? $from.node(1) : null
-		let pos
-		if ($from.depth === 1 && top.type.name === 'paragraph' && top.content.size === 0) {
-			pos = $from.before(1)
-			tr.replaceWith(pos, pos + top.nodeSize, figure)
-		} else {
-			pos = top ? $from.after(1) : state.selection.to
-			tr.insert(pos, figure)
-		}
-		tr.setSelection(TextSelection.create(tr.doc, pos + 1)) // cursor in the caption
+		const { from, to } = newBlockRange(state.selection)
+		tr.replaceWith(from, to, figure)
+		tr.setSelection(TextSelection.create(tr.doc, from + 1)) // cursor in the caption
 		return true
 	}).run()
 }
@@ -277,7 +261,7 @@ export function refreshPictureTools() {
 		const widths = [], ratios = []
 		row.node.forEach(figure => {
 			widths.push(figure.attrs.width)
-			ratios.push(pictureRatios.get(figure.attrs.src) || 1)
+			ratios.push(ratioOf(figure))
 		})
 		const automatic = !widths.every(Boolean) // all one height already (see layOutRow)
 		const heights = widths.map((width, index) => width / ratios[index])

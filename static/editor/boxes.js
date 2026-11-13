@@ -1,6 +1,6 @@
 import { Extension, Node } from '@tiptap/core'
 import { Selection, TextSelection } from '@tiptap/pm/state'
-import { editor, say } from './common.js'
+import { editor, newBlockRange, say } from './common.js'
 import { inFootnote } from './footnotes.js'
 
 // Emails, journal entries and code blocks: boxes in the text (see "boxes" below), and the
@@ -124,13 +124,7 @@ export function insertBox(kind) {
 		paras = picked.map(p => paragraph.create({ ...p.attrs, note: null }, p.content)) // which answers any import note
 		;({ start: from, end: to } = range)
 	} else {
-		const top = $from.depth > 0 ? $from.node(1) : null
-		if (top?.type === paragraph && !top.content.size) {
-			from = $from.before(1)
-			to = from + top.nodeSize
-		} else {
-			from = to = top ? $from.after(1) : $from.pos
-		}
+		;({ from, to } = newBlockRange(state.selection))
 		paras = [paragraph.create()]
 	}
 	const text = paras.map(p => p.textContent).join('\n')

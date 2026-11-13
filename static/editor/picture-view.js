@@ -1,4 +1,6 @@
-import { columnPixels, layOutRow, learnRatio, setRowWidths } from './picture-layout.js'
+import { PX_PER_INCH, SMALLEST, columnPixels, layOutRow, learnRatio, measureRow, setRowWidths } from './picture-layout.js'
+
+const inches = pixels => Math.round(pixels / PX_PER_INCH * 100) / 100 // to the hundredth
 
 // A picture as the editor shows it (the Figure node's view, in pictures.js): the picture and its
 // caption, and while it is selected, its ✕, its width box and its resize handle.
@@ -53,14 +55,7 @@ export function figureView({ node, editor, getPos }) {
 		if (gone()) return null
 		const $pos = editor.state.doc.resolve(getPos())
 		if ($pos.parent.type.name !== 'figureRow') return null
-		const dom = editor.view.nodeDOM($pos.before())
-		const images = [...dom.querySelectorAll(':scope > figure > .figure-frame > img')]
-		const gaps = (images.length - 1) * (parseFloat(getComputedStyle(dom).columnGap) || 0)
-		return {
-			pos: $pos.before(), dom, index: $pos.index(), gaps,
-			widths: images.map(each => each.offsetWidth), // as drawn, in CSS pixels
-			heights: images.map(each => each.offsetHeight),
-		}
+		return { pos: $pos.before(), index: $pos.index(), ...measureRow($pos.before()) } // widths as drawn
 	}
 	// the most this picture may be, in CSS pixels: in a row, what the others leave of the column
 	const room = within => columnPixels() - (within
@@ -70,13 +65,12 @@ export function figureView({ node, editor, getPos }) {
 	const setWidth = width => {
 		const within = row()
 		if (!within) {
-			const inches = width === null ? null : Math.round(width / 96 * 100) / 100
-			editor.view.dispatch(editor.state.tr.setNodeMarkup(getPos(), null, { ...current().attrs, width: inches }))
+			editor.view.dispatch(editor.state.tr.setNodeMarkup(getPos(), null, { ...current().attrs, width: width === null ? null : inches(width) }))
 		} else if (width === null) {
 			setRowWidths(within.pos, null)
 		} else {
 			within.widths[within.index] = width
-			setRowWidths(within.pos, within.widths.map(each => each / 96))
+			setRowWidths(within.pos, within.widths.map(each => each / PX_PER_INCH))
 		}
 		setTimeout(() => showSize(true)) // (a picture in a row stays on screen as the row changes)
 	}
@@ -101,7 +95,7 @@ export function figureView({ node, editor, getPos }) {
 		const follow = move => {
 			const x = (move.clientX - startX) / scale, y = (move.clientY - startY) / scale
 			let best = Infinity
-			for (let w = 48; w <= most; w++) {
+			for (let w = SMALLEST; w <= most; w++) {
 				const [cx, cy] = corner(w)
 				const off = (cx - x) ** 2 + (cy - y) ** 2
 				if (off < best) [best, width] = [off, w]
@@ -133,8 +127,16 @@ export function figureView({ node, editor, getPos }) {
 			? 'Width of this picture, in inches. Empty: the row\u2019s pictures all one height, filling the column.'
 			: 'Width of the picture, in inches. Empty: its own size.'
 		if ((force || document.activeElement !== sizeField) && image.offsetWidth) {
-			sizeField.value = Math.round(image.offsetWidth / 96 * 100) / 100
+			sizeField.value = inches(image.offsetWidth)
 		}
+	}
+	// A width typed or stepped to (CSS pixels), within what the picture may be; false if that
+	// is the width it has already.
+	const setWidthWithin = pixels => {
+		const width = Math.min(Math.max(pixels, SMALLEST), room(row()))
+		if (Math.abs(width - image.offsetWidth) < 0.5) return false
+		setWidth(width)
+		return true
 	}
 	image.addEventListener('load', () => showSize())
 	image.addEventListener('mousedown', () => setTimeout(showSize)) // selected: the box shows
@@ -145,9 +147,7 @@ export function figureView({ node, editor, getPos }) {
 		if (!text) return setWidth(null)
 		const wanted = parseFloat(text)
 		if (!(wanted > 0)) return showSize()
-		const width = Math.min(Math.max(wanted * 96, 48), room(row()))
-		if (Math.abs(width - image.offsetWidth) >= 0.5) setWidth(width)
-		else showSize(true)
+		if (!setWidthWithin(wanted * PX_PER_INCH)) showSize(true)
 	}
 	sizeField.addEventListener('keydown', event => {
 		if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -155,12 +155,11 @@ export function figureView({ node, editor, getPos }) {
 			// goes to 1.3 or 1.2. (Worked in hundredths of an inch, which add up exactly.)
 			event.preventDefault()
 			const step = event.shiftKey ? 50 : 10
-			const now = Math.round(image.offsetWidth / 96 * 100)
+			const now = Math.round(image.offsetWidth / PX_PER_INCH * 100)
 			const next = event.key === 'ArrowUp'
 				? (Math.floor(now / step) + 1) * step
 				: (Math.ceil(now / step) - 1) * step
-			const width = Math.min(Math.max(next / 100 * 96, 48), room(row()))
-			if (Math.abs(width - image.offsetWidth) >= 0.5) setWidth(width)
+			setWidthWithin(next / 100 * PX_PER_INCH)
 		} else if (event.key === 'Enter') {
 			event.preventDefault()
 			applySize()

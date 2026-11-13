@@ -2,12 +2,16 @@ import { editor } from './common.js'
 
 // How a row of pictures is laid out, and the measurements on screen it is worked out from.
 
+export const PX_PER_INCH = 96 // CSS pixels: an inch on the page, at 100% zoom
+export const SMALLEST = PX_PER_INCH / 2 // the narrowest a picture can be made, in CSS pixels
+
 // Each picture's proportions (width over height) by its src, learnt as it loads: a row whose
 // pictures have no widths of their own makes them all one height by these.
-export const pictureRatios = new Map()
+const pictureRatios = new Map()
 export const learnRatio = image => {
 	if (image.naturalHeight) pictureRatios.set(image.getAttribute('src'), image.naturalWidth / image.naturalHeight)
 }
+export const ratioOf = figure => pictureRatios.get(figure.attrs.src) || 1
 
 // Lays out a row of pictures by the rule of bookdoc.row_widths. If every picture has its own
 // width, those, the row as wide as they are with the gaps between them (and if that would
@@ -18,7 +22,7 @@ export function layOutRow(dom, node) {
 	const widths = [], ratios = []
 	node.forEach(figure => {
 		widths.push(figure.attrs.width)
-		ratios.push(pictureRatios.get(figure.attrs.src) || 1)
+		ratios.push(ratioOf(figure))
 	})
 	const own = widths.every(Boolean)
 	dom.style.gridTemplateColumns = (own ? widths : ratios).map(share => `minmax(0, ${share}fr)`).join(' ')
@@ -44,18 +48,29 @@ export function columnPixels() {
 	return editor.view.dom.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)
 }
 
+export const columnInches = () => Math.floor(columnPixels() / PX_PER_INCH * 100) / 100
+
+// The row of pictures at pos as it is drawn: its element, the room taken by the gaps between
+// its pictures, and each picture's width and height, in CSS pixels.
+export function measureRow(pos) {
+	const dom = editor.view.nodeDOM(pos)
+	const images = [...dom.querySelectorAll(':scope > figure > .figure-frame > img')]
+	return {
+		dom,
+		gaps: (images.length - 1) * (parseFloat(getComputedStyle(dom).columnGap) || 0),
+		widths: images.map(image => image.offsetWidth),
+		heights: images.map(image => image.offsetHeight),
+	}
+}
+
 // The widths (inches) that make a row's pictures all the height of the one at row.index, as it
 // is drawn now; or, if together they would be wider than the column, all one height filling it.
 export function sameHeightWidths(row) {
-	const dom = editor.view.nodeDOM(row.pos)
-	const images = [...dom.querySelectorAll(':scope > figure > .figure-frame > img')]
-	const height = images[row.index].offsetHeight / 96
-	const ratios = []
-	row.node.forEach(figure => ratios.push(pictureRatios.get(figure.attrs.src) || 1))
-	const widths = ratios.map(ratio => height * ratio)
-	const room = (columnPixels() - (images.length - 1) * (parseFloat(getComputedStyle(dom).columnGap) || 0)) / 96
+	const { gaps, heights } = measureRow(row.pos)
+	const height = heights[row.index] / PX_PER_INCH
+	const widths = []
+	row.node.forEach(figure => widths.push(height * ratioOf(figure)))
+	const room = (columnPixels() - gaps) / PX_PER_INCH
 	const total = widths.reduce((a, b) => a + b, 0)
 	return total > room ? widths.map(width => width * room / total) : widths
 }
-
-export const columnInches = () => Math.floor(columnPixels() / 96 * 100) / 100

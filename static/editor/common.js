@@ -11,6 +11,16 @@ export function setEditor(value) {
 	editor = value
 }
 
+// Where a new block (a box, a picture) goes: in place of the empty paragraph the cursor is in,
+// or else below the block the cursor is in. The range it takes: { from, to }, empty to insert.
+export function newBlockRange(selection) {
+	const { $from } = selection
+	const top = $from.depth > 0 ? $from.node(1) : null
+	if (top?.type.name === 'paragraph' && !top.content.size) return { from: $from.before(1), to: $from.after(1) }
+	const at = top ? $from.after(1) : selection.to
+	return { from: at, to: at }
+}
+
 // A message in the status bar.
 export function say(message, isError = false) {
 	$('status-message').textContent = message
