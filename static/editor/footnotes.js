@@ -30,6 +30,28 @@ export const FootnoteRef = Node.create({
 	renderHTML: ({ node }) => ['sup', { class: 'fnref' },
 		['a', { id: `fnref-${node.attrs.id}`, href: `#fn-${node.attrs.id}` }, String(node.attrs.number ?? '?')]],
 	renderText: () => '', // the numbers aren't words
+	// A click just after a marker at the end of a line: Chrome puts the cursor before the marker
+	// (it can't be edited, so the browser goes back to the text it can), though the place
+	// clicked is after it, where the arrow keys can go. Put the cursor where the click was.
+	addProseMirrorPlugins() {
+		return [new Plugin({
+			props: {
+				handleDOMEvents: {
+					click: (view, event) => {
+						if (event.detail !== 1 || event.shiftKey || event.target.closest?.('sup.fnref')) return false
+						setTimeout(() => {
+							const { selection, doc } = view.state
+							const clicked = view.posAtCoords({ left: event.clientX, top: event.clientY })
+							if (!selection.empty || !clicked || clicked.pos !== selection.from + 1) return
+							if (doc.resolve(clicked.pos).nodeBefore?.type.name !== 'footnoteRef') return
+							view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, clicked.pos)))
+						})
+						return false
+					},
+				},
+			},
+		})]
+	},
 })
 
 export const Footnote = Node.create({

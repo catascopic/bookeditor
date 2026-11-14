@@ -436,6 +436,20 @@ async function run() {
 		r.current = [...state(), ed().isEditable]
 		return r
 	})
+	// a click past a footnote marker that ends a line puts the cursor after it, not before (the
+	// browser's own placing of it, before, is stood in for here: a made-up click doesn't move it)
+	await step('clickPastMarker', async () => {
+		const view = ed().view
+		let at = null
+		ed().state.doc.descendants((n, p) => { if (at === null && n.type.name === 'footnoteRef') at = p })
+		const box = view.nodeDOM(at).getBoundingClientRect(), line = view.coordsAtPos(at + 1)
+		const click = x => view.dom.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: (line.top + line.bottom) / 2, bubbles: true, cancelable: true, detail: 1, view: window }))
+		ed().commands.setTextSelection(at); click(box.right + 25); await wait(50)
+		const r = { right: ed().state.selection.from - at }
+		ed().commands.setTextSelection(at); click(box.left - 30); await wait(50)
+		r.left = ed().state.selection.from - at
+		return r
+	})
 	// the colors of the sample's senders are its own table: importing another chapter's brings the
 	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document
 	await step('senderImport', async () => {

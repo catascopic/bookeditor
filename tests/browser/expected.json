@@ -496,6 +496,10 @@
 			true
 		]
 	},
+	"clickPastMarker": {
+		"right": 1,
+		"left": 0
+	},
 	"senderImport": {
 		"choices": [
 			"Import colors from another chapter…",
