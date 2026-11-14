@@ -6,7 +6,7 @@
 
 # Running
 
-`python app.py [chapters-folder] [--port N]` starts the editor at http://127.0.0.1:8765. It restarts itself when a `.py` file changes.
+`python app.py [documents-folder] [--port N]` starts the editor at http://127.0.0.1:8765. It restarts itself when a `.py` file changes.
 
 # Tests
 

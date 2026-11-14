@@ -1,7 +1,7 @@
-"""Import RTF chapters into the editor's format, and check them against the book's styles.
+"""Import RTF documents into the editor's format, and check them against the book's styles.
 
-	python rtfimport.py chapter.rtf            writes chapter.html next to it, and reports
-	python rtfimport.py chapter.rtf --check    reports only; writes nothing
+	python rtfimport.py document.rtf            writes document.html next to it, and reports
+	python rtfimport.py document.rtf --check    reports only; writes nothing
 	python rtfimport.py my-book-folder         every .rtf in the folder
 
 Each RTF paragraph is compared with the styles in styles.json (font, size, alignment,
@@ -72,7 +72,7 @@ def load_parser():
 		sys.path.insert(0, str(folder))
 		import rtfparser
 	# The parser turns \endash into a plain hyphen. Until that is fixed there, correct it
-	# here, so en dashes in a chapter survive the import.
+	# here, so en dashes in a document survive the import.
 	if rtfparser.ESCAPE.get('endash') == '-':
 		rtfparser.ESCAPE['endash'] = '\N{EN DASH}'
 	return rtfparser
@@ -678,7 +678,7 @@ def print_report(name, report, out=sys.stdout):
 
 
 def main(argv=None):
-	parser = argparse.ArgumentParser(description='Import RTF chapters into the book editor, or check them against its styles.')
+	parser = argparse.ArgumentParser(description='Import RTF documents into the book editor, or check them against its styles.')
 	parser.add_argument('paths', nargs='+', help='.rtf files, or folders of them')
 	parser.add_argument('--check', action='store_true', help='report only; write nothing')
 	parser.add_argument('--out', help='folder to write the .html files to (default: next to each .rtf)')

@@ -149,7 +149,7 @@ class RtfImport(unittest.TestCase):
 		self.folder = make_folder(self)
 
 	def import_rtf(self, body):
-		path = self.folder / 'chapter.rtf'
+		path = self.folder / 'document.rtf'
 		path.write_text('{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil Source Serif 4;}{\\f1\\fnil Comic Sans MS;}}\n' + body + '}', encoding='ascii')
 		return rtfimport.import_rtf(path, styles())
 

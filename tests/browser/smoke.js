@@ -8,7 +8,7 @@
 const $ = id => document.getElementById(id)
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const ed = () => window.bookEditor.editor
-const SAMPLE = '5a3b1e00', SEQUEL = '5e9fe100' // the chapters' IDs (serve.py)
+const SAMPLE = '5a3b1e00', SEQUEL = '5e9fe100' // the documents' IDs (serve.py)
 
 // the document's top-level blocks, as one line ("heading1 paragraph … footnotes")
 const top = () => {
@@ -300,13 +300,13 @@ async function run() {
 	await step('save', async () => {
 		await window.bookEditor.save(); await wait(100)
 		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample
-		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
+		const saved = await (await fetch(`/documents/${SAMPLE}/document.html`, { cache: 'no-store' })).text()
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
 		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
 	})
-	// a saved chapter saves itself a moment after the changes stop, and before another chapter is opened
+	// a saved document saves itself a moment after the changes stop, and before another document is opened
 	await step('autosave', async () => {
-		const onDisk = async () => (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
+		const onDisk = async () => (await fetch(`/documents/${SAMPLE}/document.html`, { cache: 'no-store' })).text()
 		const status = () => $('status-file').textContent
 		Object.assign(window.bookEditor.AUTOSAVE, { delay: 200, maxWait: 2000 })
 		const r = { before: status() }
@@ -329,7 +329,7 @@ async function run() {
 		Object.assign(window.bookEditor.AUTOSAVE, { delay: 0, maxWait: 30000 })
 		return r
 	})
-	// Ctrl+S keeps a version of the chapter, with a note; with nothing changed since, there's no new one
+	// Ctrl+S keeps a version of the document, with a note; with nothing changed since, there's no new one
 	await step('saveVersion', async () => {
 		const versions = async () => (await (await fetch(`/api/versions/${SAMPLE}`)).json()).versions.map(v => v.message)
 		const r = { before: await versions() }
@@ -450,7 +450,7 @@ async function run() {
 		r.left = ed().state.selection.from - at
 		return r
 	})
-	// the colors of the sample's senders are its own table: importing another chapter's brings the
+	// the colors of the sample's senders are its own table: importing another document's brings the
 	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document
 	await step('senderImport', async () => {
 		const rows = () => [...document.querySelectorAll('#sender-rows .sender-row')].map(row => [row.children[0].value, row.children[1].value])
@@ -474,7 +474,7 @@ async function run() {
 		r.replaced = window.bookEditor.getSenders()
 		r.emailStyle = document.querySelector('.ProseMirror div.email')?.getAttribute('style')
 		await window.bookEditor.save(); await wait(100)
-		const saved = await (await fetch(`/documents/${SAMPLE}/chapter.html`, { cache: 'no-store' })).text()
+		const saved = await (await fetch(`/documents/${SAMPLE}/document.html`, { cache: 'no-store' })).text()
 		const table = await (await fetch(`/documents/${SAMPLE}/senders.txt`, { cache: 'no-store' })).text()
 		r.inFile = [table, saved.includes('div.email[data-from="bob"] { --sender: #26734d;')]
 		// the sample back as it was, for the steps after

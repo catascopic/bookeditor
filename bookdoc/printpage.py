@@ -53,7 +53,7 @@ def _print_css(page) -> str:
 
 
 def printable_html(document: str, base_dir, styles=None, fallback_title='', print_now=False, senders=()) -> str:
-	"""A saved chapter as a page that stands alone. base_dir is the chapter's folder, senders its
+	"""A saved document as a page that stands alone. base_dir is the document's folder, senders its
 	table of email colors. print_now opens the print dialog once it has loaded."""
 	styles = styles or load_styles()
 	base_dir = Path(base_dir)

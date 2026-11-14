@@ -1,7 +1,8 @@
-"""Saved versions: the documents folder as a Git repository, a commit per version of one chapter."""
+"""Saved versions: the documents folder as a Git repository, a commit per version of one document."""
 import subprocess
 import unittest
 
+import app
 import bookdoc
 from tests.test_app import ServerTest
 
@@ -20,20 +21,20 @@ class Versions(ServerTest):
 		self.a = self.create('A', '<p>One.</p>')
 		self.b = self.create('B', '<p>Other.</p>')
 
-	def version(self, chapter_id, message=''):
-		response = self.client.post(f'/api/version/{chapter_id}', json={'message': message})
+	def version(self, doc_id, message=''):
+		response = self.client.post(f'/api/version/{doc_id}', json={'message': message})
 		self.assertEqual(response.status_code, 200)
 		return response.get_json()
 
-	def listed(self, chapter_id):
-		return self.client.get(f'/api/versions/{chapter_id}').get_json()['versions']
+	def listed(self, doc_id):
+		return self.client.get(f'/api/versions/{doc_id}').get_json()['versions']
 
-	def test_a_version_is_a_commit_of_that_chapter_only(self):
+	def test_a_version_is_a_commit_of_that_document_only(self):
 		saved = self.version(self.a, 'First draft')
 		self.assertFalse(saved['unchanged'])
 		self.assertEqual(saved['version']['message'], 'First draft')
 		self.assertEqual(sorted(git(self.folder, 'ls-files').split()), [
-			'.gitignore', f'{self.a}/chapter.html', f'{self.a}/images/tall.png', f'{self.a}/images/wide.png',
+			'.gitignore', f'{self.a}/document.html', f'{self.a}/images/tall.png', f'{self.a}/images/wide.png',
 			f'{self.a}/name.txt', f'{self.a}/senders.txt'])
 		self.assertEqual(self.listed(self.a), [saved['version']])
 		self.assertEqual(self.listed(self.b), [])  # B has no versions: it wasn't part of A's
@@ -74,14 +75,14 @@ class Versions(ServerTest):
 		self.assertEqual([v['message'] for v in self.listed(self.a)], ['After', 'Before'])
 		self.assertEqual(git(self.folder, 'show', f'HEAD:{self.a}/name.txt'), 'Renamed\n')
 
-	def test_other_chapters_changes_stay_out(self):
+	def test_other_documents_changes_stay_out(self):
 		self.version(self.a)
 		self.version(self.b)
 		self.save(self.b, '<p>Changed, not kept.</p>')
 		self.save(self.a, '<p>Changed and kept.</p>')
 		self.version(self.a)
-		self.assertIn('Other.', git(self.folder, 'show', f'HEAD:{self.b}/chapter.html'))
-		self.assertIn(f'{self.b}/chapter.html', git(self.folder, 'status', '--porcelain'))  # still to be kept, by B
+		self.assertIn('Other.', git(self.folder, 'show', f'HEAD:{self.b}/document.html'))
+		self.assertIn(f'{self.b}/document.html', git(self.folder, 'status', '--porcelain'))  # still to be kept, by B
 
 	def test_reading_a_version(self):
 		self.save(self.a, bookdoc.senders_script([{'name': 'ALICE', 'color': '#b3261e'}]) + '<p>One.</p>')
@@ -95,18 +96,18 @@ class Versions(ServerTest):
 	def test_a_versions_pictures_even_once_gone(self):
 		first = self.version(self.a)['version']
 		(self.folder / self.a / 'images' / 'wide.png').unlink()
-		with self.client.get(f'/chapter/{self.a}/version/{first["id"]}/images/wide.png') as response:
+		with self.client.get(f'/doc/{self.a}/version/{first["id"]}/images/wide.png') as response:
 			self.assertEqual(response.status_code, 200)
 			self.assertEqual(response.mimetype, 'image/png')
-		self.assertEqual(self.client.get(f'/chapter/{self.a}/version/{first["id"]}/images/none.png').status_code, 404)
+		self.assertEqual(self.client.get(f'/doc/{self.a}/version/{first["id"]}/images/none.png').status_code, 404)
 
 	def test_no_such_version(self):
 		first = self.version(self.a)['version']
-		for chapter_id, commit in ((self.b, first['id']), (self.a, '0' * 40), (self.a, 'HEAD'), (self.a, 'abc')):
-			with self.subTest(chapter_id=chapter_id, commit=commit):
-				self.assertEqual(self.client.get(f'/api/version/{chapter_id}/{commit}').status_code, 404)
-				self.assertEqual(self.client.post(f'/api/restore/{chapter_id}/{commit}').status_code, 404)
-		self.assertEqual(self.client.get(f'/chapter/{self.a}/version/{first["id"]}/images/..%2Fname.txt').status_code, 404)
+		for doc_id, commit in ((self.b, first['id']), (self.a, '0' * 40), (self.a, 'HEAD'), (self.a, 'abc')):
+			with self.subTest(doc_id=doc_id, commit=commit):
+				self.assertEqual(self.client.get(f'/api/version/{doc_id}/{commit}').status_code, 404)
+				self.assertEqual(self.client.post(f'/api/restore/{doc_id}/{commit}').status_code, 404)
+		self.assertEqual(self.client.get(f'/doc/{self.a}/version/{first["id"]}/images/..%2Fname.txt').status_code, 404)
 
 	def test_restoring_keeps_the_text_it_replaces(self):
 		self.save(self.a, bookdoc.senders_script([{'name': 'ALICE', 'color': '#b3261e'}]) + '<p>One.</p>')
@@ -133,7 +134,25 @@ class Versions(ServerTest):
 		self.client.post(f'/api/restore/{self.a}/{first["id"]}')
 		self.assertEqual(sorted(p.name for p in (self.folder / self.a / 'images').iterdir()), ['new.png', 'tall.png', 'wide.png'])
 
-	def test_unknown_chapter(self):
+	def test_versions_from_when_the_file_was_chapter_html(self):
+		folder = self.folder / self.a
+		self.version(self.a)  # (to start the repository)
+		(folder / 'document.html').rename(folder / 'chapter.html')  # as it was first called, and saved as a version then
+		git(self.folder, 'add', '--all', '--', self.a)
+		git(self.folder, 'commit', '--quiet', '-m', 'Old name', '--', self.a)
+		app.rename_old_files()
+		old = self.listed(self.a)[0]
+		self.assertEqual(sorted(p.name for p in folder.glob('*.html')), ['document.html'])
+		self.save(self.a, '<p>Newer.</p>')
+		self.assertIn('One.', self.client.get(f'/api/version/{self.a}/{old["id"]}').get_data(as_text=True))
+		compared = self.client.get(f'/api/compare/{self.a}?from={old["id"]}&to=now').get_json()
+		self.assertEqual(compared['summary']['changed'], 1)
+		self.assertEqual(self.client.post(f'/api/restore/{self.a}/{old["id"]}').status_code, 200)
+		self.assertEqual(sorted(p.name for p in folder.glob('*.html')), ['document.html'])  # back under the name it has now
+		self.assertIn('One.', self.file(self.a))
+		self.assertEqual(sorted(git(self.folder, 'ls-files', '--', f'{self.a}/*.html').split()), [f'{self.a}/document.html'])
+
+	def test_unknown_document(self):
 		self.assertEqual(self.client.post('/api/version/0123abcd', json={}).status_code, 404)
 		self.assertEqual(self.client.get('/api/versions/0123abcd').status_code, 404)
 

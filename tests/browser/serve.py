@@ -3,7 +3,7 @@
 	python tests/browser/serve.py [--port 8766]
 
 then open http://127.0.0.1:8766/?smoke in a browser. Each load with ?smoke starts again from a
-fresh documents folder (tests/sample.html, its pictures and a second chapter) and runs smoke.js in the
+fresh documents folder (tests/sample.html, its pictures and a second document) and runs smoke.js in the
 page, which works every part of the editor through its buttons, menus and keys and compares
 what it sees with expected.json. The result shows on the page, and as window.smokeResult.
 
@@ -31,12 +31,12 @@ import app  # noqa: E402  (the editor's server, run here on the test folder)
 import bookdoc  # noqa: E402
 from tests.support import PICTURES, SAMPLE, png  # noqa: E402
 
-# a second chapter, for importing sender colors from: ALICE in another color than the sample's, and BOB
+# a second document, for importing sender colors from: ALICE in another color than the sample's, and BOB
 SEQUEL = (
 	'<script type="application/json" id="senders">[{"name": "ALICE", "color": "#1a5fb4"}, {"name": "BOB", "color": "#26734d"}]</script>\n'
 	'<h1>The Sequel</h1>\n')
 
-# the chapters' IDs, fixed so that the test can name them (see bookdoc/chapters.py)
+# the documents' IDs, fixed so that the test can name them (see bookdoc/documents.py)
 SAMPLE_ID, SEQUEL_ID = '5a3b1e00', '5e9fe100'
 
 EXPECTED = HERE / 'expected.json'
@@ -54,7 +54,7 @@ def _writable_then_again(function, path, error):
 
 def fresh_folder(folder: Path):
 	"""The documents folder as the smoke test expects it: the sample, with its pictures, and the
-	sequel, each a chapter in a folder of its own, and nothing else."""
+	sequel, each a document in a folder of its own, and nothing else."""
 	# (the page being left may still be saving into it as it closes: wait for that to finish)
 	for _ in range(50):
 		shutil.rmtree(folder, onexc=_writable_then_again)
@@ -62,13 +62,13 @@ def fresh_folder(folder: Path):
 			break
 		time.sleep(0.05)
 	folder.mkdir(parents=True)
-	for chapter_id, name, text in ((SAMPLE_ID, 'Sample', SAMPLE), (SEQUEL_ID, 'Sequel', SEQUEL)):
-		(folder / chapter_id / 'images').mkdir(parents=True)
-		if chapter_id == SAMPLE_ID:
+	for doc_id, name, text in ((SAMPLE_ID, 'Sample', SAMPLE), (SEQUEL_ID, 'Sequel', SEQUEL)):
+		(folder / doc_id / 'images').mkdir(parents=True)
+		if doc_id == SAMPLE_ID:
 			for picture, size in PICTURES.items():
-				(folder / chapter_id / 'images' / picture).write_bytes(png(*size))
-		app.write_chapter(folder / chapter_id, text, name)
-		app.write_atomic(folder / chapter_id / app.NAME, name + '\n')
+				(folder / doc_id / 'images' / picture).write_bytes(png(*size))
+		app.write_document(folder / doc_id, text, name)
+		app.write_atomic(folder / doc_id / app.NAME, name + '\n')
 	app.sync_book_css()
 
 

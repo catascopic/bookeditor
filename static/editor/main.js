@@ -1,4 +1,4 @@
-import { $, chapterId, editor, recall, remember, say } from './common.js'
+import { $, docId, editor, recall, remember, say } from './common.js'
 import { showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from './typing.js'
 import { addFootnote } from './footnotes.js'
 import { showImportReport } from './problems.js'
@@ -85,7 +85,7 @@ $('pictures-file').addEventListener('change', async event => {
 	if (files.length) await addPicturesSideBySide(files)
 })
 
-$('senders').addEventListener('click', () => viewing ? say('This is an earlier version, only to read.') : openSenders(chapterId))
+$('senders').addEventListener('click', () => viewing ? say('This is an earlier version, only to read.') : openSenders(docId))
 $('sender-import-from').addEventListener('change', event => showImportChoices(event.target.value))
 $('sender-import-apply').addEventListener('click', applyImport)
 $('sender-add').addEventListener('click', () => {
@@ -167,7 +167,7 @@ $('status-zoom').addEventListener('click', () => applyZoom(1))
 document.addEventListener('keydown', event => {
 	if (!(event.ctrlKey || event.metaKey) || event.altKey) return // (Ctrl+Alt+0 is the Body style)
 	if (event.key.toLowerCase() === 's') {
-		event.preventDefault() // (the chapter saves itself as you go: Ctrl+S keeps a version of it)
+		event.preventDefault() // (the document saves itself as you go: Ctrl+S keeps a version of it)
 		if (!$('version-dialog').open) showVersionDialog()
 	}
 	if (event.key.toLowerCase() === 'o' && !event.shiftKey) {
@@ -194,17 +194,17 @@ window.addEventListener('beforeunload', event => {
 })
 
 applyZoom(recall('zoom') || 1)
-// the chapter the address names (and the version or comparison it names, if any), or else the
+// the document the address names (and the version or comparison it names, if any), or else the
 // one open last time, or the first
 const address = new URLSearchParams(location.search)
-const { chapters } = await listFiles()
-const named = chapters.find(chapter => chapter.id === address.get('chapter'))
+const { documents } = await listFiles()
+const named = documents.find(doc => doc.id === address.get('doc'))
 if (named) {
 	await openFile(named)
 	await showAddress(address)
-} else if (chapters.length) {
-	const last = recall('lastChapter')
-	await openFile(chapters.find(chapter => chapter.id === last) || chapters[0])
+} else if (documents.length) {
+	const last = recall('lastDocument')
+	await openFile(documents.find(doc => doc.id === last) || documents[0])
 } else {
 	await newFile()
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')

@@ -17,10 +17,10 @@
 			<div class="menu-list" role="menu" hidden>
 				<button role="menuitem" id="new" title="A new, empty document. Give it a name to save it.">New</button>
 				<button role="menuitem" id="open" title="Open another document from the folder">Open…<kbd>Ctrl+O</kbd></button>
-				<button role="menuitem" id="save-version" title="Keep this chapter as it is now, with a note, to come back to later. (It saves itself as you go.)">Save version…<kbd>Ctrl+S</kbd></button>
-				<button role="menuitem" id="history" title="The versions of this chapter you've saved: read one as it was, and bring it back if you like">History…</button>
+				<button role="menuitem" id="save-version" title="Keep this document as it is now, with a note, to come back to later. (It saves itself as you go.)">Save version…<kbd>Ctrl+S</kbd></button>
+				<button role="menuitem" id="history" title="The versions of this document you've saved: read one as it was, and bring it back if you like">History…</button>
 				<hr>
-				<button role="menuitem" id="import" title="Bring in an RTF chapter and check it against the book's styles">Import RTF…</button>
+				<button role="menuitem" id="import" title="Bring in an RTF document and check it against the book's styles">Import RTF…</button>
 				<hr>
 				<button role="menuitem" id="print" title="The document on US Letter pages, as it looks here. In the print dialog, choose Save as PDF for a PDF.">Print / Save as PDF…<kbd>Ctrl+P</kbd></button>
 				<button role="menuitem" data-export="html" title="A web page that stands alone (its fonts and pictures inside it), printable as it looks here">Export HTML…</button>
@@ -95,7 +95,7 @@
 	<main>
 		<div id="version-banner" hidden>
 			<span id="version-banner-text"></span>
-			<button type="button" id="version-restore" class="primary" title="Make this the chapter's text again. The text as it is now is kept as a version first, so nothing is lost.">Restore this version</button>
+			<button type="button" id="version-restore" class="primary" title="Make this the document's text again. The text as it is now is kept as a version first, so nothing is lost.">Restore this version</button>
 			<button type="button" id="version-compare" title="What has changed since this version, word by word">Compare with the current text</button>
 			<button type="button" id="version-back">Back to the current text</button>
 		</div>
@@ -145,11 +145,11 @@
 <dialog id="senders-dialog">
 	<form method="dialog">
 		<h2>Email senders</h2>
-		<p class="hint">An email takes the color of the sender named in its From line. Capitals don't matter. These colors belong to this document: to match another chapter, import its colors below.</p>
+		<p class="hint">An email takes the color of the sender named in its From line. Capitals don't matter. These colors belong to this document: to match another document, import its colors below.</p>
 		<div id="sender-rows"></div>
 		<button type="button" id="sender-add">Add sender</button>
 		<div class="sender-import">
-			<select id="sender-import-from" aria-label="Import colors from another chapter"></select>
+			<select id="sender-import-from" aria-label="Import colors from another document"></select>
 			<div id="sender-import-rows"></div>
 			<button type="button" id="sender-import-apply" hidden>Add the ticked ones</button>
 		</div>
@@ -173,7 +173,7 @@
 <dialog id="version-dialog">
 	<form method="dialog">
 		<h2>Save version</h2>
-		<p class="hint">Keeps this chapter as it is now, so you can come back to it later. Other chapters aren't affected.</p>
+		<p class="hint">Keeps this document as it is now, so you can come back to it later. Other documents aren't affected.</p>
 		<label class="field">Note (optional)
 			<input type="text" id="version-message" maxlength="200" placeholder="For example: first full draft">
 		</label>

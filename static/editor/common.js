@@ -11,15 +11,15 @@ export function setEditor(value) {
 	editor = value
 }
 
-// The open chapter's ID (see bookdoc/chapters.py). A new chapter is given one straight away, so
+// The open document's ID (see bookdoc/documents.py). A new document is given one straight away, so
 // pictures added to it have a folder to go in before it is saved.
-export let chapterId = null
+export let docId = null
 
-export function setChapterId(value) {
-	chapterId = value
+export function setDocId(value) {
+	docId = value
 }
 
-// Where the editor shows a picture from: a chapter's file calls its pictures "images/<file>",
+// Where the editor shows a picture from: a document's file calls its pictures "images/<file>",
 // meaning its own folder's.
 // An earlier version on show (see history.js) has its pictures as they were in it.
 export let pictureVersion = null
@@ -28,8 +28,8 @@ export function setPictureVersion(value) {
 	pictureVersion = value
 }
 
-export const pictureUrl = src => (!chapterId || !/^images\//.test(src) ? src
-	: pictureVersion ? `/chapter/${chapterId}/version/${pictureVersion}/${src}` : `/chapter/${chapterId}/${src}`)
+export const pictureUrl = src => (!docId || !/^images\//.test(src) ? src
+	: pictureVersion ? `/doc/${docId}/version/${pictureVersion}/${src}` : `/doc/${docId}/${src}`)
 
 // When a version was saved, as people read it: "Nov 13, 2026, 3:42 PM".
 export const formatWhen = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })

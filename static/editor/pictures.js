@@ -1,7 +1,7 @@
 import { Node } from '@tiptap/core'
 import { Plugin, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { $, api, chapterId, editor, newBlockRange, say } from './common.js'
+import { $, api, docId, editor, newBlockRange, say } from './common.js'
 import { columnInches, layOutRow, learnRatio, ratioOf, sameHeightWidths, setRowWidths } from './picture-layout.js'
 import { figureView } from './picture-view.js'
 
@@ -167,10 +167,10 @@ export const Figure = Node.create({
 	},
 })
 
-// A picture file stored in the open chapter's folder; its src, or null (and a message) if it can't be.
+// A picture file stored in the open document's folder; its src, or null (and a message) if it can't be.
 async function uploadPicture(file) {
 	try {
-		const response = await api('POST', `/api/image?chapter=${chapterId}&name=${encodeURIComponent(file.name || 'picture')}`, file)
+		const response = await api('POST', `/api/image?doc=${docId}&name=${encodeURIComponent(file.name || 'picture')}`, file)
 		return (await response.json()).src
 	} catch (error) {
 		say(error.status === 415 ? 'Only PNG and JPEG pictures can be used' : `Could not add picture: ${error.message}`, true)

@@ -1,5 +1,5 @@
 """The look of every block type as CSS: the editor's (/styles.css) and book.css, which the
-editor writes beside the chapters so they read the same opened from disk.
+editor writes beside the documents so they read the same opened from disk.
 """
 from .styles import column_width, load_styles, sender_key, text_color_on
 
@@ -191,7 +191,7 @@ def sender_rules(senders) -> str:
 
 
 def book_css(styles=None) -> str:
-	"""The stylesheet saved next to the chapters, for reading them in a browser."""
+	"""The stylesheet saved next to the documents, for reading them in a browser."""
 	styles = styles or load_styles()
 	return (
 		_BOOK_CSS_BASE % {'width': column_width(styles), 'margin': styles['page']['margin_in']}

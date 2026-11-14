@@ -1,15 +1,15 @@
 """The book's documents: the saved HTML (the master copy), and everything made from it.
 
-	chapters    the documents folder: a folder per chapter, by ID; its name and sender colors
-	versions    each chapter's saved versions: the documents folder is a Git repository
-	compare     two versions of a chapter compared word by word
-	format      a chapter's file format (see its description there): HTML -> blocks -> HTML
+	documents    the documents folder: a folder per document, by ID; its name and sender colors
+	versions    each document's saved versions: the documents folder is a Git repository
+	compare     two versions of a document compared word by word
+	format      a document's file format (see its description there): HTML -> blocks -> HTML
 	typography  quotes, edge spaces and hyphens, as text is written out
 	styles      styles.json, and the old folder-wide senders.json (read only to migrate old files)
 	pictures    pictures in the documents folder, and rows of them
 	export      the layout the RTF and .docx exports share
 	rtf, docx   those exports
-	css         the editor's CSS, and book.css for reading chapters from disk
+	css         the editor's CSS, and book.css for reading documents from disk
 	printpage   the page to print or save as PDF
 
 Everything used from outside is here, so `import bookdoc` is all that is needed.
@@ -20,7 +20,7 @@ from .pictures import image_info, load_picture, picture_width, row_widths, store
 from .format import (
 	BOOK_CSS, BOOK_CSS_HREF, DOC_FORMAT, UnknownContent, blocks_to_html, body_of, document_html, editor_text, footnote_numbers,
 	parse_document, parse_html, senders_of, senders_script, wrap_document)
-from . import chapters, compare, versions
+from . import documents, compare, versions
 from .rtf import html_to_rtf, to_rtf
 from .docx import DOCX_TYPE, html_to_docx, to_docx
 from .css import book_css, to_css

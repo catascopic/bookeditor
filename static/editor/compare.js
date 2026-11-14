@@ -1,9 +1,9 @@
-import { $, api, chapterId, formatWhen, say, setUrl } from './common.js'
+import { $, api, docId, formatWhen, say, setUrl } from './common.js'
 import { noteOf, saveNow } from './documents.js'
 
 // ---------------------------------------------------------------- comparing versions
 //
-// Two versions of the open chapter, or a version and the text as it is now, compared word by
+// Two versions of the open document, or a version and the text as it is now, compared word by
 // word by the server (see bookdoc/compare.py) and shown in place of the page, as tracked
 // changes are: what was put in underlined in green, what was taken out struck through in red.
 // Long stretches of unchanged paragraphs are folded away. Formatting changes don't show: only
@@ -20,7 +20,7 @@ export async function showComparison(older, newer = null) {
 	let result
 	try {
 		const query = `from=${older ? older.id : 'now'}&to=${newer ? newer.id : 'now'}`
-		result = await (await api('GET', `/api/compare/${chapterId}?${query}`)).json()
+		result = await (await api('GET', `/api/compare/${docId}?${query}`)).json()
 	} catch (error) {
 		say(`Could not compare: ${error.message}`, true)
 		return false

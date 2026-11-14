@@ -1,6 +1,6 @@
-"""Two versions of a chapter compared, word by word, as tracked changes would show them.
+"""Two versions of a document compared, word by word, as tracked changes would show them.
 
-The chapters are compared as text, in reading order: each heading, paragraph, box line, caption
+The documents are compared as text, in reading order: each heading, paragraph, box line, caption
 and footnote is one paragraph here (formatting such as bold or italic is left out: only the
 words count). First the paragraphs of the two are lined up, so that one added, removed or moved
 doesn't throw out the rest; then each pair of paragraphs that changed is compared word by word.
@@ -20,7 +20,7 @@ SIMILAR = 0.5  # how alike two paragraphs must be (difflib's ratio) to be shown 
 
 
 def paragraphs(blocks) -> list[tuple[str, str]]:
-	"""The text of a chapter's blocks, one (label, text) a paragraph, in reading order."""
+	"""The text of a document's blocks, one (label, text) a paragraph, in reading order."""
 	numbers = footnote_numbers(blocks)
 
 	def text(runs):

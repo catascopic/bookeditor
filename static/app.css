@@ -331,7 +331,7 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 #open-list button.current { font-weight: 600; }
 #open-list .empty { padding: 6px 10px; color: var(--muted); }
 
-/* ---- history: the versions of a chapter, and one of them on show */
+/* ---- history: the versions of a document, and one of them on show */
 
 #history-list { max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
 #history-list li { display: flex; align-items: center; gap: 10px; padding-left: 10px; }

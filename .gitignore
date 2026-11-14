@@ -1,5 +1,5 @@
 __pycache__/
 *.tmp
 .idea/
-# the chapters: a Git repository of their own (see bookdoc/versions.py), not part of the editor
+# the documents: a Git repository of their own (see bookdoc/versions.py), not part of the editor
 documents/

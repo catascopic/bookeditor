@@ -6,9 +6,9 @@ import { $, api, editor, say } from './common.js'
 // ---------------------------------------------------------------- email sender colors
 //
 // The senders and their colors are a table in the document itself (see the top of
-// bookdoc/format.py), so a chapter looks the same wherever it is opened and in any past
+// bookdoc/format.py), so a document looks the same wherever it is opened and in any past
 // version. An email is colored by looking its From line up in that table. To keep the
-// colors the same from one chapter to the next, a chapter can import another's table.
+// colors the same from one document to the next, a document can import another's table.
 
 let senders = [] // the open document's table: [{ name, color }]
 
@@ -121,21 +121,21 @@ export function saveSenders() {
 	editor.view.dispatch(editor.state.tr) // redraw the emails in their new colors
 }
 
-// ---- importing the colors of another chapter
+// ---- importing the colors of another document
 
 const dialogRows = () => [...document.querySelectorAll('#sender-rows .sender-row')]
 
-// the other chapters of the folder, to choose from
+// the other documents of the folder, to choose from
 async function fillImportChoices(current) {
 	const choose = $('sender-import-from')
-	choose.replaceChildren(new Option('Import colors from another chapter…', ''))
+	choose.replaceChildren(new Option('Import colors from another document…', ''))
 	try {
-		const { chapters } = await (await api('GET', '/api/files')).json()
-		for (const chapter of chapters) if (chapter.id !== current) choose.append(new Option(chapter.name, chapter.id))
+		const { documents } = await (await api('GET', '/api/files')).json()
+		for (const doc of documents) if (doc.id !== current) choose.append(new Option(doc.name, doc.id))
 	} catch { /* no list: the choice stays empty */ }
 }
 
-// Each sender of the chosen chapter beside what the dialog has now: new ones are ticked to be
+// Each sender of the chosen document beside what the dialog has now: new ones are ticked to be
 // added; ones whose color differs are left unticked, to replace the color here only if asked.
 export async function showImportChoices(id) {
 	const box = $('sender-import-rows')
@@ -171,7 +171,7 @@ export async function showImportChoices(id) {
 		box.append(line)
 		offered++
 	}
-	if (!offered) box.textContent = theirs.length ? 'This chapter already has all of these colors.' : 'That chapter has no sender colors.'
+	if (!offered) box.textContent = theirs.length ? 'This document already has all of these colors.' : 'That document has no sender colors.'
 	$('sender-import-apply').hidden = !offered
 }
 

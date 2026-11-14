@@ -28,15 +28,15 @@ the two share an ID (any short string). The numbers written into the file are on
 reading it in a browser: the editor renumbers on every change, and the RTF export numbers
 the markers in the order they appear. In blocks, a marker is the run (ID, {'fnref'}).
 
-A chapter is a folder of its own (see chapters.py): this file is its chapter.html, and its
+A document is a folder of its own (see documents.py): this file is its document.html, and its
 pictures are in the images folder beside it. The <head> links to ../book.css, which the
-editor writes into the documents folder, so a chapter opened straight from disk in a browser
+editor writes into the documents folder, so a document opened straight from disk in a browser
 looks the way it does in the editor. Every save reads the editor's blocks and writes the
 whole file afresh (blocks_to_html), so each file is in this one form; the <head>, data-from
 and a row's layout are worked out again each time. A save holding anything else is refused
 rather than have it lost.
 
-The email colors are the chapter's own, kept in senders.txt beside it (see chapters.py).
+The email colors are the document's own, kept in senders.txt beside it (see documents.py).
 From them, on every save, the <head> is given the rules that color the emails, so the file
 still looks right opened on its own:
         <style id="sender-colors">body div.email[data-from="alice"] { --sender: …; }</style>
@@ -44,7 +44,7 @@ An email takes the color of the sender whose name is its From line (capitals and
 aside). Between the editor and the server the table travels with the blocks, as data ahead
 of them that is never run:
         <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
-(A file written before chapters had folders may hold that <script> in its <head>, or have
+(A file written before documents had folders may hold that <script> in its <head>, or have
 no table at all, its colors then being the folder's senders.json: see senders_of.)
 
 A body paragraph may carry data-note="…": a note from the RTF importer about a paragraph
@@ -276,7 +276,7 @@ def senders_script(senders) -> str:
 
 
 def senders_of(document: str, base_dir=None) -> list[dict]:
-	"""The sender table of a file from before chapters had folders: the one in its <head>, or
+	"""The sender table of a file from before documents had folders: the one in its <head>, or
 	for a file with none, the entries of the folder's old senders.json (in base_dir) for the
 	senders it uses."""
 	blocks, senders = parse_document(document)
@@ -410,11 +410,11 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 
 # ---------------------------------------------------------------- the file on disk
 
-DOC_FORMAT = 2  # 2: a chapter is a folder, its colors in senders.txt
+DOC_FORMAT = 2  # 2: a document is a folder, its colors in senders.txt
 
 
 BOOK_CSS = 'book.css'
-BOOK_CSS_HREF = '../book.css'  # from a chapter's folder
+BOOK_CSS_HREF = '../book.css'  # from a document's folder
 
 
 _BODY = re.compile(r'<body[^>]*>(.*)</body>', re.DOTALL | re.IGNORECASE)
@@ -436,7 +436,7 @@ def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=N
 
 def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None, senders=()) -> str:
 	"""A complete HTML file for a document's blocks, titled after its chapter header if it has
-	one. base_dir is the chapter's folder, where its pictures are (for rows of them). senders is
+	one. base_dir is the document's folder, where its pictures are (for rows of them). senders is
 	its table of email colors."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
 	title = next((' '.join(_plain(block['runs']).split()) for block in blocks if block['type'] == 'chapter'), '') or fallback_title

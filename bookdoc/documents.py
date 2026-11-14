@@ -1,14 +1,14 @@
-"""The documents folder: one folder per chapter, named by an ID that never changes.
+"""The documents folder: one folder per document, named by an ID that never changes.
 
 	<documents>/
-		book.css            written by the editor (see css.py), shared by every chapter
-		<id>/               eight hex digits, given when the chapter is first saved
-			chapter.html    the chapter itself (see format.py)
+		book.css            written by the editor (see css.py), shared by every document
+		<id>/               eight hex digits, given when the document is first saved
+			document.html    the document itself (see format.py)
 			name.txt        its name, as the editor shows it: one line
 			senders.txt     the colors of its email senders (see below)
-			images/         its pictures, which chapter.html refers to as images/<file>
+			images/         its pictures, which document.html refers to as images/<file>
 
-A chapter's name is only for showing: renaming it rewrites name.txt and nothing moves, so
+A document's name is only for showing: renaming it rewrites name.txt and nothing moves, so
 its history (and anything else that knows it by its ID) is never broken by a rename.
 
 senders.txt has one sender a line, the color first and the name after it, as written in
@@ -28,13 +28,14 @@ from pathlib import Path
 
 from .styles import clean_senders
 
-CHAPTER_FILE = 'chapter.html'
+DOCUMENT_FILE = 'document.html'
+OLD_DOCUMENT_FILE = 'chapter.html'  # its name at first (see rename_old_files in app.py, and versions.py)
 NAME_FILE = 'name.txt'
 SENDERS_TEXT = 'senders.txt'
 IMAGES = 'images'
 
 ID_RE = re.compile(r'^[0-9a-f]{8}$')
-NAME_RE = re.compile(r'^[\w\- .()]+$')  # a chapter's name: what can be a file name everywhere
+NAME_RE = re.compile(r'^[\w\- .()]+$')  # a document's name: what can be a file name everywhere
 
 
 def is_id(value) -> bool:
@@ -42,17 +43,17 @@ def is_id(value) -> bool:
 
 
 def new_id(root) -> str:
-	"""An ID no chapter in the folder has (nor any folder there)."""
+	"""An ID no document in the folder has (nor any folder there)."""
 	while True:
-		chapter_id = secrets.token_hex(4)
-		if not (Path(root) / chapter_id).exists():
-			return chapter_id
+		doc_id = secrets.token_hex(4)
+		if not (Path(root) / doc_id).exists():
+			return doc_id
 
 
-def chapter_folder(root, chapter_id) -> Path:
-	if not is_id(chapter_id):
-		raise ValueError(f'not a chapter ID: {chapter_id!r}')
-	return Path(root) / chapter_id
+def document_folder(root, doc_id) -> Path:
+	if not is_id(doc_id):
+		raise ValueError(f'not a document ID: {doc_id!r}')
+	return Path(root) / doc_id
 
 
 def read_name(folder) -> str:
@@ -63,20 +64,20 @@ def read_name(folder) -> str:
 	return name or Path(folder).name
 
 
-def list_chapters(root) -> list[dict]:
-	"""Every chapter in the folder, by name: [{'id', 'name'}]. A folder without a chapter.html
-	(pictures added to a chapter that was never saved) isn't one."""
-	chapters = [
+def list_documents(root) -> list[dict]:
+	"""Every document in the folder, by name: [{'id', 'name'}]. A folder without a document.html
+	(pictures added to a document that was never saved) isn't one."""
+	documents = [
 		{'id': folder.name, 'name': read_name(folder)}
 		for folder in Path(root).iterdir()
-		if folder.is_dir() and is_id(folder.name) and (folder / CHAPTER_FILE).is_file()]
-	return sorted(chapters, key=lambda chapter: (chapter['name'].casefold(), chapter['id']))
+		if folder.is_dir() and is_id(folder.name) and (folder / DOCUMENT_FILE).is_file()]
+	return sorted(documents, key=lambda document: (document['name'].casefold(), document['id']))
 
 
 def find_by_name(root, name, but=None):
-	"""The ID of the chapter called name (capitals aside), other than but, or None."""
+	"""The ID of the document called name (capitals aside), other than but, or None."""
 	wanted = name.strip().casefold()
-	return next((c['id'] for c in list_chapters(root) if c['name'].casefold() == wanted and c['id'] != but), None)
+	return next((c['id'] for c in list_documents(root) if c['name'].casefold() == wanted and c['id'] != but), None)
 
 
 # ---------------------------------------------------------------- senders.txt

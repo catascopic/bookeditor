@@ -1,10 +1,10 @@
-import { $, api, chapterId, formatWhen, say } from './common.js'
+import { $, api, docId, formatWhen, say } from './common.js'
 import { currentName, noteOf } from './documents.js'
 import { goToComparison, goToVersion } from './routes.js'
 
 // ---------------------------------------------------------------- history
 //
-// History (File menu): the versions of the open chapter saved with Save version (Ctrl+S),
+// History (File menu): the versions of the open document saved with Save version (Ctrl+S),
 // newest first (see bookdoc/versions.py). Choosing one shows it in the editor, only to read,
 // with a banner to restore it or go back to the current text (showVersion in documents.js).
 
@@ -12,7 +12,7 @@ export async function showHistory() {
 	if (currentName === null) return say('This document has no versions yet: give it a name, then save one (Ctrl+S).')
 	let versions
 	try {
-		versions = (await (await api('GET', `/api/versions/${chapterId}`)).json()).versions
+		versions = (await (await api('GET', `/api/versions/${docId}`)).json()).versions
 	} catch (error) {
 		return say(`Could not read the history: ${error.message}`, true)
 	}

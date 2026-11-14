@@ -1,6 +1,6 @@
 import { Editor } from '@tiptap/core'
 import { StarterKit } from '@tiptap/starter-kit'
-import { $, api, chapterId, editor, formatWhen, remember, say, setChapterId, setEditor, setPictureVersion, setUrl } from './common.js'
+import { $, api, docId, editor, formatWhen, remember, say, setDocId, setEditor, setPictureVersion, setUrl } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
 import { BoxEdges, Email, Journal, emailField } from './boxes.js'
@@ -11,21 +11,21 @@ import { Figure, FigureRow, addPicture, pictureFiles } from './pictures.js'
 import { refreshToolbar } from './toolbar.js'
 
 // The open document: its editor, and the File menu (new, open, save, rename, print, export,
-// import). Built-in TipTap pieces cover paragraph (body), heading 1/2 (chapter/section),
+// import). Built-in TipTap pieces cover paragraph (body), heading 1/2 (document/section),
 // horizontal rule (dinkus), code block, bold, italic and inline code; the rest of the
 // document's shapes are defined in the other modules.
 
-export let currentName = null // the open chapter's name, or null for a new one not yet named and saved
+export let currentName = null // the open document's name, or null for a new one not yet named and saved
 export let dirty = false // whether there are changes not yet on disk
-export let viewing = null // an earlier version of the chapter on show, read-only ({ id, date, message }), if any
+export let viewing = null // an earlier version of the document on show, read-only ({ id, date, message }), if any
 
-// The editor for a chapter: its text as it is, or given version, an earlier one only to read.
+// The editor for a document: its text as it is, or given version, an earlier one only to read.
 function createEditor(html, version = null) {
 	if (editor) editor.destroy()
 	$('compare-view').hidden = true // (a comparison on show was of what this replaces)
 	document.body.classList.remove('comparing')
 	viewing = version
-	setUrl({ chapter: currentName !== null ? chapterId : null, version: version?.id ?? null, compare: null })
+	setUrl({ doc: currentName !== null ? docId : null, version: version?.id ?? null, compare: null })
 	setPictureVersion(version?.id ?? null)
 	document.body.classList.toggle('viewing-version', Boolean(version))
 	$('version-banner').hidden = !version
@@ -106,7 +106,7 @@ function createEditor(html, version = null) {
 			refreshProblems()
 		},
 	}))
-	// The chapter goes in once the editor is built. Given to it as its content, the chapter would
+	// The document goes in once the editor is built. Given to it as its content, the document would
 	// first be drawn without the picture view, and each picture fetched from a path that isn't there.
 	editor.chain().setMeta('addToHistory', false).setContent(html, false).focus('start').run()
 	// number the footnotes of the document as loaded (not an edit: it can't be undone, and isn't unsaved)
@@ -123,16 +123,16 @@ function createEditor(html, version = null) {
 
 // ---- saving
 //
-// A chapter saves itself: AUTOSAVE.delay after the last change, or if the changes don't stop,
+// A document saves itself: AUTOSAVE.delay after the last change, or if the changes don't stop,
 // AUTOSAVE.maxWait after the first one not yet saved. It is also saved straight away before
-// another chapter is opened, and when the page is hidden (another tab, the window minimized)
-// or closed. A new chapter is saved once it has a name. Save (Ctrl+S) saves straight away.
+// another document is opened, and when the page is hidden (another tab, the window minimized)
+// or closed. A new document is saved once it has a name. Save (Ctrl+S) saves straight away.
 //
 // Changes are counted rather than just noted, so that typing while a save is on its way to the
 // server is never taken to be in it: a save covers the changes made before it was sent.
 
 export const AUTOSAVE = { delay: 2000, maxWait: 30000, retry: 10000 } // ms; a delay of 0 turns it off (the smoke test does)
-let edits = 0 // changes made to the open chapter since it was opened
+let edits = 0 // changes made to the open document since it was opened
 let savedEdits = 0 // how many of them are on disk
 let firstUnsaved = null // when the first change not yet saved was made
 let timer = null // the autosave waiting to happen, if any
@@ -154,7 +154,7 @@ function refreshDirty() {
 	showStatus()
 }
 
-// The status bar: the chapter's name, and whether it is saved.
+// The status bar: the document's name, and whether it is saved.
 export function showStatus() {
 	$('status-file').textContent = currentName === null
 		? 'Not saved yet: give it a name'
@@ -177,29 +177,29 @@ async function autosaveNow() {
 	clearTimeout(timer)
 	timer = null
 	if (currentName === null || !dirty) return
-	if (await writeChapter()) {
+	if (await writeDocument()) {
 		if (dirty) scheduleAutosave() // changes made while it was saving
 	} else if (failed?.status !== 400 && AUTOSAVE.delay) {
 		timer = setTimeout(autosaveNow, AUTOSAVE.retry) // the server may be back by then; a refusal waits for the next change
 	}
 }
 
-// Write the open chapter (a saved one) to disk: one save at a time, then whatever is still unsaved.
-async function writeChapter() {
+// Write the open document (a saved one) to disk: one save at a time, then whatever is still unsaved.
+async function writeDocument() {
 	while (saving) await saving.catch(() => {})
-	if (!dirty || viewing) return true // (an earlier version on show is never written over the chapter)
-	const id = chapterId, sent = edits
+	if (!dirty || viewing) return true // (an earlier version on show is never written over the document)
+	const id = docId, sent = edits
 	saving = api('PUT', `/api/doc/${id}`, withSenders(editor.getHTML()))
 	showStatus()
 	try {
 		await saving
-		if (id === chapterId) {
+		if (id === docId) {
 			savedEdits = Math.max(savedEdits, sent)
 			failed = null
 		}
 		return true
 	} catch (error) {
-		if (id === chapterId) {
+		if (id === docId) {
 			failed = error
 			say(`Could not save ${currentName}: ${error.message}. ` +
 				(error.status === 400 ? 'Your changes are still here; it will try again after the next one.' : 'It will try again shortly.'), true)
@@ -207,24 +207,24 @@ async function writeChapter() {
 		return false
 	} finally {
 		saving = null
-		if (id === chapterId) refreshDirty()
+		if (id === docId) refreshDirty()
 	}
 }
 
-// Put the chapter's latest changes on disk now (before comparing it with a version, say).
+// Put the document's latest changes on disk now (before comparing it with a version, say).
 export async function saveNow() {
 	clearTimeout(timer)
 	timer = null
-	return currentName === null || writeChapter()
+	return currentName === null || writeDocument()
 }
 
-// Before the editor leaves this chapter for another: save it, and say whether to go on.
+// Before the editor leaves this document for another: save it, and say whether to go on.
 async function readyToLeave() {
 	clearTimeout(timer)
 	timer = null
 	if (!dirty) return true
 	if (currentName === null) return confirm("This document has no name yet, so it isn't saved. Discard it?")
-	if (await writeChapter()) return true
+	if (await writeDocument()) return true
 	return confirm(`${currentName} could not be saved (${failed?.message}). Leave it anyway, and lose the latest changes?`)
 }
 
@@ -242,17 +242,17 @@ export function saveOnClosing() {
 	const text = withSenders(editor.getHTML())
 	if (new Blob([text]).size > 60000) return true
 	const sent = edits
-	fetch(`/api/doc/${chapterId}`, { method: 'PUT', body: text, keepalive: true })
+	fetch(`/api/doc/${docId}`, { method: 'PUT', body: text, keepalive: true })
 		.then(response => { if (response.ok) savedEdits = Math.max(savedEdits, sent) }, () => {})
 	return false
 }
 
 export async function listFiles() {
-	return (await api('GET', '/api/files')).json() // { chapters: [{ id, name }], folder }
+	return (await api('GET', '/api/files')).json() // { documents: [{ id, name }], folder }
 }
 
-// A new chapter's ID, from the server (which writes nothing until the chapter is saved).
-async function newChapterId() {
+// A new document's ID, from the server (which writes nothing until the document is saved).
+async function newDocId() {
 	return (await (await api('POST', '/api/new')).json()).id
 }
 
@@ -260,18 +260,18 @@ export async function openFile({ id, name }) {
 	const { senders, html } = splitSenders(await (await api('GET', `/api/doc/${id}`)).text())
 	setSenders(senders)
 	showImportReport(null)
-	setChapterId(id)
+	setDocId(id)
 	currentName = name
 	$('doc-name').value = name
 	createEditor(html)
-	remember('lastChapter', id)
+	remember('lastDocument', id)
 	say(`Opened ${name}`)
 }
 
 // ---- the name field (top left): the document's name, edited in place
 //
-// A saved chapter's name is only for showing: renaming it moves nothing (its folder is named by
-// its ID). A new chapter isn't saved until it has a name: giving it one saves it, and so does
+// A saved document's name is only for showing: renaming it moves nothing (its folder is named by
+// its ID). A new document isn't saved until it has a name: giving it one saves it, and so does
 // Save once it has one.
 
 const NAME_OK = /^[\w\- .()]+$/
@@ -297,7 +297,7 @@ export async function commitName() {
 	const old = displayName()
 	if (name === old || !nameIsUsable(name)) return (field.value = old)
 	try {
-		await api('POST', `/api/rename/${chapterId}?to=${encodeURIComponent(name)}`)
+		await api('POST', `/api/rename/${docId}?to=${encodeURIComponent(name)}`)
 	} catch (error) {
 		say(error.status === 409 ? `There is already a document called \u201c${name}\u201d.` : `Could not rename: ${error.message}`, true)
 		field.value = old
@@ -315,15 +315,15 @@ export async function save() {
 	if (currentName === null) return saveNew()
 	clearTimeout(timer)
 	timer = null
-	const saved = await writeChapter()
+	const saved = await writeDocument()
 	if (saved) say(`Saved ${new Date().toLocaleTimeString()}`)
 	return saved
 }
 
 // ---- versions (Save version, Ctrl+S)
 //
-// A version is the chapter as it is on disk, kept with a note: the chapter is saved first, then
-// the server commits its folder (see bookdoc/versions.py). A new chapter needs a name first.
+// A version is the document as it is on disk, kept with a note: the document is saved first, then
+// the server commits its folder (see bookdoc/versions.py). A new document needs a name first.
 
 export async function showVersionDialog() {
 	if (!editor) return
@@ -338,9 +338,9 @@ export async function saveVersion() {
 	const message = $('version-message').value.trim()
 	clearTimeout(timer)
 	timer = null
-	if (!(await writeChapter())) return false
+	if (!(await writeDocument())) return false
 	try {
-		const result = await (await api('POST', `/api/version/${chapterId}`, JSON.stringify({ message }))).json()
+		const result = await (await api('POST', `/api/version/${docId}`, JSON.stringify({ message }))).json()
 		say(result.unchanged
 			? 'Nothing has changed since the last version, so there was no new one to save.'
 			: `Saved a version of ${currentName}` + (message ? `: \u201c${result.version.message}\u201d` : ''))
@@ -355,15 +355,15 @@ export async function saveVersion() {
 export const noteOf = (version, before = '', after = '') =>
 	version.message && version.message !== 'Saved version' ? before + version.message + after : ''
 
-// Show an earlier version of the open chapter in place of its text, only to read. The text as it
+// Show an earlier version of the open document in place of its text, only to read. The text as it
 // is now is saved first: it is what comes back with Back to the current text.
 export async function showVersion(version) {
 	clearTimeout(timer)
 	timer = null
-	if (!viewing && !(await writeChapter())) return false
+	if (!viewing && !(await writeDocument())) return false
 	let text
 	try {
-		text = await (await api('GET', `/api/version/${chapterId}/${version.id}`)).text()
+		text = await (await api('GET', `/api/version/${docId}/${version.id}`)).text()
 	} catch (error) {
 		say(`Could not open that version: ${error.message}`, true)
 		return false
@@ -376,21 +376,21 @@ export async function showVersion(version) {
 }
 
 export async function leaveVersion() {
-	await openFile({ id: chapterId, name: currentName })
+	await openFile({ id: docId, name: currentName })
 }
 
-// Make the version on show the chapter's text again (the server keeps the text as it was as a
+// Make the version on show the document's text again (the server keeps the text as it was as a
 // version first, so nothing is lost), and carry on editing it.
 export async function restoreVersion() {
 	const version = viewing
 	if (!version) return false
 	try {
-		await api('POST', `/api/restore/${chapterId}/${version.id}`)
+		await api('POST', `/api/restore/${docId}/${version.id}`)
 	} catch (error) {
 		say(`Could not restore that version: ${error.message}`, true)
 		return false
 	}
-	await openFile({ id: chapterId, name: currentName })
+	await openFile({ id: docId, name: currentName })
 	say(`Restored the version of ${formatWhen(version.date)}. The text as it was before is kept in History.`)
 	return true
 }
@@ -407,7 +407,7 @@ export async function printDocument() {
 	const view = window.open('about:blank', '_blank')
 	if (!(await save())) return view?.close()
 	if (!view) return say('The print view was blocked. Allow pop-ups for this page, then try again.', true)
-	view.location = `/print/${chapterId}`
+	view.location = `/print/${docId}`
 	say('Print view opened. To make a PDF, choose Save as PDF in the print dialog.')
 }
 
@@ -440,7 +440,7 @@ export async function exportAs(format) {
 	}
 	if (!(await save())) return
 	try {
-		const file = await (await api('POST', `/api/export/${chapterId}?format=${format}`)).blob()
+		const file = await (await api('POST', `/api/export/${docId}?format=${format}`)).blob()
 		if (target) {
 			const writer = await target.createWritable()
 			await writer.write(file)
@@ -468,7 +468,7 @@ async function saveNew() {
 	}
 	if (!nameIsUsable(name)) return field.focus(), false
 	try {
-		await api('PUT', `/api/doc/${chapterId}?new=1&name=${encodeURIComponent(name)}`, withSenders(editor.getHTML()))
+		await api('PUT', `/api/doc/${docId}?new=1&name=${encodeURIComponent(name)}`, withSenders(editor.getHTML()))
 	} catch (error) {
 		say(error.status === 409
 			? `There is already a document called \u201c${name}\u201d. Choose another name.`
@@ -479,18 +479,18 @@ async function saveNew() {
 	}
 	currentName = name
 	field.value = name
-	remember('lastChapter', chapterId)
-	setUrl({ chapter: chapterId })
+	remember('lastDocument', docId)
+	setUrl({ doc: docId })
 	setDirty(false)
 	say(`Saved as ${name}. From now on it saves itself as you go.`)
 	return true
 }
 
 // New: an empty document straight away, "Untitled" until it is given a name (which saves it).
-// It starts with the sender colors of the document that was open, so a new chapter matches it.
+// It starts with the sender colors of the document that was open, so a new document matches it.
 export async function newFile() {
 	if (!(await readyToLeave())) return
-	setChapterId(await newChapterId())
+	setDocId(await newDocId())
 	currentName = null
 	showImportReport(null)
 	$('doc-name').value = ''
@@ -501,22 +501,22 @@ export async function newFile() {
 
 // Open: the documents in the folder, with a box to narrow them down by name.
 export async function showOpenDialog() {
-	const { chapters, folder } = await listFiles()
+	const { documents, folder } = await listFiles()
 	const fill = () => {
 		const wanted = $('open-filter').value.trim().toLowerCase()
-		const shown = chapters.filter(chapter => chapter.name.toLowerCase().includes(wanted))
-		$('open-list').replaceChildren(...shown.map((chapter, index) => {
+		const shown = documents.filter(doc => doc.name.toLowerCase().includes(wanted))
+		$('open-list').replaceChildren(...shown.map((doc, index) => {
 			const button = Object.assign(document.createElement('button'), {
-				type: 'button', textContent: chapter.name,
-				className: (currentName !== null && chapter.id === chapterId ? 'current ' : '') + (index === 0 && wanted ? 'first' : ''),
+				type: 'button', textContent: doc.name,
+				className: (currentName !== null && doc.id === docId ? 'current ' : '') + (index === 0 && wanted ? 'first' : ''),
 			})
-			button.addEventListener('click', () => chooseFile(chapter))
+			button.addEventListener('click', () => chooseFile(doc))
 			const item = document.createElement('li')
 			item.append(button)
 			return item
 		}))
 		if (!shown.length) {
-			const item = Object.assign(document.createElement('li'), { className: 'empty', textContent: chapters.length ? 'No document has that in its name.' : 'No documents yet.' })
+			const item = Object.assign(document.createElement('li'), { className: 'empty', textContent: documents.length ? 'No document has that in its name.' : 'No documents yet.' })
 			$('open-list').append(item)
 		}
 		return shown
@@ -535,28 +535,28 @@ export async function showOpenDialog() {
 	$('open-filter').focus()
 }
 
-export async function chooseFile(chapter) {
+export async function chooseFile(doc) {
 	$('open-dialog').close()
-	if (currentName !== null && chapter.id === chapterId) return editor?.view.focus()
+	if (currentName !== null && doc.id === docId) return editor?.view.focus()
 	if (!(await readyToLeave())) return
-	await openFile(chapter)
+	await openFile(doc)
 }
 
-// Import RTF: the chapter read into the editor's blocks by the server, with its report (see
+// Import RTF: the document read into the editor's blocks by the server, with its report (see
 // problems.js). Not on disk until saved, under the RTF's name unless it is changed first.
 export async function importRtf(file) {
 	if (!(await readyToLeave())) return
 	const name = file.name.replace(/\.rtf$/i, '')
 	let result, id
 	try {
-		id = await newChapterId() // its pictures go in the folder of the chapter it is to become
-		result = await (await api('POST', `/api/import?chapter=${id}&name=${encodeURIComponent(name)}`, file)).json()
+		id = await newDocId() // its pictures go in the folder of the document it is to become
+		result = await (await api('POST', `/api/import?doc=${id}&name=${encodeURIComponent(name)}`, file)).json()
 	} catch (error) {
 		return say(`Could not import ${file.name}: ${error.message}`, true)
 	}
-	setChapterId(id)
+	setDocId(id)
 	currentName = null
-	setSenders([]) // an imported chapter starts with no colors: import them from a chapter that has them
+	setSenders([]) // an imported document starts with no colors: import them from a document that has them
 	$('doc-name').value = name
 	createEditor(result.html)
 	setDirty(true)

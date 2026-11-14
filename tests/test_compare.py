@@ -1,4 +1,4 @@
-"""Comparing two versions of a chapter, word by word."""
+"""Comparing two versions of a document, word by word."""
 import unittest
 
 import bookdoc
@@ -66,7 +66,7 @@ class Compare(unittest.TestCase):
 
 
 class CompareVersions(ServerTest):
-	"""Through the server: two versions, or one and the chapter as it is now."""
+	"""Through the server: two versions, or one and the document as it is now."""
 
 	def setUp(self):
 		if not bookdoc.versions.git_installed():
@@ -74,8 +74,8 @@ class CompareVersions(ServerTest):
 		super().setUp()
 		self.a = self.create('A', '<p>One.</p>')
 
-	def version(self, chapter_id, message=''):
-		return self.client.post(f'/api/version/{chapter_id}', json={'message': message}).get_json()
+	def version(self, doc_id, message=''):
+		return self.client.post(f'/api/version/{doc_id}', json={'message': message}).get_json()
 
 	def compared(self, which, to='now'):
 		response = self.client.get(f'/api/compare/{self.a}?from={which}&to={to}')

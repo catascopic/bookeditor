@@ -104,7 +104,7 @@ class SavedFile(unittest.TestCase):
 
 	def test_complete_page_linking_book_css(self):
 		self.assertTrue(self.saved.startswith('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'))
-		self.assertIn('<link rel="stylesheet" href="../book.css">', self.saved)  # the chapter is in a folder of its own
+		self.assertIn('<link rel="stylesheet" href="../book.css">', self.saved)  # the document is in a folder of its own
 		self.assertNotIn('<script', self.saved)  # its colors are in senders.txt beside it
 		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.saved)
 		self.assertTrue(self.saved.endswith('</body>\n</html>\n'))
