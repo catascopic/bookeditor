@@ -1,6 +1,6 @@
 import { Editor } from '@tiptap/core'
 import { StarterKit } from '@tiptap/starter-kit'
-import { $, api, chapterId, editor, formatWhen, remember, say, setChapterId, setEditor, setPictureVersion } from './common.js'
+import { $, api, chapterId, editor, formatWhen, remember, say, setChapterId, setEditor, setPictureVersion, setUrl } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
 import { BoxEdges, Email, Journal, emailField } from './boxes.js'
@@ -25,6 +25,7 @@ function createEditor(html, version = null) {
 	$('compare-view').hidden = true // (a comparison on show was of what this replaces)
 	document.body.classList.remove('comparing')
 	viewing = version
+	setUrl({ chapter: currentName !== null ? chapterId : null, version: version?.id ?? null, compare: null })
 	setPictureVersion(version?.id ?? null)
 	document.body.classList.toggle('viewing-version', Boolean(version))
 	$('version-banner').hidden = !version
@@ -479,6 +480,7 @@ async function saveNew() {
 	currentName = name
 	field.value = name
 	remember('lastChapter', chapterId)
+	setUrl({ chapter: chapterId })
 	setDirty(false)
 	say(`Saved as ${name}. From now on it saves itself as you go.`)
 	return true
@@ -533,7 +535,7 @@ export async function showOpenDialog() {
 	$('open-filter').focus()
 }
 
-async function chooseFile(chapter) {
+export async function chooseFile(chapter) {
 	$('open-dialog').close()
 	if (currentName !== null && chapter.id === chapterId) return editor?.view.focus()
 	if (!(await readyToLeave())) return

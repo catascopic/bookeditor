@@ -334,8 +334,9 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 /* ---- history: the versions of a chapter, and one of them on show */
 
 #history-list { max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
-#history-list li { display: flex; align-items: center; }
-#history-list input { margin: 0 0 0 10px; }
+#history-list li { display: flex; align-items: center; gap: 10px; padding-left: 10px; }
+/* (its focus ring kept clear of the row beside it, which is highlighted on its own) */
+#history-list input { flex: none; margin: 0; outline-offset: 2px; }
 #history-list button { display: block; flex: 1; min-width: 0; padding: 6px 10px; text-align: left; border: 0; border-radius: 0; background: none; }
 #history-list button:hover { background: var(--accent-soft); }
 #history-list .when { font-weight: 600; }

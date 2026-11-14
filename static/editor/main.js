@@ -8,7 +8,8 @@ import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, s
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
 import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog, leaveVersion, restoreVersion, viewing } from './documents.js'
 import { showHistory } from './history.js'
-import { closeComparison, showComparison } from './compare.js'
+import { closeComparison } from './compare.js'
+import { goBack, goToComparison, showAddress } from './routes.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -112,10 +113,10 @@ $('save-version').addEventListener('click', showVersionDialog)
 $('version-cancel').addEventListener('click', () => $('version-dialog').close())
 $('history').addEventListener('click', showHistory)
 $('history-close').addEventListener('click', () => $('history-dialog').close())
-$('version-back').addEventListener('click', leaveVersion)
+$('version-back').addEventListener('click', () => goBack(['version', 'compare'], leaveVersion))
 $('version-restore').addEventListener('click', restoreVersion)
-$('version-compare').addEventListener('click', () => showComparison(viewing))
-$('compare-close').addEventListener('click', closeComparison)
+$('version-compare').addEventListener('click', () => goToComparison(viewing))
+$('compare-close').addEventListener('click', () => goBack(['compare'], closeComparison))
 $('version-save').addEventListener('click', saveVersion) // (also Enter in the note: the form's own button)
 $('print').addEventListener('click', printDocument)
 for (const item of document.querySelectorAll('[data-export]')) {
@@ -193,13 +194,21 @@ window.addEventListener('beforeunload', event => {
 })
 
 applyZoom(recall('zoom') || 1)
+// the chapter the address names (and the version or comparison it names, if any), or else the
+// one open last time, or the first
+const address = new URLSearchParams(location.search)
 const { chapters } = await listFiles()
-if (chapters.length) {
+const named = chapters.find(chapter => chapter.id === address.get('chapter'))
+if (named) {
+	await openFile(named)
+	await showAddress(address)
+} else if (chapters.length) {
 	const last = recall('lastChapter')
 	await openFile(chapters.find(chapter => chapter.id === last) || chapters[0])
 } else {
 	await newFile()
 	say('No documents yet. Start writing, and give this one a name (top left) to save it.')
 }
+window.addEventListener('popstate', () => showAddress())
 // for the browser smoke test (tests/browser/smoke.js), and handy in the browser console
 window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders, AUTOSAVE, save }

@@ -61,6 +61,22 @@ export async function api(method, url, body) {
 	return response
 }
 
+// The page's address says where the editor is (see routes.js). setUrl changes it in place, for
+// the place the editor is now (a value of null takes that part out); pushUrl first makes a new
+// entry in the browser's history, for going somewhere new, so that Back comes back here.
+export function setUrl(changes) {
+	const url = new URL(location.href)
+	for (const [key, value] of Object.entries(changes)) {
+		if (value == null) url.searchParams.delete(key)
+		else url.searchParams.set(key, value)
+	}
+	if (url.href !== location.href) history.replaceState(history.state, '', url)
+}
+
+export function pushUrl() {
+	history.pushState({ from: location.search }, '', location.href)
+}
+
 // localStorage is only a convenience; the app works without it
 export function remember(key, value) {
 	try { localStorage.setItem(key, value) } catch {}

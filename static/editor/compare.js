@@ -1,4 +1,4 @@
-import { $, api, chapterId, formatWhen, say } from './common.js'
+import { $, api, chapterId, formatWhen, say, setUrl } from './common.js'
 import { noteOf, saveNow } from './documents.js'
 
 // ---------------------------------------------------------------- comparing versions
@@ -14,14 +14,16 @@ const CONTEXT = 1 // unchanged paragraphs kept in sight either side of a change
 const describe = version => version ? `the version of ${formatWhen(version.date)}${noteOf(version, ' (\u201c', '\u201d)')}` : 'the text now'
 
 // Compare older with newer: each a version ({ id, date, message }), or null for the text now.
+// Whether it could be shown.
 export async function showComparison(older, newer = null) {
-	if (!newer && !(await saveNow())) return
+	if (!newer && !(await saveNow())) return false
 	let result
 	try {
 		const query = `from=${older ? older.id : 'now'}&to=${newer ? newer.id : 'now'}`
 		result = await (await api('GET', `/api/compare/${chapterId}?${query}`)).json()
 	} catch (error) {
-		return say(`Could not compare: ${error.message}`, true)
+		say(`Could not compare: ${error.message}`, true)
+		return false
 	}
 	$('compare-title').textContent = `From ${describe(older)} to ${describe(newer)}`
 	const { changed, added, removed, words_added: plus, words_removed: minus } = result.summary
@@ -32,11 +34,14 @@ export async function showComparison(older, newer = null) {
 	$('compare-view').hidden = false
 	document.body.classList.add('comparing')
 	$('compare-view').scrollIntoView()
+	setUrl({ compare: `${older?.id ?? 'now'}..${newer?.id ?? 'now'}` })
+	return true
 }
 
 export function closeComparison() {
 	$('compare-view').hidden = true
 	document.body.classList.remove('comparing')
+	setUrl({ compare: null })
 }
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`

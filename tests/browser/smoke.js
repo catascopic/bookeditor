@@ -388,7 +388,7 @@ async function run() {
 			$('compare-summary').textContent, shown()]
 		document.querySelector('#compare-page .unchanged').click()
 		r.unfolded = $('compare-page').children.length
-		$('compare-close').click()
+		$('compare-close').click(); await wait(800)
 		r.closed = [$('compare-view').hidden, getComputedStyle(document.querySelector('main > .page')).display !== 'none']
 		$('history').click(); await wait(400)
 		ticks()[2].click(); ticks()[0].click()
@@ -399,9 +399,41 @@ async function run() {
 		document.querySelectorAll('#history-list li button')[1].click(); await wait(800)
 		$('version-compare').click(); await wait(800)
 		r.fromBanner = [dates($('compare-title').textContent), $('compare-summary').textContent, getComputedStyle($('version-banner')).display]
-		$('compare-close').click()
+		$('compare-close').click(); await wait(800)
 		r.backToVersion = [!$('version-banner').hidden, getComputedStyle($('version-banner')).display !== 'none']
 		$('version-back').click(); await wait(800)
+		return r
+	})
+	// a version and a comparison are places of their own: in the address, with Back and Forward
+	await step('navigation', async () => {
+		const where = () => { // the address, without the smoke test's own parts
+			const address = new URLSearchParams(location.search)
+			address.delete('smoke'); address.delete('record')
+			return address.toString().replace(/[0-9a-f]{40}/g, 'HASH')
+		}
+		const state = () => [where(), viewingVersion(), !$('compare-view').hidden]
+		const viewingVersion = () => document.body.classList.contains('viewing-version')
+		const go = async direction => { history[direction](); await wait(900) }
+		const r = { start: state() }
+		$('history').click(); await wait(400)
+		document.querySelector('#history-list input').click()
+		$('history-compare').click(); await wait(900)
+		r.compared = state()
+		await go('back'); r.back = state()
+		await go('forward'); r.forward = state()
+		$('compare-close').click(); await wait(900)
+		r.closed = state()
+		$('history').click(); await wait(400)
+		document.querySelector('#history-list li button').click(); await wait(900)
+		r.version = state()
+		await go('back'); r.versionBack = [...state(), ed().isEditable]
+		await go('forward'); r.versionForward = state()
+		$('version-compare').click(); await wait(900)
+		r.versionCompared = state()
+		$('compare-close').click(); await wait(900)
+		r.versionCompareClosed = state()
+		$('version-back').click(); await wait(900)
+		r.current = [...state(), ed().isEditable]
 		return r
 	})
 	// the colors of the sample's senders are its own table: importing another chapter's brings the

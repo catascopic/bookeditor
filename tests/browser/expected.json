@@ -437,6 +437,65 @@
 			true
 		]
 	},
+	"navigation": {
+		"start": [
+			"chapter=5a3b1e00",
+			false,
+			false
+		],
+		"compared": [
+			"chapter=5a3b1e00&compare=HASH..now",
+			false,
+			true
+		],
+		"back": [
+			"chapter=5a3b1e00",
+			false,
+			false
+		],
+		"forward": [
+			"chapter=5a3b1e00&compare=HASH..now",
+			false,
+			true
+		],
+		"closed": [
+			"chapter=5a3b1e00",
+			false,
+			false
+		],
+		"version": [
+			"chapter=5a3b1e00&version=HASH",
+			true,
+			false
+		],
+		"versionBack": [
+			"chapter=5a3b1e00",
+			false,
+			false,
+			true
+		],
+		"versionForward": [
+			"chapter=5a3b1e00&version=HASH",
+			true,
+			false
+		],
+		"versionCompared": [
+			"chapter=5a3b1e00&version=HASH&compare=HASH..now",
+			true,
+			true
+		],
+		"versionCompareClosed": [
+			"chapter=5a3b1e00&version=HASH",
+			true,
+			false
+		],
+		"current": [
+			"chapter=5a3b1e00",
+			false,
+			false,
+			true
+		]
+	},
 	"senderImport": {
 		"choices": [
 			"Import colors from another chapter…",

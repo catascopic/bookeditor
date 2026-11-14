@@ -1,6 +1,6 @@
 import { $, api, chapterId, formatWhen, say } from './common.js'
-import { currentName, noteOf, showVersion } from './documents.js'
-import { showComparison } from './compare.js'
+import { currentName, noteOf } from './documents.js'
+import { goToComparison, goToVersion } from './routes.js'
 
 // ---------------------------------------------------------------- history
 //
@@ -24,7 +24,7 @@ export async function showHistory() {
 			Object.assign(document.createElement('span'), { className: 'note', textContent: noteOf(version) }))
 		button.addEventListener('click', () => {
 			$('history-dialog').close()
-			showVersion(version)
+			goToVersion(version)
 		})
 		// ticked to compare: one (with the text now) or two (with each other)
 		const tick = Object.assign(document.createElement('input'), { type: 'checkbox', title: 'Compare' })
@@ -47,7 +47,7 @@ export async function showHistory() {
 	$('history-compare').onclick = () => {
 		const [older, newer] = [...ticked].sort((a, b) => versions.indexOf(b) - versions.indexOf(a)) // (the list is newest first)
 		$('history-dialog').close()
-		showComparison(older, newer ?? null)
+		goToComparison(older, newer ?? null)
 	}
 	if (!versions.length) {
 		$('history-list').append(Object.assign(document.createElement('li'), {
