@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
@@ -238,6 +239,58 @@ def save_version(chapter_id):
 def list_versions(chapter_id):
 	"""A chapter's versions, newest first."""
 	return jsonify(versions=bookdoc.versions.versions(docs_dir, saved_chapter(chapter_id).name))
+
+
+@app.errorhandler(bookdoc.versions.NoSuchVersion)
+def no_such_version(error):
+	return jsonify(error='There is no such version of this chapter.'), 404
+
+
+@app.get('/api/version/<chapter_id>/<commit>')
+def read_version(chapter_id, commit):
+	"""A version of a chapter, as the editor is given a chapter (its sender table, then its blocks)."""
+	folder = saved_chapter(chapter_id)
+	html = bookdoc.versions.version_file(docs_dir, folder.name, commit, CHAPTER).decode('utf-8')
+	try:
+		senders = chapters.parse_senders(bookdoc.versions.version_file(docs_dir, folder.name, commit, SENDERS).decode('utf-8'))
+	except bookdoc.versions.NoSuchVersion:
+		senders = []
+	return Response(bookdoc.editor_text(html, senders), mimetype='text/plain')
+
+
+@app.get('/chapter/<chapter_id>/version/<commit>/images/<name>')
+def read_version_image(chapter_id, commit, name):
+	"""A picture as it was in a version (it may not be in the chapter's folder any more)."""
+	if not bookdoc.pictures.IMAGE_SRC_RE.match(f'{chapters.IMAGES}/{name}'):
+		abort(404)
+	data = bookdoc.versions.version_file(docs_dir, saved_chapter(chapter_id).name, commit, f'{chapters.IMAGES}/{name}')
+	info = bookdoc.image_info(data)
+	return Response(data, mimetype='image/png' if info and info[0] == 'png' else 'image/jpeg')
+
+
+def readable_time(iso: str) -> str:
+	"""A version's time as the editor shows it: "Nov 13, 2026, 7:14 PM"."""
+	when = datetime.fromisoformat(iso)
+	return f"{when:%b} {when.day}, {when.year}, {when.hour % 12 or 12}:{when:%M} {'AM' if when.hour < 12 else 'PM'}"
+
+
+@app.post('/api/restore/<chapter_id>/<commit>')
+def restore_version(chapter_id, commit):
+	"""Make an earlier version the chapter's text again. The text as it was is kept as a version
+	first (if it isn't one already), and the restored text is kept as a new version after, so
+	restoring loses nothing and can itself be undone by restoring."""
+	folder = saved_chapter(chapter_id)
+	listed = {version['id']: version for version in bookdoc.versions.versions(docs_dir, folder.name)}
+	if commit not in listed:
+		raise bookdoc.versions.NoSuchVersion(commit)
+	old = listed[commit]
+	kept = bookdoc.versions.save_version(docs_dir, folder.name, 'Before restoring an earlier version')
+	bookdoc.versions.restore_files(docs_dir, folder.name, commit)
+	write_chapter(folder, chapter_text(folder), chapters.read_name(folder))  # its title and color rules as they are now
+	when = readable_time(old['date'])
+	note = '' if old['message'] == 'Saved version' else f': {old["message"]}'
+	restored = bookdoc.versions.save_version(docs_dir, folder.name, f'Restored the version of {when}{note}')
+	return jsonify(restored=restored, kept=kept)
 
 
 @app.get('/documents/<path:name>')

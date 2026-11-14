@@ -6,7 +6,8 @@ import { applyMark, applyStyle } from './styles.js'
 import { insert } from './boxes.js'
 import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, senderRow, showImportChoices } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
-import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog } from './documents.js'
+import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog, leaveVersion, restoreVersion, viewing } from './documents.js'
+import { showHistory } from './history.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -82,7 +83,7 @@ $('pictures-file').addEventListener('change', async event => {
 	if (files.length) await addPicturesSideBySide(files)
 })
 
-$('senders').addEventListener('click', () => openSenders(chapterId))
+$('senders').addEventListener('click', () => viewing ? say('This is an earlier version, only to read.') : openSenders(chapterId))
 $('sender-import-from').addEventListener('change', event => showImportChoices(event.target.value))
 $('sender-import-apply').addEventListener('click', applyImport)
 $('sender-add').addEventListener('click', () => {
@@ -108,6 +109,10 @@ $('import-report-close').addEventListener('click', () => showImportReport(null))
 
 $('save-version').addEventListener('click', showVersionDialog)
 $('version-cancel').addEventListener('click', () => $('version-dialog').close())
+$('history').addEventListener('click', showHistory)
+$('history-close').addEventListener('click', () => $('history-dialog').close())
+$('version-back').addEventListener('click', leaveVersion)
+$('version-restore').addEventListener('click', restoreVersion)
 $('version-save').addEventListener('click', saveVersion) // (also Enter in the note: the form's own button)
 $('print').addEventListener('click', printDocument)
 for (const item of document.querySelectorAll('[data-export]')) {

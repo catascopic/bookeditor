@@ -21,7 +21,18 @@ export function setChapterId(value) {
 
 // Where the editor shows a picture from: a chapter's file calls its pictures "images/<file>",
 // meaning its own folder's.
-export const pictureUrl = src => (chapterId && /^images\//.test(src) ? `/chapter/${chapterId}/${src}` : src)
+// An earlier version on show (see history.js) has its pictures as they were in it.
+export let pictureVersion = null
+
+export function setPictureVersion(value) {
+	pictureVersion = value
+}
+
+export const pictureUrl = src => (!chapterId || !/^images\//.test(src) ? src
+	: pictureVersion ? `/chapter/${chapterId}/version/${pictureVersion}/${src}` : `/chapter/${chapterId}/${src}`)
+
+// When a version was saved, as people read it: "Nov 13, 2026, 3:42 PM".
+export const formatWhen = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 // Where a new block (a box, a picture) goes: in place of the empty paragraph the cursor is in,
 // or else below the block the cursor is in. The range it takes: { from, to }, empty to insert.

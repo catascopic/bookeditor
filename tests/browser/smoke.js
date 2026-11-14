@@ -346,6 +346,33 @@ async function run() {
 		r.again = [$('status-message').textContent, await versions()]
 		return r
 	})
+	// History: an earlier version read as it was (nothing done to it is saved), then back, or restored
+	await step('history', async () => {
+		const dates = text => text.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2}\s?[AP]M/g, 'DATE').replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, 'DATE')
+		const text = () => ed().state.doc.textContent
+		const pick = async () => { $('history').click(); await wait(400); document.querySelector('#history-list button').click(); await wait(600) }
+		cursor('The last paragraph', 0); typeText('Changed. ')
+		await window.bookEditor.save()
+		const r = {}
+		$('history').click(); await wait(400)
+		r.listed = [...document.querySelectorAll('#history-list li')].map(li => dates(li.textContent))
+		$('history-close').click()
+		await pick()
+		r.viewing = [!$('version-banner').hidden, dates($('version-banner-text').textContent), dates($('status-file').textContent),
+			ed().isEditable, text().includes('Changed.'), document.body.classList.contains('viewing-version')]
+		ed().commands.insertContent('Not saved. ')
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })); await wait(100)
+		r.changeIgnored = [document.title.startsWith('•'), $('version-dialog').open, $('status-message').textContent]
+		$('version-back').click(); await wait(600)
+		r.back = [$('version-banner').hidden, text().includes('Changed.'), text().includes('Not saved.'), ed().isEditable]
+		await pick()
+		$('version-restore').click() // (two versions to keep, which can take a moment)
+		for (let t = 0; t < 10000 && !$('version-banner').hidden; t += 50) await wait(50)
+		await wait(200)
+		r.restored = [$('version-banner').hidden, text().includes('Changed.'), dates($('status-message').textContent),
+			(await (await fetch(`/api/versions/${SAMPLE}`)).json()).versions.map(v => dates(v.message))]
+		return r
+	})
 	// the colors of the sample's senders are its own table: importing another chapter's brings the
 	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document
 	await step('senderImport', async () => {

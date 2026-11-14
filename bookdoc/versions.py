@@ -9,12 +9,13 @@ Git does the work; this runs it (it must be installed, as `git`, for there to be
 repository is made the first time it is needed. Its .gitignore leaves out what isn't the
 chapters' own: book.css (written by the editor), exports, the backup of the old layout.
 """
+import re
 import shutil
 import subprocess
 import threading
 from pathlib import Path
 
-from .chapters import is_id
+from .chapters import CHAPTER_FILE, NAME_FILE, is_id
 
 GITIGNORE = '''\
 # Written by the book editor. Its versions are of the chapters: one folder each.
@@ -115,3 +116,47 @@ def versions(root, chapter_id, limit=None) -> list[dict]:
 		return []
 	records = [record.strip('\n') for record in result.stdout.split(_RECORD)]
 	return [dict(zip(('id', 'date', 'message'), record.split(_FIELD))) for record in records if record]
+
+
+# ---------------------------------------------------------------- one version: reading, restoring
+
+COMMIT_RE = re.compile(r'^[0-9a-f]{40}$')
+
+
+class NoSuchVersion(LookupError):
+	"""That commit isn't one of the chapter's versions, or hasn't the file asked for."""
+
+
+def _check(chapter_id, commit):
+	if not is_id(chapter_id) or not COMMIT_RE.match(commit or ''):
+		raise NoSuchVersion(f'{chapter_id}@{commit}')
+
+
+def version_file(root, chapter_id, commit, path) -> bytes:
+	"""A file of the chapter's folder (path inside it, as "images/x.png") as it was in that version."""
+	_check(chapter_id, commit)
+	if not (Path(root) / '.git').exists() or '..' in path.split('/'):
+		raise NoSuchVersion(path)
+	with _lock:
+		try:
+			result = subprocess.run(
+				['git', 'show', f'{commit}:{chapter_id}/{path}'], cwd=root, capture_output=True,
+				creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+		except FileNotFoundError:
+			raise VersionsUnavailable('Git is not installed.') from None
+	if result.returncode:
+		raise NoSuchVersion(path)
+	return result.stdout
+
+
+def restore_files(root, chapter_id, commit):
+	"""Put the chapter's text, sender colors and pictures back as they were in that version. Its
+	name stays as it is now, and pictures added since stay too (a picture no longer used is
+	harmless). Nothing is committed: see app.py, which keeps a version before and after."""
+	_check(chapter_id, commit)
+	with _lock:
+		listed = _git(root, 'ls-tree', '-r', '--name-only', commit, '--', f'{chapter_id}/', check=False)
+		paths = [p for p in listed.stdout.splitlines() if p != f'{chapter_id}/{NAME_FILE}']
+		if listed.returncode or f'{chapter_id}/{CHAPTER_FILE}' not in paths:
+			raise NoSuchVersion(f'{chapter_id}@{commit}')
+		_git(root, 'checkout', commit, '--', *paths)

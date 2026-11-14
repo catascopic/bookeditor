@@ -83,6 +83,56 @@ class Versions(ServerTest):
 		self.assertIn('Other.', git(self.folder, 'show', f'HEAD:{self.b}/chapter.html'))
 		self.assertIn(f'{self.b}/chapter.html', git(self.folder, 'status', '--porcelain'))  # still to be kept, by B
 
+	def test_reading_a_version(self):
+		self.save(self.a, bookdoc.senders_script([{'name': 'ALICE', 'color': '#b3261e'}]) + '<p>One.</p>')
+		first = self.version(self.a, 'One')['version']
+		self.save(self.a, bookdoc.senders_script([{'name': 'Bob', 'color': '#123456'}]) + '<p>Two.</p>')
+		self.version(self.a, 'Two')
+		old = self.client.get(f'/api/version/{self.a}/{first["id"]}').get_data(as_text=True)
+		self.assertEqual(bookdoc.parse_document(old), (
+			[{'type': 'body', 'runs': [('One.', frozenset())]}], [{'name': 'ALICE', 'color': '#b3261e'}]))  # its colors too
+
+	def test_a_versions_pictures_even_once_gone(self):
+		first = self.version(self.a)['version']
+		(self.folder / self.a / 'images' / 'wide.png').unlink()
+		with self.client.get(f'/chapter/{self.a}/version/{first["id"]}/images/wide.png') as response:
+			self.assertEqual(response.status_code, 200)
+			self.assertEqual(response.mimetype, 'image/png')
+		self.assertEqual(self.client.get(f'/chapter/{self.a}/version/{first["id"]}/images/none.png').status_code, 404)
+
+	def test_no_such_version(self):
+		first = self.version(self.a)['version']
+		for chapter_id, commit in ((self.b, first['id']), (self.a, '0' * 40), (self.a, 'HEAD'), (self.a, 'abc')):
+			with self.subTest(chapter_id=chapter_id, commit=commit):
+				self.assertEqual(self.client.get(f'/api/version/{chapter_id}/{commit}').status_code, 404)
+				self.assertEqual(self.client.post(f'/api/restore/{chapter_id}/{commit}').status_code, 404)
+		self.assertEqual(self.client.get(f'/chapter/{self.a}/version/{first["id"]}/images/..%2Fname.txt').status_code, 404)
+
+	def test_restoring_keeps_the_text_it_replaces(self):
+		self.save(self.a, bookdoc.senders_script([{'name': 'ALICE', 'color': '#b3261e'}]) + '<p>One.</p>')
+		first = self.version(self.a, 'One')['version']
+		self.client.post(f'/api/rename/{self.a}?to=Renamed')
+		self.save(self.a, bookdoc.senders_script([{'name': 'Bob', 'color': '#123456'}]) + '<p>Not kept as a version.</p>')
+		result = self.client.post(f'/api/restore/{self.a}/{first["id"]}').get_json()
+		self.assertIn('One.', self.file(self.a))
+		self.assertEqual(self.file(self.a, 'senders.txt'), '#b3261e  ALICE\n')
+		self.assertEqual(self.file(self.a, 'name.txt'), 'Renamed\n')  # the name it has now
+		self.assertIn('<title>Renamed</title>', self.file(self.a))
+		messages = [v['message'] for v in self.listed(self.a)]
+		self.assertEqual(messages[1:], ['Before restoring an earlier version', 'One'])
+		self.assertRegex(messages[0], r'^Restored the version of [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M: One$')
+		self.assertEqual(result['restored']['message'], messages[0])
+		before = self.client.get(f'/api/version/{self.a}/{result["kept"]["id"]}').get_data(as_text=True)
+		self.assertIn('Not kept as a version.', before)  # so restoring can be undone, by restoring that
+		self.assertEqual(git(self.folder, 'status', '--porcelain', '--', self.a), '')
+
+	def test_restoring_brings_back_pictures_and_keeps_new_ones(self):
+		first = self.version(self.a)['version']
+		(self.folder / self.a / 'images' / 'wide.png').unlink()
+		(self.folder / self.a / 'images' / 'new.png').write_bytes(b'not used')
+		self.client.post(f'/api/restore/{self.a}/{first["id"]}')
+		self.assertEqual(sorted(p.name for p in (self.folder / self.a / 'images').iterdir()), ['new.png', 'tall.png', 'wide.png'])
+
 	def test_unknown_chapter(self):
 		self.assertEqual(self.client.post('/api/version/0123abcd', json={}).status_code, 404)
 		self.assertEqual(self.client.get('/api/versions/0123abcd').status_code, 404)

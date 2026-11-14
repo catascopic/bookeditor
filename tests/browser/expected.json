@@ -350,6 +350,40 @@
 			]
 		]
 	},
+	"history": {
+		"listed": [
+			"DATEFirst draft"
+		],
+		"viewing": [
+			true,
+			"The version of DATE: “First draft”. Only to read.",
+			"Sample · the version of DATE",
+			false,
+			false,
+			true
+		],
+		"changeIgnored": [
+			false,
+			false,
+			"This is an earlier version, only to read. Go back to the current text to save a version of it."
+		],
+		"back": [
+			true,
+			true,
+			false,
+			true
+		],
+		"restored": [
+			true,
+			false,
+			"Restored the version of DATE. The text as it was before is kept in History.",
+			[
+				"Restored the version of DATE: First draft",
+				"Before restoring an earlier version",
+				"First draft"
+			]
+		]
+	},
 	"senderImport": {
 		"choices": [
 			"Import colors from another chapter…",

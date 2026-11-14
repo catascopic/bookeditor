@@ -1,6 +1,6 @@
 import { Editor } from '@tiptap/core'
 import { StarterKit } from '@tiptap/starter-kit'
-import { $, api, chapterId, editor, remember, say, setChapterId, setEditor } from './common.js'
+import { $, api, chapterId, editor, formatWhen, remember, say, setChapterId, setEditor, setPictureVersion } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
 import { BoxEdges, Email, Journal, emailField } from './boxes.js'
@@ -17,9 +17,16 @@ import { refreshToolbar } from './toolbar.js'
 
 export let currentName = null // the open chapter's name, or null for a new one not yet named and saved
 export let dirty = false // whether there are changes not yet on disk
+export let viewing = null // an earlier version of the chapter on show, read-only ({ id, date, message }), if any
 
-function createEditor(html) {
+// The editor for a chapter: its text as it is, or given version, an earlier one only to read.
+function createEditor(html, version = null) {
 	if (editor) editor.destroy()
+	viewing = version
+	setPictureVersion(version?.id ?? null)
+	document.body.classList.toggle('viewing-version', Boolean(version))
+	$('version-banner').hidden = !version
+	if (version) $('version-banner-text').textContent = `The version of ${formatWhen(version.date)}${noteOf(version, ': \u201c', '\u201d')}. Only to read.`
 	// A fresh editor per document, so Undo can never reach back into the previous one.
 	setEditor(new Editor({
 		element: $('editor'),
@@ -89,6 +96,7 @@ function createEditor(html) {
 				return true
 			},
 		},
+		editable: !version,
 		onUpdate: () => setDirty(true),
 		onTransaction: () => {
 			refreshToolbar()
@@ -130,6 +138,7 @@ let failed = null // why the last save failed, until one works
 
 // Note a change (true), or that everything is saved (false), and show it.
 export function setDirty(changed) {
+	if (changed && viewing) return // (nothing done to an earlier version on show is saved)
 	if (changed) edits++
 	else savedEdits = edits
 	refreshDirty()
@@ -146,6 +155,7 @@ function refreshDirty() {
 export function showStatus() {
 	$('status-file').textContent = currentName === null
 		? 'Not saved yet: give it a name'
+		: viewing ? `${currentName} \u00b7 the version of ${formatWhen(viewing.date)}`
 		: currentName + (failed && dirty ? ' \u00b7 Not saved' : saving || dirty ? ' \u00b7 Saving\u2026' : ' \u00b7 All changes saved')
 	$('status-file').classList.toggle('error', Boolean(failed && dirty))
 	document.title = (dirty ? '\u2022 ' : '') + (displayName() || 'Untitled')
@@ -174,7 +184,7 @@ async function autosaveNow() {
 // Write the open chapter (a saved one) to disk: one save at a time, then whatever is still unsaved.
 async function writeChapter() {
 	while (saving) await saving.catch(() => {})
-	if (!dirty) return true
+	if (!dirty || viewing) return true // (an earlier version on show is never written over the chapter)
 	const id = chapterId, sent = edits
 	saving = api('PUT', `/api/doc/${id}`, withSenders(editor.getHTML()))
 	showStatus()
@@ -307,6 +317,7 @@ export async function save() {
 
 export async function showVersionDialog() {
 	if (!editor) return
+	if (viewing) return say('This is an earlier version, only to read. Go back to the current text to save a version of it.')
 	if (currentName === null && !(await saveNew())) return
 	$('version-message').value = ''
 	$('version-dialog').showModal()
@@ -328,6 +339,50 @@ export async function saveVersion() {
 		say(`Could not save a version: ${error.message}`, true)
 		return false
 	}
+}
+
+// A version's note, between before and after, or nothing for one saved without a note.
+export const noteOf = (version, before = '', after = '') =>
+	version.message && version.message !== 'Saved version' ? before + version.message + after : ''
+
+// Show an earlier version of the open chapter in place of its text, only to read. The text as it
+// is now is saved first: it is what comes back with Back to the current text.
+export async function showVersion(version) {
+	clearTimeout(timer)
+	timer = null
+	if (!viewing && !(await writeChapter())) return false
+	let text
+	try {
+		text = await (await api('GET', `/api/version/${chapterId}/${version.id}`)).text()
+	} catch (error) {
+		say(`Could not open that version: ${error.message}`, true)
+		return false
+	}
+	const { senders, html } = splitSenders(text)
+	setSenders(senders)
+	createEditor(html, version)
+	say('An earlier version, only to read: restore it, or go back to the current text.')
+	return true
+}
+
+export async function leaveVersion() {
+	await openFile({ id: chapterId, name: currentName })
+}
+
+// Make the version on show the chapter's text again (the server keeps the text as it was as a
+// version first, so nothing is lost), and carry on editing it.
+export async function restoreVersion() {
+	const version = viewing
+	if (!version) return false
+	try {
+		await api('POST', `/api/restore/${chapterId}/${version.id}`)
+	} catch (error) {
+		say(`Could not restore that version: ${error.message}`, true)
+		return false
+	}
+	await openFile({ id: chapterId, name: currentName })
+	say(`Restored the version of ${formatWhen(version.date)}. The text as it was before is kept in History.`)
+	return true
 }
 
 // ---- printing and exporting

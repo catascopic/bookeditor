@@ -331,6 +331,20 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 #open-list button.current { font-weight: 600; }
 #open-list .empty { padding: 6px 10px; color: var(--muted); }
 
+/* ---- history: the versions of a chapter, and one of them on show */
+
+#history-list { max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+#history-list button { display: block; width: 100%; padding: 6px 10px; text-align: left; border: 0; border-radius: 0; background: none; }
+#history-list button:hover { background: var(--accent-soft); }
+#history-list .when { font-weight: 600; }
+#history-list .note { margin-left: 8px; color: var(--muted); }
+#history-list .empty { padding: 8px 10px; color: var(--muted); }
+#version-banner { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+#version-banner[hidden] { display: none; }
+#version-banner-text { margin-right: auto; }
+/* an earlier version is only for reading: the tools that change text are set aside */
+body.viewing-version #blocks, body.viewing-version #marks, body.viewing-version #picture-tools { opacity: 0.4; pointer-events: none; }
+
 /* ---- senders dialog ---- */
 
 dialog {
