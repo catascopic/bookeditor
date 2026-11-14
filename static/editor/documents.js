@@ -22,6 +22,8 @@ export let viewing = null // an earlier version of the chapter on show, read-onl
 // The editor for a chapter: its text as it is, or given version, an earlier one only to read.
 function createEditor(html, version = null) {
 	if (editor) editor.destroy()
+	$('compare-view').hidden = true // (a comparison on show was of what this replaces)
+	document.body.classList.remove('comparing')
 	viewing = version
 	setPictureVersion(version?.id ?? null)
 	document.body.classList.toggle('viewing-version', Boolean(version))
@@ -206,6 +208,13 @@ async function writeChapter() {
 		saving = null
 		if (id === chapterId) refreshDirty()
 	}
+}
+
+// Put the chapter's latest changes on disk now (before comparing it with a version, say).
+export async function saveNow() {
+	clearTimeout(timer)
+	timer = null
+	return currentName === null || writeChapter()
 }
 
 // Before the editor leaves this chapter for another: save it, and say whether to go on.

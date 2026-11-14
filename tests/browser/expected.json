@@ -384,6 +384,59 @@
 			]
 		]
 	},
+	"compare": {
+		"oneTicked": [
+			"Compare with the text now",
+			false
+		],
+		"withNow": [
+			true,
+			true,
+			"From the version of DATE (“Before restoring an earlier version”) to the text now",
+			"1 paragraph changed, 0 added, 0 removed · 0 words in, 1 out",
+			[
+				[
+					"unchanged",
+					"16 paragraphs unchanged"
+				],
+				[
+					"row same",
+					"Email— Alice"
+				],
+				[
+					"row changed",
+					"Changed. The last paragraph."
+				],
+				[
+					"row same",
+					"Footnote1. A note of one paragraph."
+				],
+				[
+					"unchanged",
+					"3 paragraphs unchanged"
+				]
+			]
+		],
+		"unfolded": 20,
+		"closed": [
+			true,
+			true
+		],
+		"twoTicked": "Compare these two",
+		"twoVersions": [
+			"From the version of DATE (“First draft”) to the version of DATE (“Restored the version of DATE: First draft”)",
+			""
+		],
+		"fromBanner": [
+			"From the version of DATE (“Before restoring an earlier version”) to the text now",
+			"1 paragraph changed, 0 added, 0 removed · 0 words in, 1 out",
+			"none"
+		],
+		"backToVersion": [
+			true,
+			true
+		]
+	},
 	"senderImport": {
 		"choices": [
 			"Import colors from another chapter…",

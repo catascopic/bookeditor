@@ -268,6 +268,23 @@ def read_version_image(chapter_id, commit, name):
 	return Response(data, mimetype='image/png' if info and info[0] == 'png' else 'image/jpeg')
 
 
+@app.get('/api/compare/<chapter_id>')
+def compare_versions(chapter_id):
+	"""What changed in a chapter between two versions (?from=…&to=…, each a version's commit, or
+	"now" for the chapter as it is on disk), word by word: see bookdoc/compare.py."""
+	folder = saved_chapter(chapter_id)
+
+	def blocks(which):
+		if which == 'now':
+			text = (folder / CHAPTER).read_text(encoding='utf-8')
+		else:
+			text = bookdoc.versions.version_file(docs_dir, folder.name, which, CHAPTER).decode('utf-8')
+		return bookdoc.parse_html(bookdoc.body_of(text))
+
+	rows = bookdoc.compare.compare(blocks(request.args.get('from', '')), blocks(request.args.get('to', 'now')))
+	return jsonify(rows=rows, summary=bookdoc.compare.summary(rows))
+
+
 def readable_time(iso: str) -> str:
 	"""A version's time as the editor shows it: "Nov 13, 2026, 7:14 PM"."""
 	when = datetime.fromisoformat(iso)

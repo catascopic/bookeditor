@@ -8,6 +8,7 @@ import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, s
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
 import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog, leaveVersion, restoreVersion, viewing } from './documents.js'
 import { showHistory } from './history.js'
+import { closeComparison, showComparison } from './compare.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -113,6 +114,8 @@ $('history').addEventListener('click', showHistory)
 $('history-close').addEventListener('click', () => $('history-dialog').close())
 $('version-back').addEventListener('click', leaveVersion)
 $('version-restore').addEventListener('click', restoreVersion)
+$('version-compare').addEventListener('click', () => showComparison(viewing))
+$('compare-close').addEventListener('click', closeComparison)
 $('version-save').addEventListener('click', saveVersion) // (also Enter in the note: the form's own button)
 $('print').addEventListener('click', printDocument)
 for (const item of document.querySelectorAll('[data-export]')) {

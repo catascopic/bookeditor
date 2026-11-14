@@ -373,6 +373,37 @@ async function run() {
 			(await (await fetch(`/api/versions/${SAMPLE}`)).json()).versions.map(v => dates(v.message))]
 		return r
 	})
+	// versions compared word by word: from History (one ticked: with the text now; two: with each
+	// other), and from the banner of a version on show
+	await step('compare', async () => {
+		const dates = text => text.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2}\s?[AP]M/g, 'DATE')
+		const shown = () => [...$('compare-page').children].map(e => [e.className, e.textContent])
+		const ticks = () => [...document.querySelectorAll('#history-list input')]
+		const r = {}
+		$('history').click(); await wait(400)
+		ticks()[1].click() // "Before restoring an earlier version", which has "Changed. " in it
+		r.oneTicked = [$('history-compare').textContent, $('history-compare').disabled]
+		$('history-compare').click(); await wait(800)
+		r.withNow = [!$('compare-view').hidden, document.body.classList.contains('comparing'), dates($('compare-title').textContent),
+			$('compare-summary').textContent, shown()]
+		document.querySelector('#compare-page .unchanged').click()
+		r.unfolded = $('compare-page').children.length
+		$('compare-close').click()
+		r.closed = [$('compare-view').hidden, getComputedStyle(document.querySelector('main > .page')).display !== 'none']
+		$('history').click(); await wait(400)
+		ticks()[2].click(); ticks()[0].click()
+		r.twoTicked = $('history-compare').textContent
+		$('history-compare').click(); await wait(800)
+		r.twoVersions = [dates($('compare-title').textContent), $('compare-summary').textContent]
+		$('history').click(); await wait(400)
+		document.querySelectorAll('#history-list li button')[1].click(); await wait(800)
+		$('version-compare').click(); await wait(800)
+		r.fromBanner = [dates($('compare-title').textContent), $('compare-summary').textContent, getComputedStyle($('version-banner')).display]
+		$('compare-close').click()
+		r.backToVersion = [!$('version-banner').hidden, getComputedStyle($('version-banner')).display !== 'none']
+		$('version-back').click(); await wait(800)
+		return r
+	})
 	// the colors of the sample's senders are its own table: importing another chapter's brings the
 	// new ones (ticked) and, only if ticked, replaces a color that differs; saved with the document
 	await step('senderImport', async () => {

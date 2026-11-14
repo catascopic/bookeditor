@@ -96,7 +96,16 @@
 		<div id="version-banner" hidden>
 			<span id="version-banner-text"></span>
 			<button type="button" id="version-restore" class="primary" title="Make this the chapter's text again. The text as it is now is kept as a version first, so nothing is lost.">Restore this version</button>
+			<button type="button" id="version-compare" title="What has changed since this version, word by word">Compare with the current text</button>
 			<button type="button" id="version-back">Back to the current text</button>
+		</div>
+		<div id="compare-view" hidden>
+			<div id="compare-head">
+				<span id="compare-title"></span>
+				<span id="compare-summary"></span>
+				<button type="button" id="compare-close">Close</button>
+			</div>
+			<div class="page" id="compare-page"></div>
 		</div>
 		<div class="page"><div id="editor"></div></div>
 	</main>
@@ -153,9 +162,10 @@
 <dialog id="history-dialog">
 	<form method="dialog">
 		<h2>History of <span id="history-name"></span></h2>
-		<p class="hint">The versions you've saved (Ctrl+S), newest first. Open one to read it as it was; from there you can restore it.</p>
+		<p class="hint">The versions you've saved (Ctrl+S), newest first. Open one to read it as it was; from there you can restore it. To see what changed, tick one (to compare it with the text now) or two.</p>
 		<ol id="history-list"></ol>
 		<menu>
+			<button type="button" id="history-compare" disabled>Compare</button>
 			<button type="button" id="history-close">Close</button>
 		</menu>
 	</form>
