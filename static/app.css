@@ -291,6 +291,8 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 .ProseMirror sup.fnref, .ProseMirror a.fnback { cursor: pointer; user-select: none; }
 /* (.page for weight: /styles.css comes later and gives these the text color, for the saved files) */
 .page .ProseMirror sup.fnref a, .page .ProseMirror a.fnback { color: var(--accent); }
+/* in a code block, on its dark background, a lighter blue */
+.page .ProseMirror pre sup.fnref a { color: #8fb8e6; }
 .ProseMirror sup.fnref.ProseMirror-selectednode { background: var(--accent-soft); }
 .ProseMirror .footnote-text > p { position: relative; }
 /* an empty note (one paragraph, holding the lone <br> ProseMirror keeps) shows a prompt laid over the line */
