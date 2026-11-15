@@ -297,6 +297,19 @@ async function run() {
 		$('open-dialog').close()
 		return r
 	})
+	await step('dialogKeepsPage', async () => {
+		// a dialog opening and closing leaves the page where it was, with the cursor out of view
+		const page = document.querySelector('main')
+		$('editor').style.paddingBottom = '3000px'
+		window.bookEditor.editor.view.focus()
+		page.scrollTop = 500; await wait(100)
+		$('open').click(); await wait(300)
+		$('open-dialog').close(); await wait(200)
+		const r = { scrolled: page.scrollTop === 500, backInText: document.activeElement.closest('.ProseMirror') !== null }
+		page.scrollTop = 0
+		$('editor').style.paddingBottom = ''
+		return r
+	})
 	await step('save', async () => {
 		await window.bookEditor.save(); await wait(100)
 		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample
@@ -446,8 +459,12 @@ async function run() {
 		const go = async direction => { history[direction](); await wait(900) }
 		const r = { start: where() }
 		$('open').click(); await wait(400)
+		$('editor').style.paddingBottom = '3000px'
+		document.querySelector('main').scrollTop = 500 // (scrolled down: a document opened still starts at its top)
 		;[...document.querySelectorAll('#open-list button')].find(b => b.textContent === 'Sequel').click(); await wait(900)
 		r.opened = where()
+		r.atTop = [document.querySelector('main').scrollTop, window.bookEditor.editor.state.selection.from]
+		$('editor').style.paddingBottom = ''
 		await go('back'); r.back = where()
 		await go('forward'); r.forward = where()
 		$('new').click(); await wait(600)

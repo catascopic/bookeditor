@@ -305,6 +305,10 @@
 			"Sequel"
 		]
 	},
+	"dialogKeepsPage": {
+		"scrolled": true,
+		"backInText": true
+	},
 	"save": [
 		"Saved TIME",
 		"Sample",
@@ -504,6 +508,10 @@
 		"opened": [
 			"doc=5e9fe100",
 			"Sequel"
+		],
+		"atTop": [
+			0,
+			1
 		],
 		"back": [
 			"doc=5a3b1e00",

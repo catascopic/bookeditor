@@ -23,6 +23,21 @@ for (const button of document.querySelectorAll('[data-block]')) {
 	})
 }
 
+// A dialog doesn't move the page. When one closes the browser gives the focus back to the text,
+// and scrolls to the cursor to do it: so the page is put back where it was when the dialog
+// opened (unless the dialog opened another document, which has its own page to start at).
+{
+	const page = document.querySelector('main')
+	const showModal = HTMLDialogElement.prototype.showModal
+	HTMLDialogElement.prototype.showModal = function () {
+		const text = document.querySelector('.ProseMirror'), top = page.scrollTop, left = page.scrollLeft
+		this.addEventListener('close', () => {
+			if (document.querySelector('.ProseMirror') === text) page.scrollTo(left, top)
+		}, { once: true })
+		return showModal.call(this)
+	}
+}
+
 // Menus (File, Insert, Style): a button that opens a list. Choosing an item, clicking
 // elsewhere or Escape closes it; while one is open, pointing at another menu opens that
 // one instead, as in a menu bar. Mouse presses in menus don't take the focus, so the

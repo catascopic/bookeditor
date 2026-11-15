@@ -1,5 +1,6 @@
 import { Editor } from '@tiptap/core'
 import { StarterKit } from '@tiptap/starter-kit'
+import { Selection } from '@tiptap/pm/state'
 import { $, api, docId, editor, formatWhen, remember, say, setDocId, setEditor, setPictureVersion, setUrl } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
@@ -108,7 +109,11 @@ function createEditor(html, version = null) {
 	}))
 	// The document goes in once the editor is built. Given to it as its content, the document would
 	// first be drawn without the picture view, and each picture fetched from a path that isn't there.
-	editor.chain().setMeta('addToHistory', false).setContent(html, false).focus('start').run()
+	// The cursor goes to the very start, and at once (TipTap's focus('start') waits for the next frame).
+	editor.chain().setMeta('addToHistory', false).setContent(html, false)
+		.command(({ tr }) => tr.setSelection(Selection.atStart(tr.doc))).run()
+	editor.view.focus()
+	document.querySelector('main').scrollTop = 0 // a document opens at its beginning, cursor and page together
 	// number the footnotes of the document as loaded (not an edit: it can't be undone, and isn't unsaved)
 	editor.view.dispatch(editor.state.tr.setMeta(footnotesKey, true).setMeta('addToHistory', false))
 	applySpellcheck()
