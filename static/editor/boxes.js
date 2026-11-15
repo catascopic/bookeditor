@@ -1,10 +1,14 @@
 import { Extension, Node } from '@tiptap/core'
+import { CodeBlock } from '@tiptap/extension-code-block'
 import { Selection, TextSelection } from '@tiptap/pm/state'
 import { $, editor, newBlockRange, say } from './common.js'
 import { inFootnote } from './footnotes.js'
 
 // Emails, journal entries and code blocks: boxes in the text (see "boxes" below), and the
 // Insert menu, which adds them, pictures and dinkuses (see INSERTS, at the end).
+
+// A code block is TipTap's, which holds only text; this one holds footnote markers too.
+export const Code = CodeBlock.extend({ content: '(text | footnoteRef)*' })
 
 export const Journal = Node.create({
 	name: 'journal',
@@ -120,17 +124,15 @@ export function insertBox(kind) {
 		if (range && range.depth === 0) for (let i = range.startIndex; i < range.endIndex; i++) picked.push(range.parent.child(i))
 		if (!picked.length || picked.some(node => node.type !== paragraph))
 			return say(`To put text in ${BOX_NAMES[kind]}, select body paragraphs only. For a new one, click where it should go.`), false
-		if (kind === 'code' && picked.some(hasFootnote)) return say('A code block can\u2019t hold footnotes.'), false
 		paras = picked.map(p => paragraph.create({ ...p.attrs, note: null }, p.content)) // which answers any import note
 		;({ start: from, end: to } = range)
 	} else {
 		;({ from, to } = newBlockRange(state.selection))
 		paras = [paragraph.create()]
 	}
-	const text = paras.map(p => p.textContent).join('\n')
 	const box = kind === 'email' ? email.create(null, [emailFrom.create(), emailTo.create(), ...paras])
 		: kind === 'journal' ? journal.create(null, paras)
-		: codeBlock.create(null, text ? state.schema.text(text) : null)
+		: codeBlock.create(null, codeContent(paras))
 	return editor.chain().focus().command(({ tr }) => {
 		tr.replaceWith(from, to, box)
 		tr.setSelection(TextSelection.create(tr.doc, from + (kind === 'code' ? 1 : 2))) // in From, the first line, or the code
@@ -139,10 +141,19 @@ export function insertBox(kind) {
 	}).run()
 }
 
-function hasFootnote(node) {
-	let found = false
-	node.descendants(child => { found ||= child.type.name === 'footnoteRef' })
-	return found
+// The paragraphs' text, a line each, as the content of a code block: no formatting, but
+// footnote markers stay.
+function codeContent(paras) {
+	const { schema } = editor.state
+	const out = []
+	paras.forEach((para, index) => {
+		if (index) out.push(schema.text('\n'))
+		para.forEach(child => {
+			if (child.isText) out.push(schema.text(child.text))
+			else if (child.type.name === 'footnoteRef') out.push(child)
+		})
+	})
+	return out
 }
 
 // The edges of a box are firm: Backspace and Delete never merge its text with the text

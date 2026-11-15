@@ -47,9 +47,10 @@ class Rtf(unittest.TestCase):
 		self.assertIn('[missing picture: images/gone.png]', rtf)
 
 	def test_footnotes_numbered_in_order_on_a_page_of_their_own(self):
-		self.assertEqual(re.findall(r'\{\\super \[(\d)\]\}', self.rtf), ['1', '2', '3'])
+		self.assertEqual(re.findall(r'\{\\super \[(\d)\]\}', self.rtf), ['1', '2', '3', '4'])
 		self.assertIn('\\pagebb', self.rtf)
-		self.assertIn('\\tab 2.\\tab A note of two paragraphs', self.rtf)
+		self.assertIn('\\tab 2.\\tab A note on code', self.rtf)
+		self.assertIn('\\tab 3.\\tab A note of two paragraphs', self.rtf)
 
 	def test_import_notes_left_out(self):
 		self.assertNotIn('Closest style', self.rtf)
@@ -109,7 +110,14 @@ class RtfRoundTrip(unittest.TestCase):
 		if 'footnotes' in kinds:
 			for block in blocks:
 				for runs in _block_runs(block):
-					runs[:] = [run for run in runs if 'fnref' not in run[1]]
+					kept = []
+					for text, marks in runs:
+						if 'fnref' in marks:
+							continue
+						if kept and kept[-1][1] == marks:  # (the text on both sides of a marker is one run again)
+							text = kept.pop()[0] + text
+						kept.append((text, marks))
+					runs[:] = kept
 		return blocks
 
 	def assertRoundTrip(self, blocks):
@@ -202,7 +210,7 @@ class Docx(unittest.TestCase):
 
 	def test_text_and_footnotes(self):
 		text = ''.join(t.text or '' for t in self.document.iter(f'{W}t'))
-		for words in ('The Sample Chapter', 'A line', 'Footnotes', 'The second paragraph.', '[3]'):
+		for words in ('The Sample Chapter', 'A line', 'Footnotes', 'The second paragraph.', '[4]'):
 			self.assertIn(words, text)
 		self.assertNotIn('Closest style', text)
 

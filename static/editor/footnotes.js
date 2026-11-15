@@ -230,7 +230,7 @@ export function noteAround($pos) {
 
 export const inFootnote = () => !!editor && !!noteAround(editor.state.selection.$from)
 
-// Footnotes go in body text, headers, emails, journals and captions, but not in code or a note.
+// Footnotes go in body text, headers, emails, journals, code blocks and captions, but not in a note.
 export function canAddFootnote() {
 	const { $to } = editor.state.selection
 	return !inFootnote() && $to.parent.canReplaceWith($to.index(), $to.index(), editor.schema.nodes.footnoteRef)

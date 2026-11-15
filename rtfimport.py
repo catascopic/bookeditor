@@ -196,6 +196,17 @@ def read_paragraphs(path) -> list[Para]:
 	return paragraphs
 
 
+def join_code(runs):
+	"""Code runs with neighboring plain text made one run."""
+	out = []
+	for text, marks in runs:
+		if out and not marks and not out[-1][1]:
+			out[-1] = (out[-1][0] + text, marks)
+		elif text or marks:
+			out.append((text, marks))
+	return out
+
+
 def drop_chars(runs, count):
 	"""runs without their first count characters of text."""
 	out = []
@@ -373,6 +384,11 @@ class Importer:
 		# editor and the export keep such words together themselves
 		return [(text if 'code' in marks else UNBROKEN_PREFIX.sub(r'\1-', text), marks) for text, marks in out]
 
+	def code_runs(self, para):
+		"""A code paragraph as runs: its text just as written, and its footnote markers."""
+		return join_code([(run, frozenset({'fnref'})) if isinstance(run, str) else (run.text, frozenset())
+			for run in self.find_markers(para, para.runs)])
+
 	# -- footnotes
 
 	def find_markers(self, para, runs):
@@ -512,10 +528,11 @@ class Importer:
 			self.fixed(para, f"Imported as {STYLE_NAMES[kind]}, though it differed: {'; '.join(found)}.")
 		last = self.blocks[-1] if self.blocks and self.joinable else None
 		if kind == 'code':
+			runs = self.code_runs(para)
 			if last and last['type'] == 'code':  # a program typed as one paragraph per line
-				last['runs'] = [(last['runs'][0][0] + '\n' + para.text, frozenset())]
+				last['runs'] = join_code([*last['runs'], ('\n', frozenset()), *runs])
 			else:
-				self.add({'type': 'code', 'runs': [(para.text, frozenset())]})
+				self.add({'type': 'code', 'runs': runs})
 		elif kind == 'journal':
 			runs = self.inline(para, style['font'])
 			if last and last['type'] == 'journal':  # a blank line is what separates two entries

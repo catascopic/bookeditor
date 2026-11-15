@@ -8,7 +8,7 @@ block per line, using only these shapes:
         <h2>…</h2>                      section header
         <p>…</p>                        body paragraph
         <hr>                            dinkus
-        <pre><code>…</code></pre>       code block
+        <pre><code>…</code></pre>       code block (text as written, and footnote markers)
         <figure><img src="images/x.png" style="width: 3in"><figcaption>…</figcaption></figure>   picture with caption
         (the width is optional: without one, a picture is its own size; either way, no wider than the style allows)
         <div class="figure-row"><figure>…</figure><figure>…</figure>…</div>   pictures side by side
@@ -27,6 +27,8 @@ A footnote is a marker in the text and a note in the footnotes block, which come
 the two share an ID (any short string). The numbers written into the file are only for
 reading it in a browser: the editor renumbers on every change, and the RTF export numbers
 the markers in the order they appear. In blocks, a marker is the run (ID, {'fnref'}).
+A code block is the one place with no other inline shapes: its text is as written, and it may
+hold markers.
 
 A document is a folder of its own (see documents.py): this file is its document.html, and its
 pictures are in the images folder beside it. The <head> links to ../book.css, which the
@@ -315,7 +317,7 @@ def _block_runs(block):
 	"""Every list of runs in a block that can hold footnote markers."""
 	if block['type'] in ('email', 'journal'):
 		return block['paras']
-	if block['type'] in ('chapter', 'section', 'body', 'figure'):
+	if block['type'] in ('chapter', 'section', 'body', 'code', 'figure'):
 		return [block['runs']]
 	if block['type'] == 'figures':
 		return [figure['runs'] for figure in block['figures']]
@@ -376,8 +378,10 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 		if kind == 'dinkus':
 			lines.append('<hr>')
 		elif kind == 'code':
-			text = ''.join(text for text, _ in block['runs'])
-			lines.append(f'<pre><code>{_text_html(text)}</code></pre>')
+			# (text as written: no marks, nor <br> for a new line; but footnote markers)
+			text = ''.join(_marker_html(text, numbers.get(text, '?')) if 'fnref' in marks else _text_html(text)
+				for text, marks in block['runs'])
+			lines.append(f'<pre><code>{text}</code></pre>')
 		elif kind == 'figure':
 			lines.append(figure_html(block))
 		elif kind == 'figures':

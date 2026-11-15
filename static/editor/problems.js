@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
 import { $, editor } from './common.js'
 
 // ---------------------------------------------------------------- import notes
@@ -6,6 +7,10 @@ import { $, editor } from './common.js'
 // The RTF importer leaves a note on any paragraph it could not match to a style
 // (<p data-note="…">). The notes are listed beside the page until each paragraph is given
 // a style or its note is dismissed. They are saved with the document, never exported.
+//
+// Only a paragraph of the text itself can need a style. Text in a footnote, email or journal
+// entry has none to be given (and is saved without its note), so a flagged paragraph moved
+// into one, by cutting and pasting, loses its flag.
 
 export const Notes = Extension.create({
 	name: 'notes',
@@ -21,6 +26,18 @@ export const Notes = Extension.create({
 				},
 			},
 		}]
+	},
+	addProseMirrorPlugins() {
+		return [new Plugin({
+			appendTransaction: (transactions, oldState, state) => {
+				if (!transactions.some(tr => tr.docChanged)) return null
+				const tr = state.tr
+				state.doc.descendants((node, pos, parent) => {
+					if (node.type.name === 'paragraph' && node.attrs.note && parent.type.name !== 'doc') tr.setNodeAttribute(pos, 'note', null)
+				})
+				return tr.docChanged ? tr : null
+			},
+		})]
 	},
 })
 

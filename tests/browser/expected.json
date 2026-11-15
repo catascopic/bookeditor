@@ -1,12 +1,13 @@
 {
 	"loaded": {
 		"file": "Sample · All changes saved",
-		"words": "116 words",
+		"words": "120 words",
 		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
 		"markers": [
 			"1",
 			"2",
-			"3"
+			"3",
+			"4"
 		],
 		"problems": "(1)",
 		"rowGrid": "minmax(0px, 2fr) minmax(0px, 0.5fr)",
@@ -106,17 +107,57 @@
 				"1",
 				"2",
 				"3",
-				"4"
+				"4",
+				"5"
 			],
-			"notes": 4,
+			"notes": 5,
 			"in": "footnotes"
 		},
 		"back": "The last paragraph.",
-		"undone": 3,
+		"undone": 4,
 		"markerClick": "A note of one paragraph.",
-		"backClick": "A wide picture, thre",
+		"backClick": "for (i = 0; i < 10; ",
 		"inNoteFootnoteDisabled": true,
 		"inNoteStatus": "Footnote"
+	},
+	"footnotesInCode": {
+		"read": [
+			[
+				"2"
+			],
+			"<pre><code>for (i = 0; i &lt; 10; i++) {\n\tprint(\"a \\\\ b &amp; {c}\")<sup class=\"fnref\"><a>2</a></sup>\n}</code></pre>"
+		],
+		"enabled": true,
+		"added": [
+			[
+				"2",
+				"3"
+			],
+			[
+				"1",
+				"2",
+				"3",
+				"4",
+				"5"
+			],
+			"footnotes"
+		],
+		"wrapped": [
+			"heading1 heading2 codeBlock paragraph",
+			[
+				"1",
+				"2"
+			],
+			"codeBlock"
+		]
+	},
+	"flaggedParagraphInNote": {
+		"before": "(1)",
+		"after": [
+			"(1)",
+			1,
+			true
+		]
 	},
 	"pictures": {
 		"lone": {
@@ -444,7 +485,7 @@
 				],
 				[
 					"unchanged",
-					"3 paragraphs unchanged"
+					"4 paragraphs unchanged"
 				]
 			]
 		],
@@ -472,7 +513,7 @@
 				],
 				[
 					"unchanged",
-					"4 lines unchanged"
+					"5 lines unchanged"
 				]
 			]
 		],
@@ -707,7 +748,7 @@
 		]
 	},
 	"importRtf": {
-		"summary": "23 paragraphs: 23 match, 0 need a style.",
+		"summary": "24 paragraphs: 24 match, 0 need a style.",
 		"changed": 0,
 		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
 		"name": "Sample",

@@ -4,7 +4,7 @@ import { Selection } from '@tiptap/pm/state'
 import { $, api, docId, editor, formatWhen, remember, say, setDocId, setEditor, setPictureVersion, setUrl } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
-import { BoxEdges, Email, Journal, emailField } from './boxes.js'
+import { BoxEdges, Code, Email, Journal, emailField } from './boxes.js'
 import { Notes, refreshProblems, showImportReport } from './problems.js'
 import { StyleShortcuts } from './styles.js'
 import { SenderColors, setSenders, splitSenders, withSenders } from './senders.js'
@@ -44,11 +44,13 @@ function createEditor(html, version = null) {
 				listItem: false,
 				strike: false,
 				horizontalRule: false, // replaced by Dinkus
+				codeBlock: false, // replaced by Code, which can hold footnotes
 				// No "gap cursor" (the horizontal one ProseMirror shows between two boxes): every box
 				// can be entered and left as text, and Enter on an empty last line leaves one.
 				gapcursor: false,
 			}),
 			BoxEdges,
+			Code,
 			Dinkus,
 			Typing,
 			KeepTogether,

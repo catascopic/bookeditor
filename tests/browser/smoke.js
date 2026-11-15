@@ -156,6 +156,39 @@ async function run() {
 		r.inNoteStatus = $('style-current').textContent
 		return r
 	})
+	await step('footnotesInCode', async () => {
+		const r = {}
+		const markers = () => [...document.querySelectorAll('.ProseMirror pre sup.fnref a')].map(a => a.textContent)
+		const codeHtml = () => /<pre>.*?<\/pre>/s.exec(ed().getHTML())?.[0].replace(/ id="[^"]*"| href="[^"]*"/g, '')
+		// the sample's code block already holds one, as a document is read
+		r.read = [markers(), codeHtml()]
+		cursor('print("a', 3)
+		await wait(20); r.enabled = !$('footnote').disabled
+		$('footnote').click(); await wait(80)
+		r.added = [markers(), [...document.querySelectorAll('.ProseMirror sup.fnref a')].map(a => a.textContent), ed().state.selection.$from.node(-2)?.type.name]
+		undoAll()
+		// a paragraph with a marker made a code block keeps it
+		ed().chain().focus().setTextSelection({ from: posOf('Plain text'), to: posOf('Plain text') + 5 }).run()
+		insert('code'); await wait(50)
+		r.wrapped = [top().split(' ').slice(0, 4).join(' '), markers(), ed().state.selection.$from.parent.type.name]
+		undoAll()
+		return r
+	})
+	await step('flaggedParagraphInNote', async () => {
+		const r = {}
+		r.before = $('problems-count').textContent
+		// a flagged paragraph pasted into a note (here put there directly) has no style to be given: the flag goes
+		const { state } = ed()
+		let note = null
+		state.doc.descendants((n, p) => { if (!note && n.type.name === 'footnote') note = { n, p } })
+		const para = state.schema.nodes.paragraph.create({ note: 'Was Arial 11pt, left. Closest style: Body.' }, state.schema.text('A pasted note.'))
+		ed().view.dispatch(state.tr.replaceWith(note.p + 1, note.p + note.n.nodeSize - 1, para)); await wait(50)
+		let flagged = 0
+		ed().state.doc.descendants(n => { if (n.type.name === 'paragraph' && n.attrs.note) flagged++ })
+		r.after = [$('problems-count').textContent, flagged, ed().getHTML().includes('A pasted note.')]
+		undoAll()
+		return r
+	})
 	await step('pictures', async () => {
 		const r = {}
 		cursor('A wide picture', 0); await wait(50)

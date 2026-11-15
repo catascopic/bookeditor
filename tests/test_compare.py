@@ -28,11 +28,12 @@ class Paragraphs(unittest.TestCase):
 		listed = paragraphs(bookdoc.parse_html(SAMPLE))
 		self.assertEqual([label for label, _ in listed], [
 			'Chapter', 'Section', '', '', '', '', '', 'Code', 'Picture', 'Picture', 'Picture', 'Picture',
-			'Journal', 'Journal', 'Email', 'Email', 'Email', '', 'Footnote', 'Footnote', 'Footnote', 'Footnote'])
+			'Journal', 'Journal', 'Email', 'Email', 'Email', '', 'Footnote', 'Footnote', 'Footnote', 'Footnote', 'Footnote'])
 		self.assertIn(('', 'Plain text, bold, italic, both and inline code.[1]'), listed)  # formatting left out
 		self.assertIn(('Email', 'From: ALICE   To: BOB'), listed)
-		self.assertIn(('Picture', 'wide.png: A wide picture, three inches across.[2]'), listed)
-		self.assertIn(('Footnote', '2. A note of two paragraphs, with italics.'), listed)
+		self.assertIn(('Picture', 'wide.png: A wide picture, three inches across.[3]'), listed)
+		self.assertIn(('Code', 'for (i = 0; i < 10; i++) {\n\tprint("a \\\\ b & {c}")[2]\n}'), listed)
+		self.assertIn(('Footnote', '3. A note of two paragraphs, with italics.'), listed)
 
 
 class Compare(unittest.TestCase):

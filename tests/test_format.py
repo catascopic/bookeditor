@@ -7,7 +7,7 @@ from bookdoc.rtf import _escape, _escape_text
 from tests.support import SAMPLE, make_folder, styles
 
 F = frozenset
-FOOTNOTE_IDS = ['k3x', 'q7', 'zz9']
+FOOTNOTE_IDS = ['k3x', 'c5', 'q7', 'zz9']
 BLOCKS = SAMPLE.split('\n', 1)[1]  # the sample without its sender table: what blocks_to_html writes
 SENDERS = [{'name': 'ALICE', 'color': '#b3261e'}]  # the sample's table
 
@@ -36,18 +36,19 @@ class ReadAndWrite(unittest.TestCase):
 			('both', F('bi')), (' and ', F()), ('inline code', F({'code'})), ('.', F()), ('k3x', F({'fnref'}))])
 		self.assertEqual(broken['runs'], [('A line\nbroken in two.', F())])
 		self.assertEqual(noted['note'], 'Was Arial 11pt, left. Closest style: Body.')
-		self.assertEqual(code['runs'], [('for (i = 0; i < 10; i++) {\n\tprint("a \\\\ b & {c}")\n}', F())])
+		self.assertEqual(code['runs'], [
+			('for (i = 0; i < 10; i++) {\n\tprint("a \\\\ b & {c}")', F()), ('c5', F({'fnref'})), ('\n}', F())])
 		self.assertEqual((wide['src'], wide['width_in']), ('images/wide.png', 3.0))
 		self.assertEqual((tall['src'], tall['width_in'], tall['runs']), ('images/tall.png', None, []))
 		self.assertEqual([figure['runs'] for figure in row['figures']], [[('Left', F())], [('Right', F())]])
 		self.assertEqual(len(journal['paras']), 2)
 		self.assertEqual((email['from'], email['to'], len(email['paras'])), ([('ALICE', F())], [('BOB', F())], 2))
 		self.assertEqual([note['id'] for note in notes['notes']], FOOTNOTE_IDS)
-		self.assertEqual([len(note['paras']) for note in notes['notes']], [1, 2, 1])
+		self.assertEqual([len(note['paras']) for note in notes['notes']], [1, 1, 2, 1])
 
 	def test_footnotes_are_numbered_by_their_markers(self):
 		blocks = bookdoc.parse_html(SAMPLE)
-		self.assertEqual(bookdoc.footnote_numbers(blocks), {'k3x': 1, 'q7': 2, 'zz9': 3})
+		self.assertEqual(bookdoc.footnote_numbers(blocks), {'k3x': 1, 'c5': 2, 'q7': 3, 'zz9': 4})
 		# the numbers in a file are only for reading it: wrong ones are put right on writing
 		muddled = SAMPLE.replace('">1</a>', '">7</a>').replace('">3</a>', '">1</a>')
 		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(muddled)), BLOCKS)
