@@ -268,6 +268,9 @@ class Importer:
 		self.kinds = self.styles['blocks']
 		self.code_font = self.styles['inline_code']['font']
 		self.notes_style = self.kinds['footnotes']
+		# fonts that count as a style's own when reading (import_fonts in styles.json): Courier
+		# New for the chapter style, which is set in Courier Prime
+		self.also = {s['font']: set(s.get('import_fonts', ())) for s in self.kinds.values() if 'font' in s}
 		self.store_picture = store_picture
 		email = self.kinds['email']
 		label = lambda key: re.escape(email[key].strip()) or r'(?!)'  # an empty label never matches
@@ -309,11 +312,15 @@ class Importer:
 
 	# -- matching a paragraph to a style
 
+	def is_font(self, font, wanted):
+		"""Whether font is the wanted one, or one the styles accept in its place."""
+		return font == wanted or font in self.also.get(wanted, ())
+
 	def differences(self, para, kind):
 		"""How para departs from a style: (penalty, [descriptions]). No penalty is an exact match."""
 		style = self.kinds[kind]
 		penalty, found = 0, []
-		if para.font != style['font']:
+		if not self.is_font(para.font, style['font']):
 			penalty += 3
 			found.append(f"font is {para.font}, not {style['font']}")
 		if para.size != style['size']:
@@ -338,7 +345,7 @@ class Importer:
 		"""(kind, 'matched' | 'fixed' | 'unknown', [differences from that kind])"""
 		ranked = sorted((self.differences(para, kind) + (kind,) for kind in STYLE_NAMES), key=lambda r: r[0])
 		penalty, found, kind = ranked[0]
-		return kind, ('matched' if penalty == 0 else 'fixed' if penalty <= 2 and para.font == self.kinds[kind]['font'] else 'unknown'), found
+		return kind, ('matched' if penalty == 0 else 'fixed' if penalty <= 2 and self.is_font(para.font, self.kinds[kind]['font']) else 'unknown'), found
 
 	def is_dinkus(self, para):
 		inked = set(para.text) - set(' \t\n\N{NO-BREAK SPACE}')
@@ -361,14 +368,14 @@ class Importer:
 			if not run.text:
 				continue
 			marks = set()
-			if run.font == self.code_font and font != self.code_font and run.text.strip():
+			if run.font == self.code_font and not self.is_font(font, self.code_font) and run.text.strip():
 				marks.add('code')  # in the editor inline code carries no other formatting
 			else:
 				if run.bold and not bold:
 					marks.add('b')
 				if run.italic != bool(italic):
 					marks.add('i')  # in an italic style, upright text is the emphasis
-				if run.font != font and any(c.isalnum() for c in run.text):
+				if not self.is_font(run.font, font) and any(c.isalnum() for c in run.text):
 					strays.add(run.font)
 			marks = frozenset(marks if run.text.strip() else ())
 			if out and out[-1][1] == marks:

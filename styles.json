@@ -10,7 +10,7 @@
 
 	"blocks": {
 		"chapter": {
-			"font": "Courier New", "size": 14, "bold": true, "align": "center",
+			"font": "Courier Prime", "import_fonts": ["Courier New"], "size": 14, "bold": true, "align": "center",
 			"space_before": 10, "space_after": 10
 		},
 		"section": {
