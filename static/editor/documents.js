@@ -219,7 +219,7 @@ export async function saveNow() {
 }
 
 // Before the editor leaves this document for another: save it, and say whether to go on.
-async function readyToLeave() {
+export async function readyToLeave() {
 	clearTimeout(timer)
 	timer = null
 	if (!dirty) return true
@@ -488,8 +488,10 @@ async function saveNew() {
 
 // New: an empty document straight away, "Untitled" until it is given a name (which saves it).
 // It starts with the sender colors of the document that was open, so a new document matches it.
-export async function newFile() {
-	if (!(await readyToLeave())) return
+// (New, Open and Import RTF each say whether the editor went to another document. ready: the
+// document being left is saved, or let go, already: see routes.js.)
+export async function newFile(ready = false) {
+	if (!ready && !(await readyToLeave())) return false
 	setDocId(await newDocId())
 	currentName = null
 	showImportReport(null)
@@ -497,10 +499,12 @@ export async function newFile() {
 	createEditor('<p></p>')
 	editor.view.focus() // straight into the text (TipTap's own focus waits for the next frame)
 	say('New document. Give it a name, top left, to save it.')
+	return true
 }
 
-// Open: the documents in the folder, with a box to narrow them down by name.
-export async function showOpenDialog() {
+// Open: the documents in the folder, with a box to narrow them down by name. choose opens the
+// one chosen (going there: see routes.js).
+export async function showOpenDialog(choose = chooseFile) {
 	const { documents, folder } = await listFiles()
 	const fill = () => {
 		const wanted = $('open-filter').value.trim().toLowerCase()
@@ -510,7 +514,7 @@ export async function showOpenDialog() {
 				type: 'button', textContent: doc.name,
 				className: (currentName !== null && doc.id === docId ? 'current ' : '') + (index === 0 && wanted ? 'first' : ''),
 			})
-			button.addEventListener('click', () => chooseFile(doc))
+			button.addEventListener('click', () => choose(doc))
 			const item = document.createElement('li')
 			item.append(button)
 			return item
@@ -528,31 +532,33 @@ export async function showOpenDialog() {
 		if (event.key !== 'Enter') return
 		event.preventDefault() // rather than close the dialog
 		const [first] = fill()
-		if (first) chooseFile(first)
+		if (first) choose(first)
 	}
 	fill()
 	$('open-dialog').showModal()
 	$('open-filter').focus()
 }
 
-export async function chooseFile(doc) {
+export async function chooseFile(doc, ready = false) {
 	$('open-dialog').close()
-	if (currentName !== null && doc.id === docId) return editor?.view.focus()
-	if (!(await readyToLeave())) return
+	if (currentName !== null && doc.id === docId) return editor?.view.focus(), false
+	if (!ready && !(await readyToLeave())) return false
 	await openFile(doc)
+	return true
 }
 
 // Import RTF: the document read into the editor's blocks by the server, with its report (see
 // problems.js). Not on disk until saved, under the RTF's name unless it is changed first.
-export async function importRtf(file) {
-	if (!(await readyToLeave())) return
+export async function importRtf(file, ready = false) {
+	if (!ready && !(await readyToLeave())) return false
 	const name = file.name.replace(/\.rtf$/i, '')
 	let result, id
 	try {
 		id = await newDocId() // its pictures go in the folder of the document it is to become
 		result = await (await api('POST', `/api/import?doc=${id}&name=${encodeURIComponent(name)}`, file)).json()
 	} catch (error) {
-		return say(`Could not import ${file.name}: ${error.message}`, true)
+		say(`Could not import ${file.name}: ${error.message}`, true)
+		return false
 	}
 	setDocId(id)
 	currentName = null
@@ -562,4 +568,5 @@ export async function importRtf(file) {
 	setDirty(true)
 	showImportReport(result.report)
 	say(`Imported ${file.name}. Not saved yet: check its name, top left, then save.`)
+	return true
 }

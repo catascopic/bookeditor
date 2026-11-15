@@ -436,6 +436,34 @@ async function run() {
 		r.current = [...state(), ed().isEditable]
 		return r
 	})
+	// opening another document, or a new one, is a place in the browser's history too
+	await step('documentNavigation', async () => {
+		const where = () => {
+			const address = new URLSearchParams(location.search)
+			address.delete('smoke'); address.delete('record')
+			return [address.toString(), $('doc-name').value]
+		}
+		const go = async direction => { history[direction](); await wait(900) }
+		const r = { start: where() }
+		$('open').click(); await wait(400)
+		;[...document.querySelectorAll('#open-list button')].find(b => b.textContent === 'Sequel').click(); await wait(900)
+		r.opened = where()
+		await go('back'); r.back = where()
+		await go('forward'); r.forward = where()
+		$('new').click(); await wait(600)
+		r.newOne = where()
+		typeText('Unsaved words.')
+		const asked = []
+		window.confirm = question => (asked.push(question), false) // "…isn't saved. Discard it?": no
+		$('open').click(); await wait(400)
+		;[...document.querySelectorAll('#open-list button')].find(b => b.textContent === 'Sample').click(); await wait(900)
+		r.kept = [...where(), asked.length, ed().state.doc.textContent]
+		window.confirm = () => true
+		await go('forward'); r.noForwardMade = where() // (no entry was made for the move that didn't happen)
+		await go('back'); r.newBack = where()
+		await window.bookEditor.openFile({ id: SAMPLE, name: 'Sample' })
+		return r
+	})
 	// a click past a footnote marker that ends a line puts the cursor after it, not before (the
 	// browser's own placing of it, before, is stood in for here: a made-up click doesn't move it)
 	await step('clickPastMarker', async () => {

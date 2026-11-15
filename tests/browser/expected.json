@@ -496,6 +496,42 @@
 			true
 		]
 	},
+	"documentNavigation": {
+		"start": [
+			"doc=5a3b1e00",
+			"Sample"
+		],
+		"opened": [
+			"doc=5e9fe100",
+			"Sequel"
+		],
+		"back": [
+			"doc=5a3b1e00",
+			"Sample"
+		],
+		"forward": [
+			"doc=5e9fe100",
+			"Sequel"
+		],
+		"newOne": [
+			"",
+			""
+		],
+		"kept": [
+			"",
+			"",
+			1,
+			"Unsaved words."
+		],
+		"noForwardMade": [
+			"",
+			""
+		],
+		"newBack": [
+			"doc=5e9fe100",
+			"Sequel"
+		]
+	},
 	"clickPastMarker": {
 		"right": 1,
 		"left": 0

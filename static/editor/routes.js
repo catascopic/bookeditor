@@ -1,13 +1,14 @@
-import { api, docId, pushUrl } from './common.js'
-import { chooseFile, currentName, leaveVersion, listFiles, showVersion, viewing } from './documents.js'
+import { $, api, docId, pushUrl, setUrl } from './common.js'
+import { chooseFile, currentName, importRtf, leaveVersion, listFiles, newFile, readyToLeave, showVersion, viewing } from './documents.js'
 import { closeComparison, showComparison } from './compare.js'
 
 // ---------------------------------------------------------------- where the editor is: the address
 //
-// An earlier version on show, and a comparison, are places of their own with their own address,
-// so that the browser's Back and Forward go between them and the document, and a reload comes
-// back to the same place:
+// Each document, an earlier version of one, and a comparison are places of their own with their
+// own address, so that the browser's Back and Forward go between them, and a reload comes back
+// to the same place:
 //
+//	(no doc)                           a new document, not yet named and saved
 //	?doc=<ID>                          the document, to edit
 //	?doc=<ID>&version=<commit>         an earlier version of it, to read
 //	?doc=<ID>&compare=<from>..<to>     two versions compared ("now": the text as it is now)
@@ -15,6 +16,31 @@ import { closeComparison, showComparison } from './compare.js'
 // (with &version= too, for a comparison opened from a version on show). Whatever puts something
 // on show keeps the address up to date (setUrl, in createEditor and the comparison); going
 // somewhere new (goTo...) first adds an entry to the browser's history for it.
+//
+// These are the browser's history entries like any others (history.pushState): only the page
+// isn't loaded again for each one. What it shows is put right instead (showAddress).
+
+// (The document being left is saved, or let go, first: only then is there somewhere to go. The
+// browser can't take an entry out of its history, so one is only made for a move that happens.)
+export async function goToDocument(doc) {
+	if (currentName !== null && doc.id === docId) return chooseFile(doc) // (it is open: nowhere to go)
+	$('open-dialog').close()
+	if (!(await readyToLeave())) return
+	pushUrl()
+	if (!(await chooseFile(doc, true))) history.back()
+}
+
+export async function goToNew() {
+	if (!(await readyToLeave())) return
+	pushUrl()
+	if (!(await newFile(true))) history.back()
+}
+
+export async function goToImport(file) {
+	if (!(await readyToLeave())) return
+	pushUrl()
+	if (!(await importRtf(file, true))) history.back() // (it couldn't be read)
+}
 
 export async function goToVersion(version) {
 	pushUrl()
@@ -44,13 +70,21 @@ export function showAddress(address = new URLSearchParams(location.search)) {
 	return showing
 }
 
+// Asked to leave a new document with unsaved changes, and told not to: the address says where
+// the editor still is.
+const stayed = () => setUrl({ doc: currentName !== null ? docId : null, version: null, compare: null })
+
 async function show(address) {
 	const id = address.get('doc')
-	if (id && !(currentName !== null && id === docId)) {
+	if (!id) {
+		// a new document: it was never saved, so going back to it starts another (what it held is gone)
+		if (currentName !== null && !(await newFile())) stayed()
+		return
+	}
+	if (!(currentName !== null && id === docId)) {
 		const doc = (await listFiles()).documents.find(doc => doc.id === id)
 		if (!doc) return
-		await chooseFile(doc) // (which saves the document being left, or asks)
-		if (currentName === null || docId !== id) return
+		if (!(await chooseFile(doc))) return stayed() // (it saves the document being left, or asks)
 	}
 	if (currentName === null) return
 	const compare = (address.get('compare') || '').split('..')

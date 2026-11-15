@@ -9,7 +9,7 @@ import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pi
 import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog, leaveVersion, restoreVersion, viewing } from './documents.js'
 import { showHistory } from './history.js'
 import { closeComparison } from './compare.js'
-import { goBack, goToComparison, showAddress } from './routes.js'
+import { goBack, goToComparison, goToDocument, goToImport, goToNew, showAddress } from './routes.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -105,7 +105,7 @@ $('import').addEventListener('click', () => $('import-file').click())
 $('import-file').addEventListener('change', async event => {
 	const [file] = event.target.files
 	event.target.value = ''
-	if (file) await importRtf(file)
+	if (file) await goToImport(file)
 })
 $('import-report-close').addEventListener('click', () => showImportReport(null))
 
@@ -122,8 +122,8 @@ $('print').addEventListener('click', printDocument)
 for (const item of document.querySelectorAll('[data-export]')) {
 	item.addEventListener('click', () => exportAs(item.dataset.export))
 }
-$('new').addEventListener('click', newFile)
-$('open').addEventListener('click', showOpenDialog)
+$('new').addEventListener('click', goToNew)
+$('open').addEventListener('click', () => showOpenDialog(goToDocument))
 $('doc-name').addEventListener('focus', event => event.target.select())
 $('doc-name').addEventListener('change', commitName)
 $('doc-name').addEventListener('input', showStatus) // a new document's tab title follows the name
@@ -172,7 +172,7 @@ document.addEventListener('keydown', event => {
 	}
 	if (event.key.toLowerCase() === 'o' && !event.shiftKey) {
 		event.preventDefault()
-		showOpenDialog()
+		showOpenDialog(goToDocument)
 	}
 	if (event.key.toLowerCase() === 'p' && !event.shiftKey) {
 		event.preventDefault() // the print view, rather than a printout of the editor itself
