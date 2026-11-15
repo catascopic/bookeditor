@@ -318,6 +318,24 @@ async function run() {
 		$('editor').style.paddingBottom = ''
 		return r
 	})
+	await step('shortcuts', async () => {
+		// Ctrl+Shift+E, J and C put the paragraph the cursor is in into a box; H opens the history; P asks for a picture
+		const press = (letter, extra = {}) => ed().view.dom.dispatchEvent(new KeyboardEvent('keydown', {
+			key: letter.toUpperCase(), code: `Key${letter.toUpperCase()}`, keyCode: letter.toUpperCase().charCodeAt(0), ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true, ...extra }))
+		const r = {}, firstWords = ed().state.doc.child(2).textContent.slice(0, 8), before = top()
+		for (const [letter, name] of [['e', 'email'], ['j', 'journal'], ['c', 'code']]) {
+			cursor(firstWords, 0); press(letter); await wait(50)
+			r[name] = top(); undoAll()
+		}
+		cursor(firstWords, 0)
+		press('c', { shiftKey: false, altKey: true }); await wait(50); r.altCLeavesIt = top() === before
+		press('h'); await wait(300); r.history = $('history-dialog').open; $('history-dialog').close()
+		const click = HTMLInputElement.prototype.click
+		HTMLInputElement.prototype.click = function () { r.picture = this.type }
+		press('p'); await wait(50)
+		HTMLInputElement.prototype.click = click
+		return r
+	})
 	await step('save', async () => {
 		await window.bookEditor.save(); await wait(100)
 		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample

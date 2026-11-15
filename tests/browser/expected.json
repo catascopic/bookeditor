@@ -328,6 +328,14 @@
 		"scrolled": true,
 		"backInText": true
 	},
+	"shortcuts": {
+		"email": "heading1 heading2 paragraph email paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"journal": "heading1 heading2 paragraph journal paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"code": "heading1 heading2 paragraph codeBlock paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"altCLeavesIt": true,
+		"history": true,
+		"picture": "file"
+	},
 	"save": [
 		"Saved TIME",
 		"Sample",

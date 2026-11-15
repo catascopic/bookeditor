@@ -15,10 +15,10 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">File</button>
 			<div class="menu-list" role="menu" hidden>
-				<button role="menuitem" id="new" title="A new, empty document. Give it a name to save it.">New</button>
+				<button role="menuitem" id="new" title="A new, empty document. Give it a name to save it.">New<kbd>Ctrl+Shift+N</kbd></button>
 				<button role="menuitem" id="open" title="Open another document from the folder">Open…<kbd>Ctrl+O</kbd></button>
 				<button role="menuitem" id="save-version" title="Keep this document as it is now, with a note, to come back to later. (It saves itself as you go.)">Save version…<kbd>Ctrl+S</kbd></button>
-				<button role="menuitem" id="history" title="The versions of this document you've saved: read one as it was, and bring it back if you like">History…</button>
+				<button role="menuitem" id="history" title="The versions of this document you've saved: read one as it was, and bring it back if you like">History…<kbd>Ctrl+Shift+H</kbd></button>
 				<hr>
 				<button role="menuitem" id="import" title="Bring in an RTF document and check it against the book's styles">Import RTF…</button>
 				<hr>
@@ -31,11 +31,11 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Insert</button>
 			<div class="menu-list" role="menu" hidden>
-				<button role="menuitem" data-block="email" title="With body paragraphs selected, they go inside it">Email<kbd>Ctrl+Alt+E</kbd></button>
-				<button role="menuitem" data-block="journal" title="With body paragraphs selected, they go inside it">Journal entry<kbd>Ctrl+Alt+J</kbd></button>
-				<button role="menuitem" data-block="code" title="With body paragraphs selected, their text goes inside it">Code block<kbd>Ctrl+Alt+C</kbd></button>
+				<button role="menuitem" data-block="email" title="With body paragraphs selected, they go inside it">Email<kbd>Ctrl+Shift+E</kbd></button>
+				<button role="menuitem" data-block="journal" title="With body paragraphs selected, they go inside it">Journal entry<kbd>Ctrl+Shift+J</kbd></button>
+				<button role="menuitem" data-block="code" title="With body paragraphs selected, their text goes inside it">Code block<kbd>Ctrl+Shift+C</kbd></button>
 				<hr>
-				<button role="menuitem" data-block="figure" title="A picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture…</button>
+				<button role="menuitem" data-block="figure" title="A picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture…<kbd>Ctrl+Shift+P</kbd></button>
 				<button role="menuitem" data-block="figures" title="Pictures in a row, each with its own caption: beside the picture you're in, or a new row of the ones you choose">Pictures side by side…</button>
 				<button role="menuitem" data-block="dinkus" title="Or type *** on an empty line">Dinkus<kbd>***</kbd></button>
 				<button role="menuitem" id="footnote" title="After the cursor; then type its note. Footnotes number themselves; click a number to go between the text and the note.">Footnote<kbd>Ctrl+Alt+F</kbd></button>

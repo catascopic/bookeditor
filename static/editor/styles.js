@@ -49,8 +49,8 @@ export function applyStyle(key) {
 	return STYLES[key].run(editor)
 }
 
-// Shortcuts for the styles and boxes. TipTap has its own Ctrl+Alt+0, 1, 2 and C; ours keep
-// styles out of boxes (see applyStyle), and C inserts a code block rather than converting.
+// Shortcuts for the styles (Ctrl+Alt+0, 1, 2) and the boxes (Ctrl+Shift+C, E and J). TipTap has
+// its own Ctrl+Alt+0, 1, 2 and C; ours keep styles out of boxes (see applyStyle).
 export const StyleShortcuts = Extension.create({
 	name: 'styleShortcuts',
 	priority: 1000,
@@ -60,9 +60,10 @@ export const StyleShortcuts = Extension.create({
 			// TipTap has its own for these three; ours keep styles out of boxes, and make C insert one
 			'Mod-Alt-1': () => (applyStyle('chapter'), true),
 			'Mod-Alt-2': () => (applyStyle('section'), true),
-			'Mod-Alt-c': () => (insertBox('code'), true),
-			'Mod-Alt-e': () => (insertBox('email'), true),
-			'Mod-Alt-j': () => (insertBox('journal'), true),
+			'Mod-Shift-c': () => (insertBox('code'), true),
+			'Mod-Shift-e': () => (insertBox('email'), true),
+			'Mod-Shift-j': () => (insertBox('journal'), true),
+			'Mod-Alt-c': () => true, // (not TipTap's, which would turn a paragraph into a code block, boxes or no)
 			'Mod-Alt-f': () => (addFootnote(), true),
 			// in a note, Ctrl+Enter goes back to its marker in the text (elsewhere it is TipTap's line break)
 			'Mod-Enter': () => {

@@ -181,6 +181,14 @@ $('status-zoom').addEventListener('click', () => applyZoom(1))
 
 document.addEventListener('keydown', event => {
 	if (!(event.ctrlKey || event.metaKey) || event.altKey) return // (Ctrl+Alt+0 is the Body style)
+	// New, History and Picture, wherever the focus is (Ctrl+Shift+E, J and C, the boxes, are the editor's: styles.js)
+	const shifted = event.shiftKey && { KeyN: 'new', KeyH: 'history', KeyP: 'picture' }[event.code]
+	if (shifted) {
+		event.preventDefault()
+		if (shifted === 'picture') insert('figure')
+		else $(shifted).click()
+		return
+	}
 	if (event.key.toLowerCase() === 's') {
 		event.preventDefault() // (the document saves itself as you go: Ctrl+S keeps a version of it)
 		if (!$('version-dialog').open) showVersionDialog()
