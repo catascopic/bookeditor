@@ -132,9 +132,23 @@ export const Figure = Node.create({
 			}
 			return this.editor.commands.setTextSelection(start + 1 + figure.content.size)
 		}
+		// Left and right along a row: from the start of a caption to the end of the one before it,
+		// from the end to the start of the next. (The browser's own arrows can't, when the caption
+		// to go to is empty and taking up no room.) Elsewhere in a caption they are the browser's.
+		const along = direction => () => {
+			const { selection } = this.editor.state
+			const { $from } = selection
+			if (!inCaption() || !selection.empty || $from.node(-1).type.name !== 'figureRow') return false
+			const atEdge = direction < 0 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size
+			const beside = $from.index(-1) + direction
+			if (!atEdge || beside < 0 || beside >= $from.node(-1).childCount) return false
+			return this.editor.commands.setTextSelection(direction < 0 ? $from.before() - 1 : $from.after() + 1)
+		}
 		return {
 			ArrowUp: arrow(-1),
 			ArrowDown: arrow(1),
+			ArrowLeft: along(-1),
+			ArrowRight: along(1),
 			// Enter leaves the caption for a new paragraph below (rather than splitting the picture in two).
 			Enter: () => {
 				if (!inCaption()) return false

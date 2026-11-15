@@ -196,7 +196,26 @@
 			null
 		],
 		"removeButton": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figureRow journal email paragraph footnotes",
-		"backspaceEmptyCaption": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes"
+		"backspaceEmptyCaption": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"leftToLeft": [
+			"Left",
+			4
+		],
+		"rightToRight": [
+			"Right",
+			0
+		],
+		"leftInsideText": [
+			"Left",
+			2
+		],
+		"leftToEmpty": [
+			[
+				"",
+				0
+			],
+			"figure"
+		]
 	},
 	"resize": {
 		"loneWider": [

@@ -196,6 +196,14 @@ async function run() {
 		cursor('Left', 0); key('Backspace'); await wait(50)
 		r.backspaceEmptyCaption = top()
 		undoAll()
+		// left and right arrows along a row, from caption to caption (also when the one to go to is empty)
+		const caption = () => [ed().state.selection.$from.parent.textContent, ed().state.selection.$from.parentOffset]
+		cursor('Right', 0); key('ArrowLeft'); r.leftToLeft = caption()
+		cursor('Left', 4); key('ArrowRight'); r.rightToRight = caption()
+		cursor('Left', 2); key('ArrowLeft'); r.leftInsideText = caption() // (the browser's own, so not moved here)
+		cursor('Left', 0); ed().commands.deleteRange({ from: ed().state.selection.from, to: ed().state.selection.from + 4 })
+		cursor('Right', 0); key('ArrowLeft'); r.leftToEmpty = [caption(), ed().state.selection.$from.parent.type.name]
+		undoAll()
 		return r
 	})
 	await step('resize', async () => {
