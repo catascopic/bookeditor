@@ -210,7 +210,7 @@ def save_doc(doc_id):
 
 @app.post('/api/rename/<doc_id>')
 def rename_doc(doc_id):
-	"""Give a document a new name (?to=…). Only name.txt changes, and the <title> it falls back on:
+	"""Give a document a new name (?to=…). Only name.txt changes, and the <title> that repeats it:
 	the document stays in its folder, under its ID."""
 	folder, name = saved_document(doc_id), document_name(request.args.get('to'))
 	if documents.find_by_name(docs_dir, name, but=doc_id):
@@ -358,7 +358,7 @@ def import_rtf():
 # editor's Save dialog names the same formats and types (EXPORTS in static/editor/documents.js).
 EXPORTS = {
 	'html': ('text/html', lambda folder, name: bookdoc.printable_html(
-		(folder / DOCUMENT).read_text(encoding='utf-8'), folder, fallback_title=name, senders=documents.read_senders(folder)).encode('utf-8')),
+		(folder / DOCUMENT).read_text(encoding='utf-8'), folder, title=name, senders=documents.read_senders(folder)).encode('utf-8')),
 	'docx': (bookdoc.DOCX_TYPE, lambda folder, name: bookdoc.html_to_docx(document_text(folder), base_dir=folder)),
 	'rtf': ('application/rtf', lambda folder, name: bookdoc.html_to_rtf(document_text(folder), base_dir=folder).encode('ascii')),
 }
@@ -379,7 +379,7 @@ def print_doc(doc_id):
 	"""The document as a page to print or save as PDF; the print dialog opens once it has loaded."""
 	folder = saved_document(doc_id)
 	html = bookdoc.printable_html(
-		(folder / DOCUMENT).read_text(encoding='utf-8'), folder, fallback_title=documents.read_name(folder),
+		(folder / DOCUMENT).read_text(encoding='utf-8'), folder, title=documents.read_name(folder),
 		print_now=True, senders=documents.read_senders(folder))
 	return Response(html, mimetype='text/html')
 

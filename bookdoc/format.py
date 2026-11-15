@@ -426,20 +426,19 @@ def body_of(document: str) -> str:
 	return (match.group(1) if match else document).strip() + '\n'
 
 
-def wrap_document(blocks_html: str, fallback_title: str, base_dir=None, styles=None, strict=True) -> str:
+def wrap_document(blocks_html: str, title: str, base_dir=None, styles=None, strict=True) -> str:
 	"""The file to save for the editor's blocks. They are read and written afresh, so the file
 	is in the one form blocks_to_html writes whatever the editor sent; and anything that can't
 	be read is refused (UnknownContent) rather than lost, unless strict is False."""
 	blocks, senders = parse_document(blocks_html, strict)
-	return document_html(blocks, fallback_title, base_dir, styles, senders or [])
+	return document_html(blocks, title, base_dir, styles, senders or [])
 
 
-def document_html(blocks: list[dict], fallback_title: str, base_dir=None, styles=None, senders=()) -> str:
-	"""A complete HTML file for a document's blocks, titled after its chapter header if it has
-	one. base_dir is the document's folder, where its pictures are (for rows of them). senders is
+def document_html(blocks: list[dict], title: str, base_dir=None, styles=None, senders=()) -> str:
+	"""A complete HTML file for a document's blocks, titled with the document's name (the <title>
+	is only for show: the name itself is kept in name.txt). base_dir is the document's folder, where its pictures are (for rows of them). senders is
 	its table of email colors."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
-	title = next((' '.join(_plain(block['runs']).split()) for block in blocks if block['type'] == 'chapter'), '') or fallback_title
 	return (
 		'<!DOCTYPE html>\n'
 		'<html lang="en">\n'

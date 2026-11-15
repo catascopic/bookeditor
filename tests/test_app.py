@@ -62,7 +62,7 @@ class Documents(ServerTest):
 		self.assertEqual(sorted(path.name for path in (self.folder / doc_id).iterdir()),
 			['document.html', 'images', 'name.txt', 'senders.txt'])
 		saved = self.file(doc_id)
-		self.assertIn('<title>The Sample Chapter</title>', saved)
+		self.assertIn('<title>Sample</title>', saved)
 		self.assertIn('<link rel="stylesheet" href="../book.css">', saved)
 		self.assertEqual(self.file(doc_id, 'name.txt'), 'Sample\n')
 		self.assertEqual(self.file(doc_id, 'senders.txt'), '#b3261e  ALICE\n')
@@ -111,7 +111,7 @@ class Documents(ServerTest):
 		doc_id = self.create('One', '<p>Untitled text.</p>')
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=Two').status_code, 200)
 		self.assertEqual(self.file(doc_id, 'name.txt'), 'Two\n')  # the same folder, under the same ID
-		self.assertIn('<title>Two</title>', self.file(doc_id))  # no header: the name
+		self.assertIn('<title>Two</title>', self.file(doc_id))  # the name
 		self.create('Three', '<p>x</p>')
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=three').status_code, 409)
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=two').status_code, 200)  # its own name, recapitalized

@@ -62,7 +62,7 @@ class SavedFile(unittest.TestCase):
 		self.saved = self.save(SAMPLE)
 
 	def save(self, blocks_html, title='Fallback'):
-		return bookdoc.wrap_document(blocks_html, fallback_title=title, base_dir=self.folder, styles=self.styles)
+		return bookdoc.wrap_document(blocks_html, title=title, base_dir=self.folder, styles=self.styles)
 
 	def test_blocks_survive_saving(self):
 		self.assertEqual(bookdoc.parse_html(bookdoc.body_of(self.saved)), bookdoc.parse_html(SAMPLE))
@@ -109,11 +109,10 @@ class SavedFile(unittest.TestCase):
 		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.saved)
 		self.assertTrue(self.saved.endswith('</body>\n</html>\n'))
 
-	def test_title_is_the_chapter_header(self):
-		self.assertIn('<title>The Sample Chapter</title>', self.saved)
+	def test_title_is_the_document_name(self):
+		self.assertIn('<title>Fallback</title>', self.saved)  # not the chapter header, which is in the body
 		self.assertIn('<title>Fallback</title>', self.save('<p>No header.</p>'))
-		marked = '<h1>Noted<sup class="fnref"><a id="fnref-a" href="#fn-a">1</a></sup> &amp; done</h1>'
-		self.assertIn('<title>Noted &amp; done</title>', self.save(marked))
+		self.assertIn('<title>Fish &amp; Chips</title>', self.save('<h1>Other</h1>', title='Fish & Chips'))
 
 	def test_email_tagged_with_its_sender_for_book_css(self):
 		self.assertIn('<div class="email" data-from="alice">', self.saved)
