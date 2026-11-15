@@ -1,4 +1,4 @@
-import { $, api, docId, formatWhen, say } from './common.js'
+import { $, api, docId, say, stamp } from './common.js'
 import { currentName, noteOf } from './documents.js'
 import { goToComparison, goToVersion } from './routes.js'
 
@@ -18,9 +18,12 @@ export async function showHistory() {
 	}
 	$('history-name').textContent = currentName
 	$('history-list').replaceChildren(...versions.map(version => {
+		// a row of a table: the box to tick, then (the part to click) date, time and note
+		const { date, time } = stamp(version.date)
 		const button = Object.assign(document.createElement('button'), { type: 'button' })
 		button.append(
-			Object.assign(document.createElement('span'), { className: 'when', textContent: formatWhen(version.date) }),
+			Object.assign(document.createElement('span'), { className: 'date', textContent: date }),
+			Object.assign(document.createElement('span'), { className: 'time', textContent: time }),
 			Object.assign(document.createElement('span'), { className: 'note', textContent: noteOf(version) }))
 		button.addEventListener('click', () => {
 			$('history-dialog').close()

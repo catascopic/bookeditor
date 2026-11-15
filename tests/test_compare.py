@@ -2,7 +2,7 @@
 import unittest
 
 import bookdoc
-from bookdoc.compare import compare, compare_text, paragraphs, summary, words
+from bookdoc.compare import compare, compare_html, compare_text, html_pieces, paragraphs, summary, words
 from tests.support import SAMPLE
 from tests.test_app import ServerTest
 
@@ -65,6 +65,22 @@ class Compare(unittest.TestCase):
 		self.assertEqual(summary(rows), {'changed': 1, 'added': 0, 'removed': 1, 'words_added': 2, 'words_removed': 3})
 
 
+class CompareHtml(unittest.TestCase):
+	def test_tags_and_entities_are_pieces_of_their_own(self):
+		self.assertEqual(html_pieces('<p>A &amp; <em>b</em>.</p>'), ['<p>', 'A', ' ', '&amp;', ' ', '<em>', 'b', '</em>', '.', '</p>'])
+
+	def test_formatting_shows_as_tags_put_in(self):
+		rows = compare_html('<h1>One</h1>\n<p>The quick fox.</p>\n', '<h1>One</h1>\n<p>The <em>quick</em> fox.</p>\n')
+		self.assertEqual([(row['kind'], ops(row['parts'])) for row in rows], [
+			('same', [('same', '<h1>One</h1>')]),
+			('changed', [('same', '<p>The '), ('ins', '<em>'), ('same', 'quick'), ('ins', '</em>'), ('same', ' fox.</p>')])])
+		self.assertEqual(summary(rows)['words_added'], 0)  # tags aren't words
+
+	def test_lines_added_and_removed(self):
+		rows = compare_html('<p>Kept.</p>\n<hr>\n', '<p>Kept.</p>\n<p>Brand new line here.</p>\n')
+		self.assertEqual([row['kind'] for row in rows], ['same', 'removed', 'added'])
+
+
 class CompareVersions(ServerTest):
 	"""Through the server: two versions, or one and the document as it is now."""
 
@@ -92,6 +108,16 @@ class CompareVersions(ServerTest):
 		self.assertEqual(self.compared(first['id'], second['id'])['summary'], {
 			'changed': 1, 'added': 0, 'removed': 0, 'words_added': 1, 'words_removed': 0})
 		self.assertEqual(self.compared(second['id'], second['id'])['summary']['changed'], 0)
+
+	def test_as_html(self):
+		first = self.version(self.a)['version']
+		self.save(self.a, '<p><strong>One.</strong></p>')
+		text = self.client.get(f'/api/compare/{self.a}?from={first["id"]}&to=now').get_json()
+		html = self.client.get(f'/api/compare/{self.a}?from={first["id"]}&to=now&as=html').get_json()
+		self.assertEqual(text['summary']['changed'], 0)  # as text, the words are the same
+		self.assertEqual(html['rows'], [{'kind': 'changed', 'label': '', 'parts': [
+			{'op': 'same', 'text': '<p>'}, {'op': 'ins', 'text': '<strong>'}, {'op': 'same', 'text': 'One.'},
+			{'op': 'ins', 'text': '</strong>'}, {'op': 'same', 'text': '</p>'}]}])
 
 	def test_no_such_version(self):
 		self.version(self.a)

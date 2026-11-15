@@ -8,7 +8,7 @@ import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, s
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
 import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog, leaveVersion, restoreVersion, viewing } from './documents.js'
 import { showHistory } from './history.js'
-import { closeComparison } from './compare.js'
+import { closeComparison, compareAs } from './compare.js'
 import { goBack, goToComparison, goToDocument, goToImport, goToNew, showAddress } from './routes.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
@@ -131,7 +131,8 @@ $('history-close').addEventListener('click', () => $('history-dialog').close())
 $('version-back').addEventListener('click', () => goBack(['version', 'compare'], leaveVersion))
 $('version-restore').addEventListener('click', restoreVersion)
 $('version-compare').addEventListener('click', () => goToComparison(viewing))
-$('compare-close').addEventListener('click', () => goBack(['compare'], closeComparison))
+$('compare-close').addEventListener('click', () => goBack(['compare', 'as'], closeComparison))
+for (const button of document.querySelectorAll('#compare-head [data-as]')) button.addEventListener('click', () => compareAs(button.dataset.as))
 $('version-save').addEventListener('click', saveVersion) // (also Enter in the note: the form's own button)
 $('print').addEventListener('click', printDocument)
 for (const item of document.querySelectorAll('[data-export]')) {

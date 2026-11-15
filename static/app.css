@@ -334,14 +334,16 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 /* ---- history: the versions of a document, and one of them on show */
 
 #history-list { max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
-#history-list li { display: flex; align-items: center; gap: 10px; padding-left: 10px; }
+/* a table: tick, date, time, note, each in a column of its own (subgrid lines them up row to row) */
+#history-list { display: grid; grid-template-columns: auto auto auto 1fr; align-content: start; }
+#history-list li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-left: 10px; }
 /* (its focus ring kept clear of the row beside it, which is highlighted on its own) */
-#history-list input { flex: none; margin: 0; outline-offset: 2px; }
-#history-list button { display: block; flex: 1; min-width: 0; padding: 6px 10px; text-align: left; border: 0; border-radius: 0; background: none; }
+#history-list input { margin: 0 10px 0 0; outline-offset: 2px; }
+#history-list button { display: grid; grid-column: 2 / -1; grid-template-columns: subgrid; column-gap: 0; min-width: 0; padding: 6px 10px; text-align: left; border: 0; border-radius: 0; background: none; }
 #history-list button:hover { background: var(--accent-soft); }
-#history-list .when { font-weight: 600; }
-#history-list .note { margin-left: 8px; color: var(--muted); }
-#history-list .empty { padding: 8px 10px; color: var(--muted); }
+#history-list .date, #history-list .time { font-family: "IBM Plex Mono", monospace; font-size: 12px; white-space: nowrap; padding-right: 14px; }
+#history-list .note { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+#history-list .empty { grid-column: 1 / -1; padding: 8px 10px; color: var(--muted); }
 #version-banner { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
 #version-banner[hidden] { display: none; }
 #version-banner-text { margin-right: auto; }
@@ -353,7 +355,13 @@ body.comparing main > .page, body.comparing #version-banner { display: none; }
 #compare-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--chrome); border-bottom: 1px solid var(--line); }
 #compare-title { font-weight: 600; }
 #compare-summary { margin-right: auto; color: var(--muted); }
-#compare-page { margin-top: 16px; font: 11pt/1.5 "Source Serif 4", serif; }
+.toggle { display: inline-flex; }
+.toggle button { border-radius: 0; }
+.toggle button:first-child { border-radius: 4px 0 0 4px; }
+.toggle button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
+/* (a stopgap until the book's own styles can show what changed: one plain monospace for both) */
+#compare-page { margin-top: 16px; font: 10pt/1.6 "IBM Plex Mono", monospace; }
+#compare-page.as-html .row { overflow-wrap: anywhere; }
 #compare-page .row { position: relative; margin: 0 0 8pt; white-space: pre-wrap; overflow-wrap: break-word; }
 #compare-page .row-label { position: absolute; right: calc(100% + 12px); top: 2px; font: 10px system-ui, "Segoe UI", sans-serif; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
 #compare-page ins { background: #d9f2e0; color: #11602b; text-decoration: underline; }

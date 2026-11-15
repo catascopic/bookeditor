@@ -34,6 +34,16 @@ export const pictureUrl = src => (!docId || !/^images\//.test(src) ? src
 // When a version was saved, as people read it: "Nov 13, 2026, 3:42 PM".
 export const formatWhen = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
+// The same, for a column of them: every one as wide, with leading zeros. { date: "2026-11-05", time: "09:04 PM" }
+export function stamp(iso) {
+	const when = new Date(iso)
+	const two = number => String(number).padStart(2, '0')
+	return {
+		date: `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`,
+		time: `${two(when.getHours() % 12 || 12)}:${two(when.getMinutes())} ${when.getHours() < 12 ? 'AM' : 'PM'}`,
+	}
+}
+
 // Where a new block (a box, a picture) goes: in place of the empty paragraph the cursor is in,
 // or else below the block the cursor is in. The range it takes: { from, to }, empty to insert.
 export function newBlockRange(selection) {

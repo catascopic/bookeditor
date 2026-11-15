@@ -387,7 +387,7 @@ async function run() {
 	})
 	// History: an earlier version read as it was (nothing done to it is saved), then back, or restored
 	await step('history', async () => {
-		const dates = text => text.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2}\s?[AP]M/g, 'DATE').replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, 'DATE')
+		const dates = text => text.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2}\s?[AP]M/g, 'DATE').replace(/\d{4}-\d\d-\d\d \d\d:\d\d/g, 'DATE').replace(/\d{4}-\d\d-\d\d/g, 'DAY').replace(/\d\d:\d\d [AP]M/g, 'TIME')
 		const text = () => ed().state.doc.textContent
 		const pick = async () => { $('history').click(); await wait(400); document.querySelector('#history-list button').click(); await wait(600) }
 		cursor('The last paragraph', 0); typeText('Changed. ')
@@ -415,7 +415,7 @@ async function run() {
 	// versions compared word by word: from History (one ticked: with the text now; two: with each
 	// other), and from the banner of a version on show
 	await step('compare', async () => {
-		const dates = text => text.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2}\s?[AP]M/g, 'DATE')
+		const dates = text => text.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4},? \d{1,2}:\d{2}\s?[AP]M/g, 'DATE').replace(/\d{4}-\d\d-\d\d/g, 'DAY').replace(/\d\d:\d\d [AP]M/g, 'TIME')
 		const shown = () => [...$('compare-page').children].map(e => [e.className, e.textContent])
 		const ticks = () => [...document.querySelectorAll('#history-list input')]
 		const r = {}
@@ -425,6 +425,13 @@ async function run() {
 		$('history-compare').click(); await wait(800)
 		r.withNow = [!$('compare-view').hidden, document.body.classList.contains('comparing'), dates($('compare-title').textContent),
 			$('compare-summary').textContent, shown()]
+		// the same two as HTML, and back: a way of looking, in the address but not a history entry
+		const as = () => new URLSearchParams(location.search).get('as')
+		r.font = getComputedStyle($('compare-page')).fontFamily
+		$('compare-as-html').click(); await wait(800)
+		r.asHtml = [as(), $('compare-as-html').classList.contains('active'), $('compare-summary').textContent, shown()]
+		$('compare-as-text').click(); await wait(800)
+		r.asText = [as(), $('compare-as-text').classList.contains('active'), $('compare-summary').textContent]
 		document.querySelector('#compare-page .unchanged').click()
 		r.unfolded = $('compare-page').children.length
 		$('compare-close').click(); await wait(800)

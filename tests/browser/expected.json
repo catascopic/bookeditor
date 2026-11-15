@@ -383,7 +383,7 @@
 	},
 	"history": {
 		"listed": [
-			"DATEFirst draft"
+			"DAYTIMEFirst draft"
 		],
 		"viewing": [
 			true,
@@ -447,6 +447,39 @@
 					"3 paragraphs unchanged"
 				]
 			]
+		],
+		"font": "\"IBM Plex Mono\", monospace",
+		"asHtml": [
+			"html",
+			true,
+			"1 line changed, 0 added, 0 removed · 0 words in, 1 out",
+			[
+				[
+					"unchanged",
+					"25 lines unchanged"
+				],
+				[
+					"row same",
+					"</div>"
+				],
+				[
+					"row changed",
+					"<p>Changed. The last paragraph.</p>"
+				],
+				[
+					"row same",
+					"<div class=\"footnotes\">"
+				],
+				[
+					"unchanged",
+					"4 lines unchanged"
+				]
+			]
+		],
+		"asText": [
+			null,
+			true,
+			"1 paragraph changed, 0 added, 0 removed · 0 words in, 1 out"
 		],
 		"unfolded": 20,
 		"closed": [

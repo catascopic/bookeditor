@@ -271,17 +271,22 @@ def read_version_image(doc_id, commit, name):
 @app.get('/api/compare/<doc_id>')
 def compare_versions(doc_id):
 	"""What changed in a document between two versions (?from=…&to=…, each a version's commit, or
-	"now" for the document as it is on disk), word by word: see bookdoc/compare.py."""
+	"now" for the document as it is on disk), word by word: as text, or with &as=html, as the HTML
+	it is saved as. See bookdoc/compare.py."""
 	folder = saved_document(doc_id)
 
-	def blocks(which):
+	def body(which):
 		if which == 'now':
 			text = (folder / DOCUMENT).read_text(encoding='utf-8')
 		else:
 			text = bookdoc.versions.version_document(docs_dir, folder.name, which).decode('utf-8')
-		return bookdoc.parse_html(bookdoc.body_of(text))
+		return bookdoc.body_of(text)
 
-	rows = bookdoc.compare.compare(blocks(request.args.get('from', '')), blocks(request.args.get('to', 'now')))
+	old, new = body(request.args.get('from', '')), body(request.args.get('to', 'now'))
+	if request.args.get('as') == 'html':
+		rows = bookdoc.compare.compare_html(old, new)
+	else:
+		rows = bookdoc.compare.compare(bookdoc.parse_html(old), bookdoc.parse_html(new))
 	return jsonify(rows=rows, summary=bookdoc.compare.summary(rows))
 
 

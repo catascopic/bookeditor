@@ -11,7 +11,8 @@ import { closeComparison, showComparison } from './compare.js'
 //	(no doc)                           a new document, not yet named and saved
 //	?doc=<ID>                          the document, to edit
 //	?doc=<ID>&version=<commit>         an earlier version of it, to read
-//	?doc=<ID>&compare=<from>..<to>     two versions compared ("now": the text as it is now)
+//	?doc=<ID>&compare=<from>..<to>     two versions compared ("now": the text as it is now),
+//	                                   as text, or with &as=html, as HTML
 //
 // (with &version= too, for a comparison opened from a version on show). Whatever puts something
 // on show keeps the address up to date (setUrl, in createEditor and the comparison); going
@@ -72,7 +73,7 @@ export function showAddress(address = new URLSearchParams(location.search)) {
 
 // Asked to leave a new document with unsaved changes, and told not to: the address says where
 // the editor still is.
-const stayed = () => setUrl({ doc: currentName !== null ? docId : null, version: null, compare: null })
+const stayed = () => setUrl({ doc: currentName !== null ? docId : null, version: null, compare: null, as: null })
 
 async function show(address) {
 	const id = address.get('doc')
@@ -97,6 +98,9 @@ async function show(address) {
 	} else if (viewing) {
 		await leaveVersion()
 	}
-	if (compare.length === 2 && compare.every(commit => commit === 'now' || find(commit))) await showComparison(find(compare[0]), find(compare[1]))
-	else closeComparison()
+	if (compare.length === 2 && compare.every(commit => commit === 'now' || find(commit))) {
+		await showComparison(find(compare[0]), find(compare[1]), address.get('as') || 'text')
+	} else {
+		closeComparison()
+	}
 }

@@ -26,7 +26,7 @@ function createEditor(html, version = null) {
 	$('compare-view').hidden = true // (a comparison on show was of what this replaces)
 	document.body.classList.remove('comparing')
 	viewing = version
-	setUrl({ doc: currentName !== null ? docId : null, version: version?.id ?? null, compare: null })
+	setUrl({ doc: currentName !== null ? docId : null, version: version?.id ?? null, compare: null, as: null })
 	setPictureVersion(version?.id ?? null)
 	document.body.classList.toggle('viewing-version', Boolean(version))
 	$('version-banner').hidden = !version

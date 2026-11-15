@@ -6,6 +6,10 @@ words count). First the paragraphs of the two are lined up, so that one added, r
 doesn't throw out the rest; then each pair of paragraphs that changed is compared word by word.
 Git compares lines, which for prose means whole paragraphs: this is why it is done here.
 
+compare_html does the same with the documents' HTML as saved (one block a line, formatting and
+all), each tag and each &entity; a piece of its own as a word is: a word made italic shows as
+<em> and </em> put in around it.
+
 compare(old_blocks, new_blocks) gives a list of rows, in the order of the newer one:
 
 	{'kind': 'same' | 'changed' | 'added' | 'removed', 'label': 'Chapter' | 'Email' | …,
@@ -57,6 +61,14 @@ def words(text) -> list[str]:
 	return _WORD.findall(text)
 
 
+_HTML_PIECE = re.compile(r'<[^>]*>|&[#\w]+;|\s+|\w+(?:[\'’]\w+)*|[^\w\s]')
+
+
+def html_pieces(text) -> list[str]:
+	"""As words, but each tag and each &entity; whole."""
+	return _HTML_PIECE.findall(text)
+
+
 def _parts(*pieces):
 	"""Join neighboring pieces with the same op."""
 	parts = []
@@ -70,9 +82,9 @@ def _parts(*pieces):
 	return parts
 
 
-def compare_text(old: str, new: str) -> list[dict]:
-	"""One paragraph's change, word by word, as parts."""
-	a, b = words(old), words(new)
+def compare_text(old: str, new: str, split=words) -> list[dict]:
+	"""One paragraph's change, word by word (or piece by piece, as split has it), as parts."""
+	a, b = split(old), split(new)
 	pieces = []
 	for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
 		if op == 'equal':
@@ -82,11 +94,11 @@ def compare_text(old: str, new: str) -> list[dict]:
 	return _parts(*pieces)
 
 
-def _similar(a, b) -> float:
-	return SequenceMatcher(None, words(a), words(b), autojunk=False).ratio()
+def _similar(a, b, split) -> float:
+	return SequenceMatcher(None, split(a), split(b), autojunk=False).ratio()
 
 
-def _pair_up(old, new):
+def _pair_up(old, new, split):
 	"""Rows for a stretch of paragraphs that differ: each old one paired with the new one most
 	like it, keeping their order, if they are alike enough; the rest removed or added."""
 	rows, j = [], 0
@@ -94,28 +106,40 @@ def _pair_up(old, new):
 		# the closest of the new paragraphs not yet used, if it is close enough
 		best, score = None, SIMILAR
 		for k in range(j, len(new)):
-			ratio = _similar(text, new[k][1])
+			ratio = _similar(text, new[k][1], split)
 			if ratio >= score:
 				best, score = k, ratio
 		if best is None:
 			rows.append({'kind': 'removed', 'label': label, 'parts': _parts(('del', text))})
 			continue
 		rows += [{'kind': 'added', 'label': l, 'parts': _parts(('ins', t))} for l, t in new[j:best]]
-		rows.append({'kind': 'changed', 'label': new[best][0] or label, 'parts': compare_text(text, new[best][1])})
+		rows.append({'kind': 'changed', 'label': new[best][0] or label, 'parts': compare_text(text, new[best][1], split)})
 		j = best + 1
 	rows += [{'kind': 'added', 'label': l, 'parts': _parts(('ins', t))} for l, t in new[j:]]
 	return rows
 
 
 def compare(old_blocks, new_blocks) -> list[dict]:
-	old, new = paragraphs(old_blocks), paragraphs(new_blocks)
+	return compare_paragraphs(paragraphs(old_blocks), paragraphs(new_blocks))
+
+
+def compare_html(old_html: str, new_html: str) -> list[dict]:
+	"""Two documents' blocks as saved (see format.py: one block a line), compared line by line,
+	then piece by piece."""
+	def lines(html):
+		return [('', line) for line in html.splitlines() if line.strip()]
+	return compare_paragraphs(lines(old_html), lines(new_html), html_pieces)
+
+
+def compare_paragraphs(old, new, split=words) -> list[dict]:
+	"""Rows for two lists of (label, text): lined up, then the ones that differ compared."""
 	rows = []
 	matcher = SequenceMatcher(None, [t for _, t in old], [t for _, t in new], autojunk=False)
 	for op, i1, i2, j1, j2 in matcher.get_opcodes():
 		if op == 'equal':
 			rows += [{'kind': 'same', 'label': l, 'parts': _parts(('same', t))} for l, t in new[j1:j2]]
 		else:
-			rows += _pair_up(old[i1:i2], new[j1:j2])
+			rows += _pair_up(old[i1:i2], new[j1:j2], split)
 	return rows
 
 
@@ -123,5 +147,6 @@ def summary(rows) -> dict:
 	"""How many paragraphs changed, were added and removed, and words put in and taken out."""
 	count = {kind: sum(row['kind'] == kind for row in rows) for kind in ('changed', 'added', 'removed')}
 	for op, key in (('ins', 'words_added'), ('del', 'words_removed')):
-		count[key] = sum(len(re.findall(r'\w+', part['text'])) for row in rows for part in row['parts'] if part['op'] == op)
+		count[key] = sum(len(re.findall(r'\w+', re.sub(r'<[^>]*>|&[#\w]+;', ' ', part['text'])))
+			for row in rows for part in row['parts'] if part['op'] == op)  # (in HTML, words of text only)
 	return count
