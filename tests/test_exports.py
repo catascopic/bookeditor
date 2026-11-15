@@ -169,13 +169,22 @@ class RtfImport(unittest.TestCase):
 		self.assertEqual(len(report.unknown), 1)
 
 	def test_chapter_in_either_courier(self):
-		# the style is Courier Prime; Courier New is accepted as the same (import_fonts in styles.json)
+		# the style is Courier Prime; Courier New is accepted as the same (alt_fonts in styles.json)
 		for font in ('Courier Prime', 'Courier New'):
 			path = self.folder / 'document.rtf'
 			path.write_text('{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil ' + font + ';}}\n'
 				'\\pard\\qc\\f0\\fs28\\b PART 1: SYZYGY\\b0\\par}', encoding='ascii')
 			blocks, report = rtfimport.import_rtf(path, styles())
 			self.assertEqual([block['type'] for block in blocks], ['chapter'], font)
+			self.assertEqual((report.unknown, report.fixed), ([], []), font)
+
+	def test_journal_in_either_courier(self):
+		for font in ('Courier Prime', 'Courier New'):
+			path = self.folder / 'document.rtf'
+			path.write_text('{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil ' + font + ';}}\n'
+				'\\pard\\li720\\ri720\\f0\\fs20 Day one.\\par}', encoding='ascii')
+			blocks, report = rtfimport.import_rtf(path, styles())
+			self.assertEqual([block['type'] for block in blocks], ['journal'], font)
 			self.assertEqual((report.unknown, report.fixed), ([], []), font)
 
 	def test_keyword_footnotes(self):

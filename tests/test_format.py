@@ -110,6 +110,12 @@ class SavedFile(unittest.TestCase):
 		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.saved)
 		self.assertTrue(self.saved.endswith('</body>\n</html>\n'))
 
+	def test_alt_fonts_are_the_next_choices_in_the_css(self):
+		css = bookdoc.book_css()
+		self.assertIn('body div.journal { font-family: "Courier Prime", "Courier New", monospace;', css)
+		self.assertIn('body h1 { font-family: "Courier Prime", "Courier New", monospace;', css)
+		self.assertIn('body pre { font-family: "IBM Plex Mono", monospace;', css)  # (a style with none has just the generic)
+
 	def test_title_is_the_document_name(self):
 		self.assertIn('<title>Fallback</title>', self.saved)  # not the chapter header, which is in the body
 		self.assertIn('<title>Fallback</title>', self.save('<p>No header.</p>'))

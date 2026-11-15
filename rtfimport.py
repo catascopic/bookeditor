@@ -268,9 +268,9 @@ class Importer:
 		self.kinds = self.styles['blocks']
 		self.code_font = self.styles['inline_code']['font']
 		self.notes_style = self.kinds['footnotes']
-		# fonts that count as a style's own when reading (import_fonts in styles.json): Courier
+		# fonts that count as a style's own when reading (alt_fonts in styles.json): Courier
 		# New for the chapter style, which is set in Courier Prime
-		self.also = {s['font']: set(s.get('import_fonts', ())) for s in self.kinds.values() if 'font' in s}
+		self.also = {s['font']: set(s.get('alt_fonts', ())) for s in self.kinds.values() if 'font' in s}
 		self.store_picture = store_picture
 		email = self.kinds['email']
 		label = lambda key: re.escape(email[key].strip()) or r'(?!)'  # an empty label never matches

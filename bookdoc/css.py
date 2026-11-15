@@ -13,14 +13,16 @@ def _generic(font):
 	return 'sans-serif' if 'sans' in lowered else 'serif'
 
 
-def _family(font):
-	return f'"{font}", {_generic(font)}'
+def _family(font, alt_fonts=()):
+	"""A font-family list: the font, the other fonts that stand in for it (alt_fonts in
+	styles.json), then the generic family."""
+	return ', '.join([f'"{name}"' for name in (font, *alt_fonts)] + [_generic(font)])
 
 
 def _css_text(style, font=None, bold=None):
 	bold = style.get('bold') if bold is None else bold
 	return (
-		f"font-family: {_family(font or style['font'])}; font-size: {style['size']}pt; "
+		f"font-family: {_family(font or style['font'], () if font else style.get('alt_fonts', ()))}; font-size: {style['size']}pt; "
 		f"font-weight: {'bold' if bold else 'normal'}; font-style: {'italic' if style.get('italic') else 'normal'}; "
 		f"text-align: {style.get('align', 'left')}; ")
 
@@ -150,7 +152,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	for kind in ('body', 'chapter', 'section', 'email', 'journal', 'code'):
 		s = b[kind]
 		rules.append(
-			f".toolbar [data-block=\"{kind}\"] {{ font-family: {_family(s['font'])}; "
+			f".toolbar [data-block=\"{kind}\"] {{ font-family: {_family(s['font'], s.get('alt_fonts', ()))}; "
 			f"font-weight: {'bold' if s.get('bold') else 'normal'}; font-style: {'italic' if s.get('italic') else 'normal'}; }}")
 	rules.append(f".toolbar [data-mark=\"bold\"], .toolbar [data-mark=\"italic\"] {{ font-family: {_family(b['body']['font'])}; }}")
 	rules.append(f".toolbar [data-mark=\"code\"] {{ {inline_code_css} }}")

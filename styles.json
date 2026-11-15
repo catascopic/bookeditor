@@ -1,5 +1,5 @@
 {
-	"_comment": "The one place formatting lives. Sizes and spacing are in points, indents in inches. Both the editor's on-screen look and the RTF export are generated from this file.",
+	"_comment": "The one place formatting lives. Sizes and spacing are in points, indents in inches. Both the editor's on-screen look and the RTF export are generated from this file. A style's alt_fonts are other fonts that stand in for its font: the next choices in the CSS, and fonts the RTF importer reads as the style's own.",
 
 	"page": {
 		"_comment": "As in Google Docs' Page setup: US Letter, 1in margins all round. The editor's text column is the width less both margins; the RTF export sets the same page. Line spacing is single: each font's own, as in Docs and Word.",
@@ -10,7 +10,7 @@
 
 	"blocks": {
 		"chapter": {
-			"font": "Courier Prime", "import_fonts": ["Courier New"], "size": 14, "bold": true, "align": "center",
+			"font": "Courier Prime", "alt_fonts": ["Courier New"], "size": 14, "bold": true, "align": "center",
 			"space_before": 10, "space_after": 10
 		},
 		"section": {
@@ -36,7 +36,7 @@
 		},
 		"journal": {
 			"_comment": "Journals and code blocks are boxes on a background of their own: background, and text color if not black. box_padding is the room inside the box.",
-			"font": "Courier New", "size": 10, "indent_in": 0.5, "right_indent_in": 0.5,
+			"font": "Courier Prime", "alt_fonts": ["Courier New"], "size": 10, "indent_in": 0.5, "right_indent_in": 0.5,
 			"space_before": 10, "space_after": 10, "para_spacing": 10,
 			"background": "#f3e9d2", "box_padding": 6
 		},
