@@ -10,6 +10,7 @@ import { StyleShortcuts } from './styles.js'
 import { SenderColors, setSenders, splitSenders, withSenders } from './senders.js'
 import { Figure, FigureRow, addPicture, pictureFiles } from './pictures.js'
 import { refreshToolbar } from './toolbar.js'
+import { checkImported, refreshCharacters } from './characters.js'
 
 // The open document: its editor, and the File menu (new, open, save, rename, print, export,
 // import). Built-in TipTap pieces cover paragraph (body), heading 1/2 (document/section),
@@ -105,6 +106,7 @@ function createEditor(html, version = null) {
 		onTransaction: () => {
 			refreshToolbar()
 			refreshProblems()
+			refreshCharacters()
 		},
 	}))
 	// The document goes in once the editor is built. Given to it as its content, the document would
@@ -124,6 +126,7 @@ function createEditor(html, version = null) {
 	setDirty(false)
 	refreshToolbar()
 	refreshProblems()
+	refreshCharacters(true)
 }
 
 // ---- saving
@@ -572,6 +575,7 @@ export async function importRtf(file, ready = false) {
 	createEditor(result.html)
 	setDirty(true)
 	showImportReport(result.report)
+	checkImported()
 	say(`Imported ${file.name}. Not saved yet: check its name, top left, then save.`)
 	return true
 }

@@ -71,7 +71,7 @@ export function refreshProblems() {
 		return row
 	}))
 	$('import-report').hidden = !importReport
-	$('problems').hidden = !noted.length && !importReport
+	$('problems').hidden = !noted.length && !importReport && $('problems-characters').hidden // (that one: characters.js)
 }
 
 export function showImportReport(report) {

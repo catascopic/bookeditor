@@ -53,6 +53,7 @@
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Tools</button>
 			<div class="menu-list" role="menu" hidden>
 				<button role="menuitem" id="senders" title="Set the color used for each email sender">Email senders…</button>
+				<button role="menuitem" id="check-characters" title="Find odd spaces, invisible characters, garbled text and look-alike letters, and fix them">Check characters…</button>
 				<button role="menuitemcheckbox" aria-checked="true" id="smart-quotes-item" title="Typed quotes become curly ones">Smart quotes<kbd>Ctrl+Shift+"</kbd></button>
 				<button role="menuitemcheckbox" aria-checked="true" id="spellcheck-item" title="Underline words the browser's dictionary doesn't know">Spellcheck</button>
 			</div>
@@ -124,6 +125,12 @@
 			<p class="hint" id="import-summary"></p>
 			<ol id="import-fixed"></ol>
 			<button id="import-report-close">Hide this list</button>
+		</section>
+		<section id="problems-characters" hidden>
+			<h2>Characters to check <span id="characters-count"></span></h2>
+			<p class="hint">Characters that are easy to bring in by accident and hard to see. Click one to go to it; fix it, or all of its kind. A fix can be undone.</p>
+			<div id="characters-groups"></div>
+			<button id="characters-close">Close this list</button>
 		</section>
 	</aside>
 </div>

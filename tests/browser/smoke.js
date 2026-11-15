@@ -514,6 +514,31 @@ async function run() {
 		await window.bookEditor.openFile({ id: SAMPLE, name: 'Sample' })
 		return r
 	})
+	// Tools > Check characters: odd characters found and listed by kind, fixed one at a time or
+	// all of a kind, and undone; the editor's own (the narrow space between quotes) left alone
+	await step('checkCharacters', async () => {
+		const c = n => String.fromCodePoint(n)
+		const odd = 'Odd.' + c(0xa0) + ' Two. Zero' + c(0x200b) + 'width. Smart' + c(0x92) + 's. don' + c(0xe2) + c(0x20ac) + c(0x2122) + 't. ' +
+			c(0xfb01) + 'ne. p' + c(0x430) + 'ss. Quotes ' + c(0x201c) + c(0x202f) + c(0x2018) + 'x' + c(0x2019) + c(0x202f) + c(0x201d) + ' ok.'
+		const para = () => { let text = null; ed().state.doc.descendants(n => { if (text === null && n.type.name === 'paragraph' && n.textContent.startsWith('Odd.')) text = n.textContent }); return text }
+		const groups = () => [...document.querySelectorAll('#characters-groups h3')].map(h => h.firstChild.textContent.trim())
+		cursor('The last paragraph', 0)
+		ed().chain().insertContentAt(ed().state.selection.$from.before(), { type: 'paragraph', content: [{ type: 'text', text: odd }] }).run()
+		await wait(600) // (edits closer together than this are one step for Undo)
+		$('check-characters').click(); await wait(300)
+		const r = { shown: [!$('problems').hidden, !$('problems-characters').hidden, $('characters-count').textContent, groups()] }
+		r.items = [...document.querySelectorAll('#characters-groups li')].map(li => li.querySelector('span').textContent)
+		;[...document.querySelectorAll('#characters-groups li')].find(li => li.textContent.includes('zero-width')).querySelector('button:not(.problem-go)').click(); await wait(600)
+		r.fixedOne = [$('characters-count').textContent, para().includes(c(0x200b))]
+		;[...document.querySelectorAll('#characters-groups h3')].find(h => h.textContent.startsWith('Look-alike')).querySelector('button').click(); await wait(600)
+		r.fixedAll = [$('characters-count').textContent, groups()]
+		ed().commands.undo(); ed().commands.undo(); await wait(400)
+		r.undone = [$('characters-count').textContent, para() === odd]
+		$('characters-close').click()
+		r.closed = [$('problems-characters').hidden, $('problems').hidden]
+		undoAll(); await wait(200)
+		return r
+	})
 	// a click past a footnote marker that ends a line puts the cursor after it, not before (the
 	// browser's own placing of it, before, is stood in for here: a made-up click doesn't move it)
 	await step('clickPastMarker', async () => {

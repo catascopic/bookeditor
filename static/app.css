@@ -151,6 +151,11 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 .problem-go { display: block; width: 100%; height: auto; margin-bottom: 6px; padding: 0; text-align: left; background: none; border: 0; }
 .problem-go:hover strong { text-decoration: underline; }
 #problem-list li > button:last-child { height: 24px; font-size: 12px; }
+#problems h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 6px; font-size: 13px; }
+#problems h3 button { height: 24px; font-size: 12px; font-weight: normal; }
+#characters-groups li { border-left: 4px solid var(--flag); }
+#characters-groups li > button:not(.problem-go) { height: 24px; font-size: 12px; }
+#characters-groups mark { padding: 0 2px; font: 600 11px "IBM Plex Mono", monospace; color: #7a4b00; background: var(--flag-soft); border: 1px solid var(--flag); border-radius: 3px; }
 
 .ProseMirror p[data-note] { background: var(--flag-soft); box-shadow: -6px 0 0 var(--flag-soft), -10px 0 0 var(--flag); }
 

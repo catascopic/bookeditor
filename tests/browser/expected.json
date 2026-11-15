@@ -600,6 +600,48 @@
 			"Sequel"
 		]
 	},
+	"checkCharacters": {
+		"shown": [
+			true,
+			true,
+			"(6)",
+			[
+				"Spaces in a row (1)",
+				"Invisible characters (1)",
+				"Control characters (1)",
+				"Garbled by the wrong encoding (1)",
+				"Look-alike letters (2)"
+			]
+		],
+		"items": [
+			"no-break space + space → one space",
+			"zero-width space: taken out",
+			"U+0092 (Windows-1252 for “’”) → ’",
+			"â€™ → ’",
+			"ligature “ﬁ” → fi",
+			"Cyrillic “а” in “pаss” → pass"
+		],
+		"fixedOne": [
+			"(5)",
+			false
+		],
+		"fixedAll": [
+			"(3)",
+			[
+				"Spaces in a row (1)",
+				"Control characters (1)",
+				"Garbled by the wrong encoding (1)"
+			]
+		],
+		"undone": [
+			"(6)",
+			true
+		],
+		"closed": [
+			true,
+			false
+		]
+	},
 	"clickPastMarker": {
 		"right": 1,
 		"left": 0
