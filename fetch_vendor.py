@@ -37,6 +37,9 @@ FONTS = [
 	('IBM Plex Mono', '@fontsource/ibm-plex-mono@5', 'ibm-plex-mono',
 		[('400', 'normal', '400-normal'), ('400', 'italic', '400-italic'),
 		 ('700', 'normal', '700-normal'), ('700', 'italic', '700-italic')]),
+	('Courier Prime', '@fontsource/courier-prime@5', 'courier-prime',
+		[('400', 'normal', '400-normal'), ('400', 'italic', '400-italic'),
+		 ('700', 'normal', '700-normal'), ('700', 'italic', '700-italic')]),
 ]
 SUBSETS = {
 	'latin': 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,'
@@ -99,9 +102,10 @@ def fetch_fonts():
 		for weight, style, suffix in variants:
 			for subset, unicode_range in SUBSETS.items():
 				name = f'{stem}-{subset}-{suffix}.woff2'
-				body, _ = fetch(f'/npm/{pkg}/files/{name}')
-				(out / name).write_bytes(body)
-				print(f'{len(body):>8}  {name}')
+				if not (out / name).exists():  # (the fonts already fetched are kept)
+					body, _ = fetch(f'/npm/{pkg}/files/{name}')
+					(out / name).write_bytes(body)
+					print(f'{len(body):>8}  {name}')
 				css.append(
 					f'@font-face {{ font-family: "{family}"; font-style: {style}; font-weight: {weight}; '
 					f'src: local("{family}"), url("/fonts/{name}") format("woff2"); unicode-range: {unicode_range}; }}')
