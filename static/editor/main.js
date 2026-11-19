@@ -1,5 +1,5 @@
 import { $, docId, editor, recall, remember, say } from './common.js'
-import { showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from './typing.js'
+import { changeCase, showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from './typing.js'
 import { addFootnote } from './footnotes.js'
 import { showImportReport } from './problems.js'
 import { applyMark, applyStyle } from './styles.js'
@@ -87,6 +87,8 @@ $('smart-quotes').addEventListener('mousedown', event => event.preventDefault())
 $('smart-quotes').addEventListener('click', toggleSmartQuotes)
 $('smart-quotes-item').addEventListener('click', toggleSmartQuotes)
 $('spellcheck-item').addEventListener('click', toggleSpellcheck)
+$('uppercase').addEventListener('click', () => changeCase('upper'))
+$('lowercase').addEventListener('click', () => changeCase('lower'))
 showSmartQuotes()
 
 $('footnote').addEventListener('click', addFootnote)

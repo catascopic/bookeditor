@@ -1,6 +1,6 @@
 import { Extension, InputRule, nodeInputRule } from '@tiptap/core'
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { $, editor, recall, remember, say } from './common.js'
 
@@ -74,8 +74,45 @@ export const Typing = Extension.create({
 		'Mod-Shift-"': toggleSmartQuotes,
 		"Mod-Shift-'": toggleSmartQuotes, // the same keys, as some keyboards report them
 		Backspace: deleteSpacedQuote,
+		'Mod-Shift-u': () => changeCase('upper'),
+		'Mod-Shift-l': () => changeCase('lower'),
 	}),
 })
+
+// UPPERCASE and lowercase (Tools menu, Ctrl+Shift+U and Ctrl+Shift+L): the selected text, or
+// the word the cursor is in. Bold, italic and the rest stay as they were, and the text stays
+// selected, so the other key undoes it. One step to undo.
+export function changeCase(to) {
+	const { state, view } = editor
+	let { from, to: end, empty, $from } = state.selection
+	if (empty) {
+		if (!$from.parent.isTextblock) return true
+		const text = $from.parent.textBetween(0, $from.parent.content.size, null, '\ufffc')
+		const at = $from.parentOffset, isWord = /[\p{L}\p{N}'\u2019]/u
+		let start = at, stop = at
+		while (start > 0 && isWord.test(text[start - 1])) start--
+		while (stop < text.length && isWord.test(text[stop])) stop++
+		if (start === stop) return true
+		from = $from.start() + start
+		end = $from.start() + stop
+	}
+	const tr = state.tr
+	state.doc.nodesBetween(from, end, (node, pos) => {
+		if (!node.isText) return true
+		const start = Math.max(from, pos), stop = Math.min(end, pos + node.nodeSize)
+		const text = node.text.slice(start - pos, stop - pos)
+		const changed = to === 'upper' ? text.toUpperCase() : text.toLowerCase()
+		if (changed !== text) {
+			tr.replaceWith(tr.mapping.map(start, -1), tr.mapping.map(stop, 1), state.schema.text(changed, node.marks))
+		}
+		return false
+	})
+	if (!tr.docChanged) return true
+	if (!empty) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(from, -1), tr.mapping.map(end, 1)))
+	view.dispatch(tr.scrollIntoView())
+	view.focus()
+	return true
+}
 
 // Smart quotes: a typed " or ' becomes a curly one. It opens at the start of a line, after a
 // space or an opening bracket, and after an opening quote of the other kind (“‘ for a quote

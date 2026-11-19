@@ -774,5 +774,14 @@
 		"text": "He said “it’s a T-junction” – then ‘yes’ — done “ ‘nested’ ” “”",
 		"dinkus": "paragraph horizontalRule paragraph",
 		"keepTogether": 1
+	},
+	"changeCase": {
+		"upper": "PlAIN BOLD AND STRASSE end",
+		"marks": "- bold - italic -",
+		"selected": "AIN BOLD AND STRASSE",
+		"lower": "Plain bold and strasse end",
+		"wordAtCursor": "Plain bold AND strasse end",
+		"undo": "Plain bold and strasse end",
+		"lowercaseItem": "Plain bold and strasse end"
 	}
 }

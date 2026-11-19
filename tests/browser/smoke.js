@@ -646,6 +646,31 @@ async function run() {
 		r.keepTogether = document.querySelectorAll('.ProseMirror .keep-together').length
 		return r
 	})
+	await step('changeCase', async () => {
+		// Ctrl+Shift+U and L on a selection that runs across bold and italic; the menu items on the word at the cursor
+		const press = letter => ed().view.dom.dispatchEvent(new KeyboardEvent('keydown', {
+			key: letter.toUpperCase(), code: `Key${letter.toUpperCase()}`, keyCode: letter.toUpperCase().charCodeAt(0), ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))
+		undoAll()
+		ed().commands.focus('end')
+		ed().chain().insertContent('<p>Plain <strong>bold</strong> and <em>Straße</em> end</p>').run()
+		const para = () => ed().state.selection.$from.parent
+		const marks = () => { const m = []; para().forEach(n => m.push(n.marks.map(k => k.type.name).join('+') || '-')); return m.join(' ') }
+		const start = ed().state.selection.$from.start()
+		ed().commands.setTextSelection({ from: start + 2, to: start + 21 })
+		press('u'); await wait(50)
+		const r = { upper: para().textContent, marks: marks(), selected: ed().state.doc.textBetween(ed().state.selection.from, ed().state.selection.to) }
+		press('l'); await wait(50)
+		r.lower = para().textContent
+		ed().commands.setTextSelection(start + 13)
+		$('uppercase').click(); await wait(50)
+		r.wordAtCursor = para().textContent
+		ed().commands.undo()
+		r.undo = para().textContent
+		$('lowercase').click(); await wait(50)
+		r.lowercaseItem = para().textContent
+		undoAll()
+		return r
+	})
 	return out
 }
 
