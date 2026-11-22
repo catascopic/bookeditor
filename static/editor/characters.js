@@ -1,4 +1,4 @@
-import { $, editor } from './common.js'
+import { $, editor, updatePanel } from './common.js'
 
 // ---------------------------------------------------------------- characters to check
 //
@@ -228,7 +228,7 @@ let waiting = null
 export function showCharacters() {
 	open = true
 	$('problems-characters').hidden = false
-	$('problems').hidden = false
+	updatePanel()
 	refreshCharacters(true)
 }
 
@@ -241,11 +241,6 @@ export function closeCharacters() {
 // After an RTF import: the list, if there is anything in it.
 export function checkImported() {
 	if (findCharacters(editor.state.doc).length) showCharacters()
-}
-
-// The panel shows while any of its sections has something in it (see problems.js for the others).
-function updatePanel() {
-	$('problems').hidden = [...$('problems').querySelectorAll(':scope > section')].every(section => section.hidden)
 }
 
 // Brought up to date after each change, a moment after (now, if asked).

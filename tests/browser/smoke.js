@@ -687,7 +687,7 @@ async function run() {
 			return $('find-count').textContent
 		}
 		const selected = () => ed().state.doc.textBetween(ed().state.selection.from, ed().state.selection.to)
-		const r = { open: $('find-dialog').open, focus: document.activeElement.id }
+		const r = { open: !$('find-panel').hidden && !$('problems').hidden, focus: document.activeElement.id }
 		r.plain = find('cafe')
 		$('find-diacritics').click(); r.diacritics = [$('find-count').textContent, find('naive')]
 		$('find-case').click(); r.matchCase = [find('cafe'), find('Rose')]
@@ -710,7 +710,7 @@ async function run() {
 		ed().commands.undo()
 		r.undo = para()
 		$('find-close').click()
-		r.closed = [$('find-dialog').open, document.querySelectorAll('.ProseMirror .find-match').length]
+		r.closed = [!$('find-panel').hidden || !$('problems').hidden, document.querySelectorAll('.ProseMirror .find-match').length]
 		for (const id of options) if ($(id).checked) $(id).click()
 		undoAll()
 		return r

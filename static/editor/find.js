@@ -1,14 +1,14 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { $, editor, recall, remember, say } from './common.js'
+import { $, editor, recall, remember, say, updatePanel } from './common.js'
 import { blocks } from './characters.js'
 import { curlQuotes } from './typing.js'
 
 // ---------------------------------------------------------------- find and replace
 //
-// Find and replace (Tools menu, Ctrl+H), as in Google Docs: a box at the side of the page that
-// stays open while you work in the text. Every match is marked in the document, the current one
+// Find and replace (Tools menu, Ctrl+H), as in Google Docs, but in the panel beside the page, so
+// it never covers the text: it stays open while you work in the text. Every match is marked in the document, the current one
 // more strongly; Enter goes to the next, Shift+Enter to the one before. Replace changes the
 // current match and goes on to the next; Replace all changes every one, as one edit (one Undo).
 //
@@ -131,11 +131,11 @@ function replaceIn(tr, match, query) {
 	return text ? tr.insertText(text, match.from, match.to) : tr.delete(match.from, match.to)
 }
 
-// ---- the box
+// ---- the panel
 
 let open = false
 let matches = []
-let current = -1 // the one the box is on, if any
+let current = -1 // the one the panel is on, if any
 let at = 0 // where it is (or where to look from), moved along with edits
 let waiting = null
 let error = null // why the Find text is not a regular expression, if it isn't
@@ -163,7 +163,8 @@ export function openFind() {
 	at = from
 	if (!open) {
 		open = true
-		$('find-dialog').show()
+		$('find-panel').hidden = false
+		updatePanel()
 	}
 	$('find-text').focus()
 	$('find-text').select()
@@ -174,7 +175,8 @@ export function closeFind() {
 	if (!open) return
 	open = false
 	clearTimeout(waiting)
-	$('find-dialog').close()
+	$('find-panel').hidden = true
+	updatePanel()
 	if (!editor) return
 	editor.view.dispatch(editor.state.tr.setMeta(findKey, DecorationSet.empty))
 	editor.view.focus() // (on the current match, which is the selection)
@@ -194,7 +196,7 @@ export function refreshFind(transaction = null) {
 	}
 }
 
-// The matches found afresh, the current one the first at or after where the box is.
+// The matches found afresh, the current one the first at or after where the panel is.
 // show: also select it and bring it into view.
 function search(show) {
 	clearTimeout(waiting)
@@ -234,17 +236,16 @@ function draw(show) {
 	$('replace-one').disabled = $('replace-all').disabled = none || readOnly()
 }
 
-// The page scrolled so a match is well in view, out from under the box.
+// The page scrolled so a match is well in view (a third of the way down, if it wasn't).
 function bringIntoView(pos) {
 	const page = document.querySelector('main')
 	const { top, bottom } = editor.view.coordsAtPos(pos)
 	const area = page.getBoundingClientRect()
-	const box = $('find-dialog').getBoundingClientRect()
-	if (top > area.top + 40 && bottom < area.bottom - 40 && (bottom < box.top - 8 || top > box.bottom + 8)) return
-	page.scrollBy(0, top - (box.bottom + 60))
+	if (top > area.top + 40 && bottom < area.bottom - 40) return
+	page.scrollBy(0, top - (area.top + area.height / 3))
 }
 
-// To the next match (or the one before), from the one the box is on; or from the cursor, if the
+// To the next match (or the one before), from the one the panel is on; or from the cursor, if the
 // text has been clicked in since.
 function step(direction) {
 	if (!matches.length) return
@@ -299,12 +300,12 @@ $('find-prev').addEventListener('click', () => step(-1))
 $('replace-one').addEventListener('click', replaceOne)
 $('replace-all').addEventListener('click', replaceAll)
 $('find-close').addEventListener('click', closeFind)
-$('find-dialog').addEventListener('keydown', event => {
+$('find-panel').addEventListener('keydown', event => {
 	if (event.key === 'Escape') {
 		event.preventDefault()
 		closeFind()
 	} else if (event.key === 'Enter' && event.target.matches('input[type=text]')) {
-		event.preventDefault() // (not the form's own Enter, which would close the box)
+		event.preventDefault()
 		step(event.shiftKey ? -1 : 1)
 	}
 })

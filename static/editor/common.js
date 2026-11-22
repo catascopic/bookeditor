@@ -54,6 +54,12 @@ export function newBlockRange(selection) {
 	return { from: at, to: at }
 }
 
+// The panel beside the page shows while any of its sections (find and replace, the import's
+// problems, characters to check) has something in it.
+export function updatePanel() {
+	$('problems').hidden = [...$('problems').querySelectorAll(':scope > section')].every(section => section.hidden)
+}
+
 // A message in the status bar.
 export function say(message, isError = false) {
 	$('status-message').textContent = message

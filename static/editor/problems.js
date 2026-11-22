@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
-import { $, editor } from './common.js'
+import { $, editor, updatePanel } from './common.js'
 
 // ---------------------------------------------------------------- import notes
 //
@@ -88,7 +88,7 @@ export function refreshProblems() {
 		return row
 	}))
 	$('import-report').hidden = !importReport
-	$('problems').hidden = !noted.length && !importReport && $('problems-characters').hidden // (that one: characters.js)
+	updatePanel()
 }
 
 export function showImportReport(report) {
