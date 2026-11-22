@@ -121,7 +121,7 @@
 	</main>
 	<aside id="problems" hidden>
 		<section id="find-panel" hidden>
-			<h2>Find and replace</h2>
+			<h2>Find and replace <button type="button" id="find-close" class="close-x" title="Close (Escape)" aria-label="Close find and replace">×</button></h2>
 			<label class="field">Find <span id="find-count" aria-live="polite"></span>
 				<input type="text" id="find-text" autocomplete="off" spellcheck="false">
 			</label>
@@ -139,7 +139,6 @@
 				<button type="button" id="replace-one" title="Replace this match, and go to the next">Replace</button>
 				<button type="button" id="replace-all" title="Replace every match, as one change (one Undo)">Replace all</button>
 			</div>
-			<button type="button" id="find-close" title="Escape">Close find and replace</button>
 		</section>
 		<section id="problems-unknown" hidden>
 			<h2>Needs a style <span id="problems-count"></span></h2>
