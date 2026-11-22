@@ -153,6 +153,21 @@ export function typeQuote(view, from, to, text) {
 	return true
 }
 
+// The same quotes, for text put in all at once (Find and replace's replacement): each straight
+// quote in it curled as it would be typed there, after the text before it. As it is, with smart
+// quotes off.
+export function curlQuotes(text, before = '') {
+	if (!smartQuotes || !/["']/.test(text)) return text
+	let out = ''
+	for (const ch of text) {
+		const last = (before + out).slice(-1)
+		out += ch === '"' ? (OPENS_AFTER['"'].test(last) ? '\u201c' : '\u201d')
+			: ch === "'" ? (OPENS_AFTER["'"].test(last) ? '\u2018' : '\u2019')
+			: ch
+	}
+	return out
+}
+
 const THIN_SPACE = '\u202f' // narrow no-break space
 const OTHER_QUOTES = { single: '\u2018\u2019', double: '\u201c\u201d' }
 

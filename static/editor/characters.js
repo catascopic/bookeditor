@@ -158,7 +158,7 @@ const SCAN_ORDER = ['encoding', 'control', 'edges', 'runs', 'spaces', 'invisible
 
 // Each paragraph-like block's text, with the document position of each of its characters (a
 // line break is "\n"; a footnote marker or other inline object is U+FFFC, which nothing matches).
-function blocks(doc) {
+export function blocks(doc) {
 	const found = []
 	doc.descendants((node, pos) => {
 		if (!node.isTextblock) return true

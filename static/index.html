@@ -52,6 +52,8 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Tools</button>
 			<div class="menu-list" role="menu" hidden>
+				<button role="menuitem" id="find-replace" title="Find text in the document and change it. (Ctrl+F, the browser's own, also finds.)">Find and replace…<kbd>Ctrl+H</kbd></button>
+				<hr>
 				<button role="menuitem" id="senders" title="Set the color used for each email sender">Email senders…</button>
 				<button role="menuitem" id="check-characters" title="Find odd spaces, invisible characters, garbled text and look-alike letters, and fix them">Check characters…</button>
 				<button role="menuitemcheckbox" aria-checked="true" id="smart-quotes-item" title="Typed quotes become curly ones">Smart quotes<kbd>Ctrl+Shift+"</kbd></button>
@@ -181,6 +183,30 @@
 		<menu>
 			<button type="button" id="history-compare" disabled>Compare</button>
 			<button type="button" id="history-close">Close</button>
+		</menu>
+	</form>
+</dialog>
+<dialog id="find-dialog" aria-labelledby="find-title">
+	<form method="dialog">
+		<h2 id="find-title">Find and replace</h2>
+		<label class="field">Find <span id="find-count" aria-live="polite"></span>
+			<input type="text" id="find-text" autocomplete="off" spellcheck="false">
+		</label>
+		<label class="field">Replace with
+			<input type="text" id="replace-text" autocomplete="off" spellcheck="false">
+		</label>
+		<div class="find-options">
+			<label><input type="checkbox" id="find-case"> Match case</label>
+			<label title="JavaScript regular expressions. In the replacement, $1 or $&lt;name&gt; is what a group matched, $&amp; the whole match."><input type="checkbox" id="find-regex"> Use regular expressions</label>
+			<label title="cafe finds café, and café finds cafe"><input type="checkbox" id="find-diacritics"> Ignore diacritics</label>
+		</div>
+		<menu>
+			<button type="button" id="replace-one" title="Replace this match, and go to the next">Replace</button>
+			<button type="button" id="replace-all" title="Replace every match, as one change (one Undo)">Replace all</button>
+			<span class="spacer"></span>
+			<button type="button" id="find-prev" title="Shift+Enter">Previous</button>
+			<button type="button" id="find-next" class="primary" title="Enter">Next</button>
+			<button type="button" id="find-close" title="Escape">Close</button>
 		</menu>
 	</form>
 </dialog>

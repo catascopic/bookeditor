@@ -671,6 +671,50 @@ async function run() {
 		undoAll()
 		return r
 	})
+	await step('findReplace', async () => {
+		// Ctrl+H, the three options, Next and Previous, Replace and Replace all (one Undo), a bad regular expression
+		const options = ['find-case', 'find-regex', 'find-diacritics']
+		for (const id of options) if ($(id).checked) $(id).click() // (remembered from another run)
+		undoAll()
+		ed().commands.focus('end')
+		ed().chain().insertContent('<p>Café cafe CAFÉ it’s Rose rose naıve</p>').run()
+		const para = () => ed().state.doc.textContent
+		ed().commands.setTextSelection(1)
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', ctrlKey: true, bubbles: true, cancelable: true }))
+		const find = (text, replace = '') => {
+			$('find-text').value = text; $('find-text').dispatchEvent(new Event('input'))
+			$('replace-text').value = replace; $('replace-text').dispatchEvent(new Event('input'))
+			return $('find-count').textContent
+		}
+		const selected = () => ed().state.doc.textBetween(ed().state.selection.from, ed().state.selection.to)
+		const r = { open: $('find-dialog').open, focus: document.activeElement.id }
+		r.plain = find('cafe')
+		$('find-diacritics').click(); r.diacritics = [$('find-count').textContent, find('naive')]
+		$('find-case').click(); r.matchCase = [find('cafe'), find('Rose')]
+		$('find-case').click(); $('find-diacritics').click()
+		r.quote = find("it's")
+		r.highlights = [document.querySelectorAll('.ProseMirror .find-match').length, document.querySelectorAll('.ProseMirror .find-match.current').length]
+		find('rose')
+		$('find-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+		r.next = [$('find-count').textContent, selected()]
+		$('find-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }))
+		r.previous = [$('find-count').textContent, selected()]
+		$('find-regex').click()
+		r.badRegex = [find('(caf'), $('replace-all').disabled]
+		find('(c)af(e|é)', "$2-$1 'x'")
+		$('replace-one').click(); await wait(50)
+		r.replaceOne = [para(), $('find-count').textContent]
+		$('find-case').click(); find('[a-z]+e\\b', '<$&>')
+		$('replace-all').click(); await wait(50)
+		r.replaceAll = [para(), $('find-count').textContent, $('status-message').textContent]
+		ed().commands.undo()
+		r.undo = para()
+		$('find-close').click()
+		r.closed = [$('find-dialog').open, document.querySelectorAll('.ProseMirror .find-match').length]
+		for (const id of options) if ($(id).checked) $(id).click()
+		undoAll()
+		return r
+	})
 	return out
 }
 

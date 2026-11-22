@@ -11,6 +11,7 @@ import { showHistory } from './history.js'
 import { closeComparison, compareAs } from './compare.js'
 import { goBack, goToComparison, goToDocument, goToImport, goToNew, showAddress } from './routes.js'
 import { closeCharacters, findCharacters, showCharacters } from './characters.js'
+import { findMatches, openFind } from './find.js'
 
 // The book editor's page: its buttons, menus and keys wired to the rest, then the last
 // document opened. Each part of the editor is a module of its own beside this one.
@@ -126,6 +127,7 @@ $('import-file').addEventListener('change', async event => {
 	if (file) await goToImport(file)
 })
 $('import-report-close').addEventListener('click', () => showImportReport(null))
+$('find-replace').addEventListener('click', openFind)
 $('check-characters').addEventListener('click', showCharacters)
 $('characters-close').addEventListener('click', closeCharacters)
 
@@ -195,6 +197,10 @@ document.addEventListener('keydown', event => {
 		else $(shifted).click()
 		return
 	}
+	if (event.code === 'KeyH' && !event.shiftKey) {
+		event.preventDefault() // (the browser's own history, otherwise: Ctrl+Shift+H is the document's)
+		openFind()
+	}
 	if (event.key.toLowerCase() === 's') {
 		event.preventDefault() // (the document saves itself as you go: Ctrl+S keeps a version of it)
 		if (!$('version-dialog').open) showVersionDialog()
@@ -240,4 +246,4 @@ if (named) {
 }
 window.addEventListener('popstate', () => showAddress())
 // for the browser smoke test (tests/browser/smoke.js), and handy in the browser console
-window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders, AUTOSAVE, save, findCharacters }
+window.bookEditor = { get editor() { return editor }, addPicture, importRtf, openFile, getSenders, AUTOSAVE, save, findCharacters, findMatches }

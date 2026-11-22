@@ -783,5 +783,49 @@
 		"wordAtCursor": "Plain bold AND strasse end",
 		"undo": "Plain bold and strasse end",
 		"lowercaseItem": "Plain bold and strasse end"
+	},
+	"findReplace": {
+		"open": true,
+		"focus": "find-text",
+		"plain": "1 of 1",
+		"diacritics": [
+			"1 of 3",
+			"1 of 1"
+		],
+		"matchCase": [
+			"1 of 1",
+			"1 of 1"
+		],
+		"quote": "1 of 1",
+		"highlights": [
+			1,
+			1
+		],
+		"next": [
+			"2 of 2",
+			"rose"
+		],
+		"previous": [
+			"1 of 2",
+			"Rose"
+		],
+		"badRegex": [
+			"Not a regular expression: Unterminated group",
+			true
+		],
+		"replaceOne": [
+			"é-C ‘x’ cafe CAFÉ it’s Rose rose naıve",
+			"1 of 2"
+		],
+		"replaceAll": [
+			"é-C ‘x’ <cafe> CAFÉ it’s R<ose> <rose> naı<ve>",
+			"1 of 4",
+			"Replaced 4 matches."
+		],
+		"undo": "é-C ‘x’ cafe CAFÉ it’s Rose rose naıve",
+		"closed": [
+			false,
+			0
+		]
 	}
 }

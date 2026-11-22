@@ -11,6 +11,7 @@ import { SenderColors, setSenders, splitSenders, withSenders } from './senders.j
 import { Figure, FigureRow, addPicture, pictureFiles } from './pictures.js'
 import { refreshToolbar } from './toolbar.js'
 import { checkImported, refreshCharacters } from './characters.js'
+import { FindHighlights, refreshFind } from './find.js'
 
 // The open document: its editor, and the File menu (new, open, save, rename, print, export,
 // import). Built-in TipTap pieces cover paragraph (body), heading 1/2 (document/section),
@@ -67,6 +68,7 @@ function createEditor(html, version = null) {
 			Footnote,
 			Footnotes,
 			FootnoteKeeper,
+			FindHighlights,
 		],
 		editorProps: {
 			handleTextInput: typeQuote,
@@ -105,10 +107,11 @@ function createEditor(html, version = null) {
 		},
 		editable: !version,
 		onUpdate: () => setDirty(true),
-		onTransaction: () => {
+		onTransaction: ({ transaction }) => {
 			refreshToolbar()
 			refreshProblems()
 			refreshCharacters()
+			refreshFind(transaction)
 		},
 	}))
 	// The document goes in once the editor is built. Given to it as its content, the document would
@@ -129,6 +132,7 @@ function createEditor(html, version = null) {
 	refreshToolbar()
 	refreshProblems()
 	refreshCharacters(true)
+	refreshFind()
 }
 
 // ---- saving
