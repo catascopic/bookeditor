@@ -755,6 +755,13 @@
 		"file": "Not saved yet: give it a name",
 		"message": "Imported Sample.rtf. Not saved yet: check its name, top left, then save."
 	},
+	"sentenceSpaces": {
+		"text": "One.  Two?”  Three  four.",
+		"listed": [
+			"Spaces in a row (1)"
+		],
+		"items": 1
+	},
 	"newAndName": {
 		"top": "paragraph",
 		"file": "Not saved yet: give it a name",

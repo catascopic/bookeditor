@@ -627,6 +627,17 @@ async function run() {
 			name: $('doc-name').value, file: $('status-file').textContent, message: $('status-message').textContent,
 		}
 	})
+	await step('sentenceSpaces', async () => {
+		// two spaces after a sentence come through an import, and Check characters leaves them be (but not two mid-sentence)
+		const rtf = String.raw`{\rtf1\ansi{\fonttbl{\f0\froman Georgia;}}\f0\fs24 One.  Two?\rdblquote   Three  four.\par}`
+		await window.bookEditor.importRtf(new File([rtf], 'Spaces.rtf')); await wait(400)
+		const r = { text: ed().state.doc.firstChild.textContent }
+		$('check-characters').click(); await wait(100)
+		r.listed = [...document.querySelectorAll('#characters-groups h3')].map(h => h.firstChild.textContent.trim())
+		r.items = document.querySelectorAll('#characters-groups li').length
+		$('characters-close').click()
+		return r
+	})
 	await step('newAndName', async () => {
 		$('new').click(); await wait(150)
 		const r = { top: top(), file: $('status-file').textContent, title: document.title, reportHidden: $('import-report').hidden }

@@ -117,7 +117,8 @@ function createEditor(html, version = null) {
 	// The document goes in once the editor is built. Given to it as its content, the document would
 	// first be drawn without the picture view, and each picture fetched from a path that isn't there.
 	// The cursor goes to the very start, and at once (TipTap's focus('start') waits for the next frame).
-	editor.chain().setMeta('addToHistory', false).setContent(html, false)
+	// Spaces are kept as the file has them (two after a sentence stay two), not run together as HTML would.
+	editor.chain().setMeta('addToHistory', false).setContent(html, false, { preserveWhitespace: true })
 		.command(({ tr }) => tr.setSelection(Selection.atStart(tr.doc))).run()
 	editor.view.focus()
 	document.querySelector('main').scrollTop = 0 // a document opens at its beginning, cursor and page together

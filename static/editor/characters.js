@@ -10,7 +10,7 @@ import { $, editor, updatePanel } from './common.js'
 // direction marks, control characters, text garbled by the wrong encoding, private-use
 // characters (from symbol fonts), and look-alikes (ligatures, full-width letters, a Cyrillic or
 // Greek letter in a Latin word). Left alone: what the editor puts in itself (the narrow no-break
-// space between two quotes), and code blocks' own spacing.
+// space between two quotes), two spaces after a sentence, and code blocks' own spacing.
 
 // the spaces other than the plain one
 const SPACES = '\\t\\u00a0\\u2000-\\u200a\\u202f\\u205f\\u3000'
@@ -88,6 +88,8 @@ const KINDS = [
 	{
 		kind: 'runs', title: 'Spaces in a row', inCode: false,
 		pattern: new RegExp(`${ANY_SPACE}{2,}`, 'g'),
+		// (two plain spaces after a sentence are meant: after . ? or !, and any closing quotes or brackets)
+		skip: (text, index, match) => match === '  ' && /[.?!][\u201d\u2019"')\]]*$/.test(text.slice(0, index)),
 		fix: () => ({ text: ' ' }), says: match => `${[...match].map(nameOf).join(' + ')} \u2192 one space`,
 	},
 	{
