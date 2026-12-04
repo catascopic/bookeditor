@@ -4,7 +4,7 @@ import { Selection } from '@tiptap/pm/state'
 import { $, api, docId, editor, formatWhen, remember, say, setDocId, setEditor, setPictureVersion, setUrl } from './common.js'
 import { Dinkus, KeepTogether, Typing, applySpellcheck, typeQuote } from './typing.js'
 import { Footnote, FootnoteKeeper, FootnoteRef, Footnotes, footnotesKey, goToFootnote, idAfter, inFootnote } from './footnotes.js'
-import { BOX_LINES, BoxDecorations, BoxEdges, Code, Email, Journal, Suspect, SuspectList } from './boxes.js'
+import { BOX_LINES, BoxDecorations, BoxEdges, Code, Journal, Message, Suspect, SuspectList } from './boxes.js'
 import { Notes, refreshProblems, showImportReport } from './problems.js'
 import { StyleShortcuts } from './styles.js'
 import { SenderColors, setSenders, splitSenders, withSenders } from './senders.js'
@@ -57,7 +57,7 @@ function createEditor(html, version = null) {
 			KeepTogether,
 			...BOX_LINES,
 			Journal,
-			Email,
+			Message,
 			SuspectList,
 			Suspect,
 			BoxDecorations,

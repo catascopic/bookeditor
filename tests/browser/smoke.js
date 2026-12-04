@@ -66,7 +66,7 @@ async function run() {
 		file: $('status-file').textContent, words: $('status-words').textContent, top: top(),
 		markers: [...document.querySelectorAll('.ProseMirror sup.fnref a')].map(a => a.textContent),
 		problems: $('problems-count').textContent, rowGrid: document.querySelector('.ProseMirror .figure-row')?.style.gridTemplateColumns,
-		emailStyle: document.querySelector('.ProseMirror div.email')?.getAttribute('style'),
+		messageStyle: document.querySelector('.ProseMirror div.message')?.getAttribute('style'),
 		keepTogether: document.querySelectorAll('.ProseMirror .keep-together').length, spellcheck: ed().view.dom.getAttribute('spellcheck'),
 	}))
 	await step('styles', async () => {
@@ -97,7 +97,7 @@ async function run() {
 	})
 	await step('boxes', async () => {
 		const r = {}
-		for (const kind of ['email', 'journal', 'casebook', 'suspects', 'code', 'dinkus']) {
+		for (const kind of ['message', 'journal', 'casebook', 'suspects', 'code', 'dinkus']) {
 			cursor('The last paragraph', 0)
 			insert(kind); await wait(50)
 			r[kind] = [top(), ed().state.selection.$from.parent.type.name, $('status-block').textContent]
@@ -111,7 +111,7 @@ async function run() {
 		insert('code'); await wait(50)
 		r.wrapCode = [top(), ed().state.selection.$from.parent.textContent]
 		undoAll()
-		cursor('Day one', 0); insert('email'); await wait(50)
+		cursor('Day one', 0); insert('message'); await wait(50)
 		r.inBox = [top(), $('status-message').textContent]
 		undoAll()
 		return r
@@ -132,44 +132,67 @@ async function run() {
 		key('Enter'); await wait(50)
 		r.enterFromTo = ed().state.selection.$from.parent.type.name
 		cursor('Bob, see the note', 0); key('Backspace'); await wait(50)
-		r.backspaceEmailBody = [top(), ed().state.selection.$from.parent.type.name]
+		r.backspaceMessageBody = [top(), ed().state.selection.$from.parent.type.name]
 		undoAll()
 		return r
 	})
 	await step('entries', async () => {
 		const r = {}
 		const at = () => ed().state.selection.$from.parent.type.name
-		const journal = () => document.querySelector('.ProseMirror div.journal')
-		const shown = box => [...box.querySelectorAll('.box-title, .box-subtitle')].map(line => line.getBoundingClientRect().height > 0)
-		const titles = () => {
+		// each entry's lines, as one line ("heading1 paragraph heading2 paragraph")
+		const entries = () => {
 			const found = []
-			ed().state.doc.descendants(n => { if (n.type.name === 'boxTitle' || n.type.name === 'boxSubtitle') found.push(n.textContent) })
+			ed().state.doc.forEach(n => {
+				if (n.type.name !== 'journal') return
+				const lines = []
+				n.forEach(line => lines.push(line.type.name + (line.type.name === 'heading' ? line.attrs.level : '')))
+				found.push(`${n.attrs.style || 'journal'}: ${lines.join(' ')}`)
+			})
 			return found
 		}
-		// an entry's empty title and subtitle show only while the cursor is in it
-		cursor('The last paragraph', 0); await wait(50)
-		r.emptyTitlesHidden = shown(journal())
-		cursor('Day one', 0); await wait(50)
-		r.emptyTitlesShownInside = [shown(journal()), [...journal().querySelectorAll('.is-empty')].map(line => line.dataset.placeholder)]
-		// a new casebook entry: the cursor in its title, then Enter through to its text
+		const menu = () => [...document.querySelectorAll('#style-menu [data-block]')].map(button => button.firstChild.textContent)
+		r.sample = entries()
+		// in an entry, the Style menu's Chapter and Section are Header and Subheader
+		cursor('Day one', 2); await wait(50)
+		r.inJournal = [menu(), $('style-button').disabled, $('style-current').textContent, $('status-block').textContent]
+		document.querySelector('#style-menu [data-block=chapter]').click(); await wait(50)
+		r.header = [entries()[0], $('style-current').textContent, $('status-block').textContent]
+		cursor('Day two', 2)
+		document.querySelector('#style-menu [data-block=section]').click(); await wait(50)
+		r.subheader = [entries()[0], $('style-current').textContent, $('status-block').textContent]
+		cursor('Day two', 2)
+		document.querySelector('#style-menu [data-block=body]').click(); await wait(50)
+		r.backToBody = [entries()[0], $('style-current').textContent, $('status-block').textContent]
+		// Ctrl+Alt+1 too; back in the text, the menu is Chapter and Section again
+		cursor('Day two', 2); key('1', { ctrlKey: true, altKey: true, code: 'Digit1', keyCode: 49 }); await wait(50)
+		r.shortcut = entries()[0]
+		cursor('The last paragraph', 2); await wait(50)
+		r.outside = [menu(), $('style-current').textContent]
+		undoAll()
+		// a selection from an entry out into the text takes no style
+		ed().chain().focus().setTextSelection({ from: posOf('Day two'), to: posOf('The last paragraph') + 3 }).run(); await wait(50)
+		r.acrossTheEdge = $('style-button').disabled
+		// a new casebook entry: a journal entry in the casebook style, the cursor in its first line
 		cursor('The last paragraph', 0); insert('casebook'); await wait(50)
 		r.casebook = [top(), at(), $('status-block').textContent, document.querySelector('[data-mark=bold]').disabled]
-		typeText('Case'); key('Enter'); await wait(50)
-		r.enterToSubtitle = at()
-		typeText('Sub'); key('Enter'); await wait(50)
-		r.enterToText = at()
-		key('Backspace'); await wait(50)
-		r.backspaceToSubtitle = [at(), ed().state.selection.$from.parent.textContent]
-		r.html = ed().getHTML().match(/<div class="casebook"><div class="box-title">Case<\/div>.*?<\/div><\/div>/)?.[0]
+		typeText('Case'); await wait(50)
+		r.html = ed().getHTML().match(/<div class="journal" data-style="casebook"><p>Case<\/p><\/div>/)?.[0]
 		undoAll()
-		// in the sample's casebook entry
-		cursor('He knew', 0); await wait(50)
-		r.inCasebook = [
-			$('status-block').textContent, $('style-button').disabled,
+		// in the sample's casebook entry: its header, a subheader further down, and its text
+		cursor('Incident', 2); await wait(50)
+		r.inCasebookHeader = [$('status-block').textContent, $('style-current').textContent,
 			['journal', 'casebook'].map(kind => document.querySelector(`[data-block=${kind}]`).classList.contains('active'))]
-		// Delete at the end of a title doesn't pull the subtitle up
-		cursor('Incident', 8); key('Delete'); await wait(50)
-		r.deleteTitleEnd = titles()
+		cursor('Later that week', 2); await wait(50)
+		r.inCasebookSubheader = $('status-block').textContent
+		cursor('He knew', 0); await wait(50)
+		r.inCasebook = [$('status-block').textContent, $('style-button').disabled]
+		// Backspace at the start of an entry's first line does nothing; at the start of a later
+		// header it joins the line before, as anywhere
+		cursor('1. The', 0); key('Backspace'); await wait(50)
+		r.backspaceCasebookStart = entries()[1]
+		cursor('Later that week', 0); key('Backspace'); await wait(50)
+		r.backspaceSubheader = entries()[1]
+		undoAll()
 		// an empty entry goes with Backspace
 		cursor('The last paragraph', 0); insert('journal'); await wait(50)
 		r.journal = [top(), at()]
@@ -434,7 +457,8 @@ async function run() {
 		// a dialog opening and closing leaves the page where it was, with the cursor out of view
 		const page = document.querySelector('main')
 		$('editor').style.paddingBottom = '3000px'
-		window.bookEditor.editor.view.focus()
+		// (the browser brings the cursor into view as the text takes the focus: the page is scrolled after)
+		ed().chain().focus().setTextSelection(1).run(); await wait(100)
 		page.scrollTop = 500; await wait(100)
 		$('open').click(); await wait(300)
 		$('open-dialog').close(); await wait(200)
@@ -448,7 +472,7 @@ async function run() {
 		const press = (letter, extra = {}) => ed().view.dom.dispatchEvent(new KeyboardEvent('keydown', {
 			key: letter.toUpperCase(), code: `Key${letter.toUpperCase()}`, keyCode: letter.toUpperCase().charCodeAt(0), ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true, ...extra }))
 		const r = {}, firstWords = ed().state.doc.child(2).textContent.slice(0, 8), before = top()
-		for (const [letter, name] of [['e', 'email'], ['j', 'journal'], ['c', 'code']]) {
+		for (const [letter, name] of [['e', 'message'], ['j', 'journal'], ['c', 'code']]) {
 			cursor(firstWords, 0); press(letter); await wait(50)
 			r[name] = top(); undoAll()
 		}
@@ -700,7 +724,7 @@ async function run() {
 		$('sender-import-apply').click()
 		document.querySelector('#senders-save').click(); await wait(300)
 		r.replaced = window.bookEditor.getSenders()
-		r.emailStyle = document.querySelector('.ProseMirror div.email')?.getAttribute('style')
+		r.messageStyle = document.querySelector('.ProseMirror div.message')?.getAttribute('style')
 		await window.bookEditor.save(); await wait(100)
 		// (the colors are kept in senders.txt alone: the document's XML has none)
 		r.inFile = await (await fetch(`/documents/${SAMPLE}/senders.txt`, { cache: 'no-store' })).text()

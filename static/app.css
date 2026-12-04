@@ -178,12 +178,12 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 }
 
 .ProseMirror p, .ProseMirror h1, .ProseMirror h2, .ProseMirror pre, .ProseMirror hr { margin: 0; }
-.ProseMirror div.email > p, .ProseMirror div.journal > p, .ProseMirror div.casebook > p, .ProseMirror div.suspect > p { text-indent: 0; }
+.ProseMirror div.message > p, .ProseMirror div.journal > p, .ProseMirror div.suspect > p { text-indent: 0; }
 .ProseMirror pre code { font: inherit; }
 .ProseMirror :not(pre) > code { font-size: inherit; }
 .ProseMirror hr { border: 0; height: auto; cursor: default; }
 .ProseMirror hr.ProseMirror-selectednode { background: var(--accent-soft); }
-.ProseMirror .email-from, .ProseMirror .email-to { text-indent: 0; }
+.ProseMirror .message-from, .ProseMirror .message-to { text-indent: 0; }
 
 .ProseMirror figure { margin: 0; }
 .ProseMirror .figure-frame { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
@@ -268,8 +268,8 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 
 /* A faint label in the margin beside each box: entries, suspect lists, code blocks and messages.
    Each box is held in from the margin, so the label is placed from the box's own left edge. */
-.ProseMirror div.journal, .ProseMirror div.casebook, .ProseMirror div.suspects, .ProseMirror pre, .ProseMirror div.email { position: relative; }
-.ProseMirror div.journal::after, .ProseMirror div.casebook::after, .ProseMirror div.suspects::after, .ProseMirror pre::after, .ProseMirror div.email::after {
+.ProseMirror div.journal, .ProseMirror div.suspects, .ProseMirror pre, .ProseMirror div.message { position: relative; }
+.ProseMirror div.journal::after, .ProseMirror div.suspects::after, .ProseMirror pre::after, .ProseMirror div.message::after {
 	position: absolute;
 	left: calc(-0.85in - 8px);
 	top: 0;
@@ -285,27 +285,10 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 }
 .ProseMirror pre::after { content: "code"; }
 .ProseMirror div.journal::after { content: "journal"; }
-.ProseMirror div.casebook::after { content: "casebook"; }
+.ProseMirror div.journal[data-style]::after { content: attr(data-style); } /* (casebook, say) */
 .ProseMirror div.suspects::after { content: "suspects"; }
-.ProseMirror div.email::after { content: "message"; }
+.ProseMirror div.message::after { content: "message"; }
 
-/* An entry's title and subtitle are optional. An empty one takes no room until the cursor is
-   in the entry (box-active), and then shows a prompt laid over the line rather than in it.
-   (is-empty and box-active are the editor's: see BoxDecorations in boxes.js.) */
-.ProseMirror .box-title, .ProseMirror .box-subtitle { position: relative; }
-.ProseMirror :not(.box-active) > .box-title.is-empty,
-.ProseMirror :not(.box-active) > .box-subtitle.is-empty { height: 0; margin: 0; overflow: hidden; }
-.ProseMirror .box-active > .box-title:has(+ .box-subtitle.is-empty) { margin-bottom: 0; }
-.ProseMirror .box-active > .is-empty::before {
-	content: attr(data-placeholder);
-	position: absolute;
-	left: 0;
-	right: 0;
-	color: #aaa;
-	font-weight: normal;
-	font-style: italic;
-	pointer-events: none;
-}
 /* A suspect's stars, after its name: the level filled, the rest faint. Click one to set it. */
 .ProseMirror .suspect-stars { font-family: "Segoe UI Symbol", serif; font-weight: normal; white-space: nowrap; user-select: none; }
 .ProseMirror .suspect-stars .star { color: #ccc; cursor: pointer; }

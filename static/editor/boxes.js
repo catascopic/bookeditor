@@ -7,25 +7,23 @@ import { inFootnote } from './footnotes.js'
 
 // Messages, journal and casebook entries, suspect lists and code blocks: boxes in the text (see
 // "boxes" below), and the Insert menu, which adds them, pictures and dinkuses (see INSERTS, at
-// the end). (A message is an "email" inside: in the schema, the CSS and styles.json.)
+// the end).
 
 // A code block is TipTap's, which holds only text; this one holds footnote markers too.
 export const Code = CodeBlock.extend({ content: '(text | footnoteRef)*' })
 
 // ---------------------------------------------------------------- lines
 //
-// The lines at the top of a box: a message's From and To, an entry's title and subtitle, a
-// suspect's name. Each is one line (a title can be broken, with Shift+Enter); Enter or Tab moves
-// to the next part of the box. From, To and a name are plain text; a title can be bold or italic
-// and hold a footnote marker.
-export function boxLine(name, cssClass, { formatted = false } = {}) {
+// The lines at the top of a box: a message's From and To, a suspect's name. Each is one line of
+// plain text; Enter or Tab moves to the next part of the box. (also: the class it had before)
+export function boxLine(name, cssClass, also) {
 	return Node.create({
 		name,
-		content: formatted ? 'inline*' : 'text*',
-		marks: formatted ? undefined : '',
+		content: 'text*',
+		marks: '',
 		defining: true,
 		isolating: true,
-		parseHTML: () => [{ tag: `div.${cssClass}` }],
+		parseHTML: () => [{ tag: `div.${cssClass}` }, ...also ? [{ tag: `div.${also}` }] : []],
 		renderHTML: () => ['div', { class: cssClass }, 0],
 		addKeyboardShortcuts() {
 			const next = () => {
@@ -61,41 +59,40 @@ export function boxLine(name, cssClass, { formatted = false } = {}) {
 }
 
 export const BOX_LINES = [
-	boxLine('emailFrom', 'email-from'),
-	boxLine('emailTo', 'email-to'),
-	boxLine('boxTitle', 'box-title', { formatted: true }),
-	boxLine('boxSubtitle', 'box-subtitle', { formatted: true }),
+	boxLine('messageFrom', 'message-from', 'email-from'),
+	boxLine('messageTo', 'message-to', 'email-to'),
 	boxLine('suspectName', 'suspect-name'),
 ]
 
 // ---------------------------------------------------------------- the boxes
 
-// A journal or casebook entry (kind): a casebook entry is a journal entry in a style of its own.
-// The title and subtitle are always there; empty, they take no room until the cursor is in the
-// entry (see BoxDecorations).
+// A journal entry: paragraphs, with headers and subheaders (the Style menu's Header and
+// Subheader) anywhere among them. Its style names a style in styles.json that is like a journal
+// entry's (casebook, for one); with none, it is a journal entry's own.
 export const Journal = Node.create({
 	name: 'journal',
 	group: 'block',
-	content: 'boxTitle boxSubtitle paragraph+',
+	content: '(paragraph | heading)+',
 	defining: true,
 	addAttributes: () => ({
-		kind: {
-			default: 'journal',
-			parseHTML: element => element.classList.contains('casebook') ? 'casebook' : 'journal',
-			rendered: false,
+		style: {
+			default: null,
+			parseHTML: element => element.dataset.style || (element.classList.contains('casebook') ? 'casebook' : null),
+			renderHTML: attributes => attributes.style ? { 'data-style': attributes.style } : {},
 		},
 	}),
 	parseHTML: () => [{ tag: 'div.journal' }, { tag: 'div.casebook' }],
-	renderHTML: ({ node }) => ['div', { class: node.attrs.kind }, 0],
+	renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes({ class: 'journal' }, HTMLAttributes), 0],
 })
 
-export const Email = Node.create({
-	name: 'email',
+// A message: From, To, then its text.
+export const Message = Node.create({
+	name: 'message',
 	group: 'block',
-	content: 'emailFrom emailTo paragraph+',
+	content: 'messageFrom messageTo paragraph+',
 	defining: true,
-	parseHTML: () => [{ tag: 'div.email' }],
-	renderHTML: () => ['div', { class: 'email' }, 0],
+	parseHTML: () => [{ tag: 'div.message' }, { tag: 'div.email' }],
+	renderHTML: () => ['div', { class: 'message' }, 0],
 	addKeyboardShortcuts() {
 		return {
 			// Backspace at the very start of From, To or the first body paragraph would otherwise
@@ -106,14 +103,14 @@ export const Email = Node.create({
 				const { selection } = this.editor.state
 				const { $from } = selection
 				if (!selection.empty || $from.parentOffset > 0 || $from.depth < 2) return false
-				const email = $from.node($from.depth - 1)
-				if (email.type.name !== 'email' || $from.index($from.depth - 1) > 2) return false
+				const message = $from.node($from.depth - 1)
+				if (message.type.name !== 'message' || $from.index($from.depth - 1) > 2) return false
 				let bodyEmpty = true
-				email.forEach((child, _offset, index) => { if (index >= 2 && child.textContent !== '') bodyEmpty = false })
+				message.forEach((child, _offset, index) => { if (index >= 2 && child.textContent !== '') bodyEmpty = false })
 				if (bodyEmpty && $from.index($from.depth - 1) === 2) {
 					const pos = $from.before($from.depth - 1)
 					return this.editor.commands.command(({ tr }) => {
-						tr.replaceWith(pos, pos + email.nodeSize, this.editor.schema.nodes.paragraph.create())
+						tr.replaceWith(pos, pos + message.nodeSize, this.editor.schema.nodes.paragraph.create())
 						tr.setSelection(TextSelection.create(tr.doc, pos + 1))
 						return true
 					})
@@ -156,25 +153,13 @@ export const Suspect = Node.create({
 const newSuspect = (schema, paras = [schema.nodes.paragraph.create()]) =>
 	schema.nodes.suspect.create({ level: 1 }, [schema.nodes.suspectName.create(), ...paras])
 
-// What is drawn over the boxes but isn't in them. The entry the cursor is in is marked
-// (box-active), which shows its empty title and subtitle; an empty line has its prompt
-// (data-placeholder: app.css shows it). Each suspect's name is followed by its stars.
+// What is drawn over the boxes but isn't in them: each suspect's name is followed by its stars.
 const boxDecorationsKey = new PluginKey('boxDecorations')
-const PLACEHOLDERS = { boxTitle: 'Title (optional)', boxSubtitle: 'Subtitle (optional)' }
 
 function boxDecorations(state) {
 	const decorations = []
-	const { $from } = state.selection
-	const current = $from.depth > 0 ? $from.before(1) : -1
 	state.doc.forEach((top, start) => {
-		if (top.type.name === 'journal') {
-			if (start === current) decorations.push(Decoration.node(start, start + top.nodeSize, { class: 'box-active' }))
-			top.forEach((line, offset) => {
-				if (!PLACEHOLDERS[line.type.name] || line.content.size) return
-				const at = start + 1 + offset
-				decorations.push(Decoration.node(at, at + line.nodeSize, { class: 'is-empty', 'data-placeholder': PLACEHOLDERS[line.type.name] }))
-			})
-		} else if (top.type.name === 'suspectList') {
+		if (top.type.name === 'suspectList') {
 			top.forEach((suspect, offset) => {
 				const name = suspect.firstChild
 				const end = start + 1 + offset + 1 + name.nodeSize - 1 // the end of the name's text
@@ -229,7 +214,7 @@ export const BoxDecorations = Extension.create({
 		key: boxDecorationsKey,
 		state: {
 			init: (config, state) => boxDecorations(state),
-			apply: (tr, decorations, old, state) => tr.docChanged || tr.selectionSet ? boxDecorations(state) : decorations,
+			apply: (tr, decorations, old, state) => tr.docChanged ? boxDecorations(state) : decorations,
 		},
 		props: { decorations: state => boxDecorationsKey.getState(state) },
 	})],
@@ -239,8 +224,9 @@ export const BoxDecorations = Extension.create({
 //
 // Messages, journal and casebook entries, suspect lists and code blocks are boxes: inserted,
 // filled and deleted, but never turned into one another or into paragraphs (cut and paste
-// moves text between them). Body, chapter and section are the only styles, and only top-level
-// paragraphs and headers take them.
+// moves text between them). Body, chapter and section are the only styles, and only paragraphs
+// and headers in the text or in a journal entry take them (there, chapter and section are its
+// headers and subheaders).
 //
 // Inserting a box with body paragraphs selected puts them inside it, which is how paragraphs
 // the RTF importer couldn't place get fixed. Otherwise a new, empty box goes below the block
@@ -248,10 +234,10 @@ export const BoxDecorations = Extension.create({
 // list adds a suspect, below the one the cursor is in.
 
 const BOX_NAMES = {
-	email: 'a message', journal: 'a journal entry', casebook: 'a casebook entry', suspects: 'a suspect list', code: 'a code block',
+	message: 'a message', journal: 'a journal entry', casebook: 'a casebook entry', suspects: 'a suspect list', code: 'a code block',
 }
 // what text can't run into or out of: the boxes, and pictures and the footnotes too
-const BOXES = new Set(['email', 'journal', 'suspectList', 'codeBlock', 'figure', 'figureRow', 'footnotes'])
+const BOXES = new Set(['message', 'journal', 'suspectList', 'codeBlock', 'figure', 'figureRow', 'footnotes'])
 
 export function insertBox(kind) {
 	if (!editor) return false
@@ -259,7 +245,7 @@ export function insertBox(kind) {
 	const { state } = editor
 	const { $from, $to, empty } = state.selection
 	const { schema } = state
-	const { email, emailFrom, emailTo, journal, boxTitle, boxSubtitle, suspectList, codeBlock, paragraph } = schema.nodes
+	const { message, messageFrom, messageTo, journal, suspectList, codeBlock, paragraph } = schema.nodes
 	if (kind === 'suspects' && empty && $from.depth >= 2 && $from.node(1).type === suspectList) {
 		const after = $from.after(2)
 		return editor.chain().focus().command(({ tr }) => {
@@ -282,13 +268,13 @@ export function insertBox(kind) {
 		;({ from, to } = newBlockRange(state.selection))
 		paras = [paragraph.create()]
 	}
-	const box = kind === 'email' ? email.create(null, [emailFrom.create(), emailTo.create(), ...paras])
-		: kind === 'journal' || kind === 'casebook' ? journal.create({ kind }, [boxTitle.create(), boxSubtitle.create(), ...paras])
+	const box = kind === 'message' ? message.create(null, [messageFrom.create(), messageTo.create(), ...paras])
+		: kind === 'journal' ? journal.create(null, paras)
+		: kind === 'casebook' ? journal.create({ style: 'casebook' }, paras)
 		: kind === 'suspects' ? suspectList.create(null, [newSuspect(schema, paras)])
 		: codeBlock.create(null, codeContent(paras))
-	// the cursor goes in From, a casebook entry's title, a journal entry's first line, the
-	// suspect's name or the code
-	const into = { email: 2, casebook: 2, journal: 6, suspects: 3, code: 1 }[kind]
+	// the cursor goes in From, the entry's first line, the suspect's name or the code
+	const into = { message: 2, casebook: 2, journal: 2, suspects: 3, code: 1 }[kind]
 	return editor.chain().focus().command(({ tr }) => {
 		tr.replaceWith(from, to, box)
 		tr.setSelection(TextSelection.create(tr.doc, from + into))
@@ -369,17 +355,17 @@ export const BoxEdges = Extension.create({
 						return true
 					})
 				}
-				// An entry: at the start of its title, subtitle or first paragraph. It goes if it is
-				// empty; an empty first paragraph goes if there are more; otherwise back a line.
-				if (top.type.name === 'journal' && $from.depth === 2 && $from.index(1) <= 2) {
+				// An entry, at the start of its first line: it goes if it is empty, and an empty first
+				// line goes if there are more. (Later lines join the one before, as anywhere.)
+				if (top.type.name === 'journal' && $from.depth === 2 && $from.index(1) === 0) {
 					if (blank(top)) return unbox(start, top)
-					const index = $from.index(1), line = $from.before(2)
-					if (index === 2 && !$from.parent.content.size && top.childCount > 3) return editor.commands.command(({ tr }) => {
+					const line = $from.before(2)
+					if (!$from.parent.content.size && top.childCount > 1) return editor.commands.command(({ tr }) => {
 						tr.delete(line, line + $from.parent.nodeSize)
 						tr.setSelection(TextSelection.create(tr.doc, line + 1))
 						return true
 					})
-					return index === 0 || backTo(line)
+					return true
 				}
 				// A suspect: at the start of its name or its first paragraph. An empty suspect goes;
 				// an empty first paragraph goes if there are more; otherwise back a line. (Later
@@ -464,22 +450,23 @@ export const BoxEdges = Extension.create({
 // ---------------------------------------------------------------- the Insert menu
 //
 // What its items add (all but Footnote: see footnotes.js). label: what the status bar calls
-// the block the cursor is in; active: whether it is in one; run: add one.
+// the block the cursor is in; active: whether it is in one; run: add one. (An entry in a style
+// other than casebook, set in the file, is a journal entry here.)
 
 export const INSERTS = {
-	email: {
+	message: {
 		label: 'Message',
-		active: e => e.isActive('email'),
-		run: () => insertBox('email'),
+		active: e => e.isActive('message'),
+		run: () => insertBox('message'),
 	},
 	journal: {
 		label: 'Journal entry',
-		active: e => e.isActive('journal', { kind: 'journal' }),
+		active: e => e.isActive('journal') && !e.isActive('journal', { style: 'casebook' }),
 		run: () => insertBox('journal'),
 	},
 	casebook: {
 		label: 'Casebook entry',
-		active: e => e.isActive('journal', { kind: 'casebook' }),
+		active: e => e.isActive('journal', { style: 'casebook' }),
 		run: () => insertBox('casebook'),
 	},
 	suspects: {

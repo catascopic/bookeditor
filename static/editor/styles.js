@@ -4,35 +4,40 @@ import { addFootnote, goToFootnote, inFootnote, noteAround } from './footnotes.j
 import { insertBox } from './boxes.js'
 import { clearNotes } from './problems.js'
 
-// Paragraph styles (Body, Chapter, Section: the Style picker), inline marks (bold, italic,
-// inline code), and the keyboard shortcuts for those and for the Insert menu.
+// Paragraph styles (Body, Chapter, Section: the Style picker; in a journal entry, Body, Header
+// and Subheader), inline marks (bold, italic, inline code), and the keyboard shortcuts for those
+// and for the Insert menu.
 
-// Whether the selection is all top-level paragraphs and headers, which are what take a style.
+// Whether the selection is all paragraphs and headers of the text, or of one journal entry,
+// which are what take a style.
 export function canStyle() {
-	const { from, to } = editor.state.selection
-	let ok = true
-	editor.state.doc.nodesBetween(from, to, (node, pos, parent) => {
-		if (parent.type.name === 'doc' && node.type.name !== 'paragraph' && node.type.name !== 'heading') ok = false
-		return false // the top-level blocks are all that matter
-	})
-	return ok
+	const { $from, $to } = editor.state.selection
+	const range = $from.blockRange($to)
+	if (!range || !['doc', 'journal'].includes(range.parent.type.name)) return false
+	for (let i = range.startIndex; i < range.endIndex; i++) {
+		if (!['paragraph', 'heading'].includes(range.parent.child(i).type.name)) return false
+	}
+	return true
 }
 
 // The Style picker's styles. (The Insert menu's are INSERTS, in boxes.js.) label: what the
-// status bar calls it; active: whether the cursor is in it; run: give the selection the style.
+// status bar calls it; inEntry: what it is called in a journal entry, in the menu and the status
+// bar; active: whether the cursor is in it; run: give the selection the style.
 export const STYLES = {
 	body: {
 		label: 'Body',
-		active: e => e.isActive('paragraph') && !e.isActive('journal') && !e.isActive('email') && !e.isActive('suspectList'),
+		active: e => e.isActive('paragraph') && !e.isActive('message') && !e.isActive('suspectList'),
 		run: e => e.chain().focus().setParagraph().run(),
 	},
 	chapter: {
 		label: 'Chapter header',
+		inEntry: 'Header',
 		active: e => e.isActive('heading', { level: 1 }),
 		run: e => e.chain().focus().toggleHeading({ level: 1 }).run(),
 	},
 	section: {
 		label: 'Section header',
+		inEntry: 'Subheader',
 		active: e => e.isActive('heading', { level: 2 }),
 		run: e => e.chain().focus().toggleHeading({ level: 2 }).run(),
 	},
@@ -43,7 +48,7 @@ export function applyStyle(key) {
 	// Text in a box stays in it (see "boxes").
 	if (!canStyle()) return say(inFootnote()
 		? 'A footnote has no other styles. To remove it, delete its number in the text.'
-		: 'Styles are for body text and headers. Text in a box stays there: cut and paste to move it out.'), false
+		: 'Styles are for body text, headers and journal entries. Text in a box stays there: cut and paste to move it out.'), false
 	const { from, to } = editor.state.selection
 	clearNotes(from, to)
 	return STYLES[key].run(editor)
@@ -61,7 +66,7 @@ export const StyleShortcuts = Extension.create({
 			'Mod-Alt-1': () => (applyStyle('chapter'), true),
 			'Mod-Alt-2': () => (applyStyle('section'), true),
 			'Mod-Shift-c': () => (insertBox('code'), true),
-			'Mod-Shift-e': () => (insertBox('email'), true),
+			'Mod-Shift-e': () => (insertBox('message'), true),
 			'Mod-Shift-j': () => (insertBox('journal'), true),
 			'Mod-Alt-c': () => true, // (not TipTap's, which would turn a paragraph into a code block, boxes or no)
 			'Mod-Alt-f': () => (addFootnote(), true),

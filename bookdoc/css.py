@@ -176,7 +176,9 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 		return '\n'.join(rules) + '\n'
 	# toolbar buttons are drawn in the font of the thing they produce
 	for kind in ('body', 'chapter', 'section', 'message', 'journal', 'casebook', 'suspects', 'code'):
-		s = b[kind]
+		s = b.get(kind)
+		if not s:
+			continue  # (casebook is optional)
 		rules.append(
 			f".toolbar [data-block=\"{kind}\"] {{ font-family: {_family(s['font'], s.get('alt_fonts', ()))}; "
 			f"font-weight: {'bold' if s.get('bold') else 'normal'}; font-style: {'italic' if s.get('italic') else 'normal'}; }}")

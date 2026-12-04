@@ -3,11 +3,11 @@ import { Plugin } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { $, api, editor, say } from './common.js'
 
-// ---------------------------------------------------------------- email sender colors
+// ---------------------------------------------------------------- message sender colors
 //
 // The senders and their colors are a table in the document itself (see the top of
 // bookdoc/format.py), so a document looks the same wherever it is opened and in any past
-// version. An email is colored by looking its From line up in that table. To keep the
+// version. A message is colored by looking its From line up in that table. To keep the
 // colors the same from one document to the next, a document can import another's table.
 
 let senders = [] // the open document's table: [{ name, color }]
@@ -47,7 +47,7 @@ export const SenderColors = Extension.create({
 					const colors = new Map(senders.map(sender => [senderKey(sender.name), sender.color]))
 					const decorations = []
 					state.doc.forEach((node, pos) => {
-						if (node.type.name !== 'email') return
+						if (node.type.name !== 'message') return
 						const color = colors.get(senderKey(node.firstChild.textContent))
 						if (!color) return
 						decorations.push(Decoration.node(pos, pos + node.nodeSize, {
@@ -89,7 +89,7 @@ function unlistedSenders() {
 	const known = new Set(senders.map(sender => senderKey(sender.name)))
 	const names = []
 	editor.state.doc.forEach(node => {
-		if (node.type.name !== 'email') return
+		if (node.type.name !== 'message') return
 		const name = node.firstChild.textContent.trim()
 		if (name && !known.has(senderKey(name))) {
 			known.add(senderKey(name))
@@ -118,7 +118,7 @@ export function saveSenders() {
 	senders = [...document.querySelectorAll('#sender-rows .sender-row')]
 		.map(row => ({ color: row.children[0].value, name: row.children[1].value.trim() }))
 		.filter(sender => sender.name)
-	editor.view.dispatch(editor.state.tr) // redraw the emails in their new colors
+	editor.view.dispatch(editor.state.tr) // redraw the messages in their new colors
 }
 
 // ---- importing the colors of another document

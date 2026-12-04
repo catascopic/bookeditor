@@ -7,17 +7,24 @@ import { refreshPictureTools } from './pictures.js'
 // The toolbar and status bar, kept in step with where the cursor is (after every change).
 export function refreshToolbar() {
 	if (!editor) return
-	let current = ''
+	// In a journal entry, Chapter and Section are its Header and Subheader.
+	const inEntry = editor.isActive('journal')
+	let box = '', style = ''
 	let currentItem = null
 	for (const button of document.querySelectorAll('[data-block]')) {
-		const block = STYLES[button.dataset.block] || INSERTS[button.dataset.block]
+		const kind = STYLES[button.dataset.block]
+		const block = kind || INSERTS[button.dataset.block]
+		if (kind) button.firstChild.textContent = (inEntry && kind.inEntry) || button.dataset.name
 		const active = block.active(editor)
 		button.classList.toggle('active', active)
-		if (active) {
-			current = block.label
-			currentItem = button.closest('#style-menu') ? button : null
-		}
+		if (!active) continue
+		if (kind) {
+			style = (inEntry && kind.inEntry) || kind.label
+			currentItem = button
+		} else box = block.label
 	}
+	// the box the cursor is in, and the style in it, if it has one
+	let current = box && style ? `${box} · ${style}` : box || style
 	// A note's paragraphs count as body text above, but a footnote has no styles of its own.
 	if (inFootnote()) [current, currentItem] = ['Footnote', null]
 	// The style button names the style the cursor is in, drawn in that style's own font.

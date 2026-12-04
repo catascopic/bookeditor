@@ -7,7 +7,7 @@ import { $, editor, recall, remember, say } from './common.js'
 // ---------------------------------------------------------------- typing shortcuts
 
 // A dinkus is typed as *** alone on a line of body text (--- is an em dash, below). Not in
-// a journal, email or footnote, which can't hold one.
+// a journal, message or footnote, which can't hold one.
 export const Dinkus = HorizontalRule.extend({
 	addInputRules() {
 		const rule = nodeInputRule({ find: /^\*\*\*$/, type: this.type })

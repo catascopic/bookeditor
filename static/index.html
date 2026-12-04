@@ -32,9 +32,9 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Insert</button>
 			<div class="menu-list" role="menu" hidden>
-				<button role="menuitem" data-block="email" title="An email, a chat, a post: from and to, then its text. With body paragraphs selected, they go inside it.">Message<kbd>Ctrl+Shift+E</kbd></button>
-				<button role="menuitem" data-block="journal" title="A title and subtitle if it has them, then its text. With body paragraphs selected, they go inside it.">Journal entry<kbd>Ctrl+Shift+J</kbd></button>
-				<button role="menuitem" data-block="casebook" title="As a journal entry, on a darker page. With body paragraphs selected, they go inside it.">Casebook entry</button>
+				<button role="menuitem" data-block="message" title="An email, a chat, a post: from and to, then its text. With body paragraphs selected, they go inside it.">Message<kbd>Ctrl+Shift+E</kbd></button>
+				<button role="menuitem" data-block="journal" title="Its text, with headers and subheaders anywhere in it (Style: Header, Subheader). With body paragraphs selected, they go inside it.">Journal entry<kbd>Ctrl+Shift+J</kbd></button>
+				<button role="menuitem" data-block="casebook" title="A journal entry in the casebook style (styles.json). With body paragraphs selected, they go inside it.">Casebook entry</button>
 				<button role="menuitem" data-block="suspects" title="Each suspect's name, stars (click to set them, one to five) and what's known. In a list, adds a suspect below. With body paragraphs selected, they go inside the first.">Suspect list</button>
 				<button role="menuitem" data-block="code" title="With body paragraphs selected, their text goes inside it">Code block<kbd>Ctrl+Shift+C</kbd></button>
 				<hr>
@@ -80,9 +80,9 @@
 				<span id="style-current">Body</span><span class="chevron" aria-hidden="true">▾</span>
 			</button>
 			<div id="style-menu" class="menu-list" role="menu" hidden>
-				<button role="menuitem" data-block="body">Body<kbd>Ctrl+Alt+0</kbd></button>
-				<button role="menuitem" data-block="chapter">Chapter<kbd>Ctrl+Alt+1</kbd></button>
-				<button role="menuitem" data-block="section">Section<kbd>Ctrl+Alt+2</kbd></button>
+				<button role="menuitem" data-block="body" data-name="Body">Body<kbd>Ctrl+Alt+0</kbd></button>
+				<button role="menuitem" data-block="chapter" data-name="Chapter">Chapter<kbd>Ctrl+Alt+1</kbd></button>
+				<button role="menuitem" data-block="section" data-name="Section">Section<kbd>Ctrl+Alt+2</kbd></button>
 			</div>
 		</div>
 	</div>

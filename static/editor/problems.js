@@ -8,7 +8,7 @@ import { $, editor, updatePanel } from './common.js'
 // (<p data-note="…">). The notes are listed beside the page until each paragraph is given
 // a style or its note is dismissed. They are saved with the document, never exported.
 //
-// Only a paragraph of the text itself can need a style. Text in a footnote, email or journal
+// Only a paragraph of the text itself can need a style. Text in a footnote, message or journal
 // entry has none to be given (and is saved without its note), so a flagged paragraph moved
 // into one, by cutting and pasting, loses its flag.
 
