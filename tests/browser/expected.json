@@ -207,6 +207,13 @@
 			4,
 			3
 		],
+		"unfilledHidden": [
+			"visible",
+			"visible",
+			"visible",
+			"visible",
+			"hidden"
+		],
 		"inList": [
 			"Suspect list",
 			true,

@@ -1,7 +1,7 @@
 """The layout the word-processor exports (RTF, .docx) share: see _Builder."""
 from pathlib import Path
 
-from .styles import journal_style, sender_key, text_color_on
+from .styles import journal_style, sender_key, star_color, text_color_on
 from .typography import plain_edge_spaces, space_quotes
 from .pictures import load_picture, picture_width, row_widths
 from .format import _plain
@@ -186,7 +186,9 @@ class _Builder:
 		for s, suspect in enumerate(suspects):
 			end = style.get('space_after') if s == len(suspects) - 1 else 0
 			paras = suspect['paras']
-			stars = self.label(' ', name_style) + self.label(style.get('star', '★') * suspect['level'], name_style, font=symbol)
+			# in the level's color, or the list's (which Word wants given on the stars themselves)
+			star_look = {'color': star_color(style, suspect['level']) or style.get('color')}
+			stars = self.label(' ', name_style) + self.label(style.get('star', '★') * suspect['level'], name_style, star_look, font=symbol)
 			self.add(
 				name_style, self.runs(suspect['name'], name_style) + stars,
 				style.get('space_before') if s == 0 else style.get('suspect_spacing'),

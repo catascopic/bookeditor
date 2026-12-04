@@ -223,6 +223,8 @@ async function run() {
 		}
 		const stars = () => [...document.querySelectorAll('.ProseMirror .suspect-stars')].map(s => s.querySelectorAll('.star.on').length)
 		r.stars = stars()
+		// the unfilled stars show only while the pointer is over the name's line
+		r.unfilledHidden = [...document.querySelector('.ProseMirror .suspect-stars').querySelectorAll('.star')].map(s => getComputedStyle(s).visibility)
 		cursor('Strong, empirical', 0); await wait(50)
 		r.inList = [$('status-block').textContent, $('style-button').disabled, document.querySelector('[data-mark=bold]').disabled]
 		cursor('Edwin', 2); await wait(50)

@@ -297,6 +297,27 @@ class Page(unittest.TestCase):
 		# a style the styles don't have is journal's
 		self.assertIs(bookdoc.styles.journal_style(self.styles, 'nonesuch'), self.styles['blocks']['journal'])
 
+	def test_a_color_that_isnt_one_is_none(self):
+		# ("default", say: the text's own color, no background, rather than something no export can use)
+		import json
+		import tempfile
+		from pathlib import Path
+		from unittest import mock
+		with open(bookdoc.styles.STYLES_PATH, encoding='utf-8') as file:
+			data = json.load(file)
+		data['blocks']['casebook'].update(color='default', background='#e3d2ab')
+		data['blocks']['suspects'].update(color='', background='black')
+		with tempfile.TemporaryDirectory() as folder:
+			path = Path(folder) / 'styles.json'
+			path.write_text(json.dumps(data), encoding='utf-8')
+			with mock.patch.object(bookdoc.styles, 'STYLES_PATH', path):
+				blocks = bookdoc.load_styles()['blocks']
+		self.assertNotIn('color', blocks['casebook'])
+		self.assertEqual(blocks['casebook']['background'], '#e3d2ab')
+		self.assertNotIn('color', blocks['suspects'])
+		self.assertNotIn('background', blocks['suspects'])
+		bookdoc.html_to_rtf(SAMPLE, styles={'blocks': blocks, **{k: v for k, v in data.items() if k != 'blocks'}})
+
 	def test_title_is_the_document_name(self):
 		self.assertIn('<title>Fallback</title>', self.page)  # not the chapter header, which is in the body
 		self.assertIn('<title>Fish &amp; Chips</title>', self.make(bookdoc.parse_html('<h1>Other</h1>'), title='Fish & Chips'))

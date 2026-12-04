@@ -79,7 +79,8 @@ class _RtfBuilder(_Builder):
 		return ''.join(parts)
 
 	def label(self, text, style, look=None, font=None, bold=False):
-		codes = (f'\\f{self.font(font)}' if font else '') + ('\\b' if bold else '')
+		color = (look or {}).get('color')
+		codes = (f'\\f{self.font(font)}' if font else '') + ('\\b' if bold else '') + (f'\\cf{self.color(color)}' if color else '')
 		return f'{{{codes} {_escape(text)}}}' if codes else _escape(text)
 
 	def paragraph(self, style, content, before=0, after=0, look=None, keep_next=None, keep_lines=False,

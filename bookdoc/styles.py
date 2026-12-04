@@ -9,13 +9,23 @@ STYLES_PATH = Path(__file__).parent.parent / 'styles.json'  # beside the package
 
 
 def load_styles():
-	"""styles.json, each style that is "like" another filled in from that one."""
+	"""styles.json, each style that is "like" another filled in from that one. A text color or
+	background that isn't #rrggbb ("default", say) is none: the text's own color, no background.
+	"""
 	styles = json.loads(STYLES_PATH.read_text(encoding='utf-8'))
 	blocks = styles['blocks']
 	for name, style in blocks.items():
 		if style.get('like') in blocks:
 			blocks[name] = {**blocks[style['like']], **style}
+	for style in blocks.values():
+		for key in ('color', 'background'):
+			if key in style and not _is_color(style[key]):
+				del style[key]
 	return styles
+
+
+def _is_color(value) -> bool:
+	return isinstance(value, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', value) is not None
 
 
 def journal_styles(styles) -> list[str]:
@@ -27,6 +37,13 @@ def journal_style(styles, name=None) -> dict:
 	"""A journal entry's style: the one it names (style="casebook"), or journal's own if it names
 	none, or one that isn't a journal style in styles.json."""
 	return styles['blocks'][name if name in journal_styles(styles) else 'journal']
+
+
+def star_color(style, level) -> str | None:
+	"""The color of a suspect's stars at this level (1 to 5): from the suspect list's style,
+	level_colors, as {"5": "#8e44ad"}. None for a level it doesn't name: the text's color."""
+	color = (style.get('level_colors') or {}).get(str(level))
+	return color if _is_color(color) else None
 
 
 # ---------------------------------------------------------------- message senders

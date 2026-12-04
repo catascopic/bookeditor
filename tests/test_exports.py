@@ -275,6 +275,23 @@ class Docx(unittest.TestCase):
 		fills = [shading.get(f'{W}fill') for shading in document.iter(f'{W}shd')]
 		self.assertEqual(fills.count('D9E7F5'), 2)  # the name and the paragraph
 
+	def test_stars_in_their_levels_color(self):
+		colored = styles()
+		colored['blocks']['suspects']['level_colors'] = {'4': '#8e44ad', '5': 'default'}
+		suspects = '<div class="suspects"><div class="suspect" data-level="4"><div class="suspect-name">Edwin</div><p>Strong.</p></div></div>'
+		with zipfile.ZipFile(io.BytesIO(bookdoc.html_to_docx(suspects, styles=colored))) as docx:
+			document = ET.fromstring(docx.read('word/document.xml'))
+		stars = [run for run in document.iter(f'{W}r') if ''.join(t.text or '' for t in run.iter(f'{W}t')) == '★★★★']
+		self.assertEqual(next(stars[0].iter(f'{W}color')).get(f'{W}val'), '8E44AD')
+		rtf = bookdoc.html_to_rtf(suspects, styles=colored)
+		self.assertIn('\\red142\\green68\\blue173;', rtf)
+		self.assertIn('{\\f0\\cf1 ' + '\\u9733?' * 4 + '}', rtf)
+		self.assertIn('body div.suspect[data-level="4"] > .suspect-name::after { content: " ★★★★"; font-family: "Segoe UI Symbol", serif; color: #8e44ad; }',
+			bookdoc.book_css(colored))
+		editor = bookdoc.to_css(colored)
+		self.assertIn('.ProseMirror div.suspect[data-level="4"] { --star-color: #8e44ad; }', editor)
+		self.assertNotIn('data-level="5"] { --star-color', editor)  # (not a color: the text's own)
+
 	def test_t_junction_hyphen_does_not_break(self):
 		self.assertGreaterEqual(len(list(self.document.iter(f'{W}noBreakHyphen'))), 2)  # T-junction, X-ray
 

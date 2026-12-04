@@ -1,7 +1,7 @@
 """The look of every block type as CSS: the editor's (/styles.css) and book.css, which the
 editor writes beside the documents so they read the same opened from disk.
 """
-from .styles import column_width, journal_styles, load_styles, sender_key, text_color_on
+from .styles import column_width, journal_styles, load_styles, sender_key, star_color, text_color_on
 
 
 # ---------------------------------------------------------------- styles -> CSS
@@ -94,9 +94,15 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	if not chrome:
 		symbol = _family(s.get('symbol_font') or s['font'])
 		for level in range(1, 6):
+			color = star_color(s, level)
 			rules.append(
 				f"{root} div.suspect[data-level=\"{level}\"] > .suspect-name::after {{ content: {_css_string(' ' + s.get('star', '★') * level)}; "
-				f"font-family: {symbol}; }}")
+				f"font-family: {symbol};{f' color: {color};' if color else ''} }}")
+	else:
+		# the editor draws the stars itself (boxes.js), in --star-color
+		for level in range(1, 6):
+			if color := star_color(s, level):
+				rules.append(f'{root} div.suspect[data-level="{level}"] {{ --star-color: {color}; }}')
 	# A message is a box in the sender's color. The editor sets --sender and --sender-text on
 	# each message from its From line; without them the default color applies.
 	e = b['message']

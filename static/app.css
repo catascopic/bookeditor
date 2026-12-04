@@ -289,16 +289,20 @@ main { flex: 1; min-width: 0; overflow: auto; padding: 24px 16px 48px; }
 .ProseMirror div.suspects::after { content: "suspects"; }
 .ProseMirror div.message::after { content: "message"; }
 
-/* A suspect's stars, after its name: the level filled, the rest faint. Click one to set it. */
+/* A suspect's stars, after its name: the level filled, in its color (--star-color, set for each
+   level from styles.json: see css.py). The rest show, faintly, only while the pointer is over
+   the name's line. Click one to set the level. */
 .ProseMirror .suspect-stars { font-family: "Segoe UI Symbol", serif; font-weight: normal; white-space: nowrap; user-select: none; }
-.ProseMirror .suspect-stars .star { color: #ccc; cursor: pointer; }
-.ProseMirror .suspect-stars .star.on { color: inherit; }
+.ProseMirror .suspect-stars .star { color: inherit; opacity: 0.35; cursor: pointer; }
+.ProseMirror .suspect-stars .star:not(.on) { visibility: hidden; }
+.ProseMirror .suspect-name:hover .star { visibility: visible; }
+.ProseMirror .suspect-stars .star.on { color: var(--star-color, inherit); opacity: 1; }
 .ProseMirror .suspect-stars .star[data-level="1"] { margin-left: 0.3em; }
-.ProseMirror .suspect-stars:hover .star { color: var(--accent); }
-.ProseMirror .suspect-stars .star:hover ~ .star { color: #ccc; }
+.ProseMirror .suspect-stars:hover .star { color: var(--accent); opacity: 1; }
+.ProseMirror .suspect-stars .star:hover ~ .star { color: inherit; opacity: 0.35; }
 .ProseMirror[contenteditable="false"] .suspect-stars .star { cursor: default; }
-.ProseMirror[contenteditable="false"] .suspect-stars:hover .star:not(.on) { color: #ccc; }
-.ProseMirror[contenteditable="false"] .suspect-stars:hover .star.on { color: inherit; }
+.ProseMirror[contenteditable="false"] .suspect-stars .star:not(.on) { visibility: hidden; }
+.ProseMirror[contenteditable="false"] .suspect-stars:hover .star.on { color: var(--star-color, inherit); }
 .ProseMirror .suspect-prompt { color: #aaa; font-family: system-ui, sans-serif; font-weight: normal; font-style: italic; }
 
 /* Footnotes. A number in the text goes to its note when clicked, and a note's number goes back. */
