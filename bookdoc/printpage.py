@@ -48,7 +48,7 @@ def _print_css(page) -> str:
 		'\tbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n'
 		'\tbody h1, body h2 { break-after: avoid; }\n'
 		'\t/* a box stays on one page if it fits; a longer one runs on regardless */\n'
-		'\tbody div.email, body div.journal, body pre, body figure, body div.figure-row, body div.footnote { break-inside: avoid; }\n'
+		'\tbody div.email, body div.journal, body div.casebook, body div.suspect, body pre, body figure, body div.figure-row, body div.footnote { break-inside: avoid; }\n'
 		'}\n')
 
 

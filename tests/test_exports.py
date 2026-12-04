@@ -48,7 +48,7 @@ class Rtf(unittest.TestCase):
 		self.assertIn('[missing picture: images/gone.png]', rtf)
 
 	def test_footnotes_numbered_in_order_on_a_page_of_their_own(self):
-		self.assertEqual(re.findall(r'\{\\super \[(\d)\]\}', self.rtf), ['1', '2', '3', '4'])
+		self.assertEqual(re.findall(r'\{\\super \[(\d)\]\}', self.rtf), ['1', '2', '3', '4', '5'])
 		self.assertIn('\\pagebb', self.rtf)
 		self.assertIn('\\tab 2.\\tab A note on code', self.rtf)
 		self.assertIn('\\tab 3.\\tab A note of two paragraphs', self.rtf)
@@ -56,19 +56,36 @@ class Rtf(unittest.TestCase):
 	def test_import_notes_left_out(self):
 		self.assertNotIn('Closest style', self.rtf)
 
+	def test_casebook_titled_and_shaded_darker_than_a_journal(self):
+		colors = re.search(r'\{\\colortbl ;(.*?)\}', self.rtf).group(1).split(';')
+		shade = colors.index('\\red227\\green210\\blue171') + 1  # (color 0 is the default, before the first ;)
+		self.assertIn(f'\\cbpat{shade}\\sl240\\slmult1\\qc\\plain\\f0\\fs20\\b 1. The {{\\i Jimmy Buffett}} Incident\\par', self.rtf)
+		self.assertIn('\\qc\\plain\\f0\\fs20\\i Fall 2004, Ms. Turner\\u8217?s Science class\\par', self.rtf)
+		self.assertIn('\\red243\\green233\\blue210', colors)  # the journal's
+
+	def test_suspects_named_with_their_stars(self):
+		fonts = re.findall(r'\{\\f(\d+)\\fnil\\fcharset0 ([^;]*);\}', self.rtf)
+		symbols = dict((name, number) for number, name in fonts)['Segoe UI Symbol']
+		star = '\\u9733?'
+		self.assertIn(f'\\b Edwin Albright {{\\f{symbols} {star * 4}}}\\par', self.rtf)
+		self.assertIn(f'\\b Sarah & \\u8220?Co.\\u8221? {{\\f{symbols} {star * 3}}}\\par', self.rtf)
+
 
 class RtfRoundTrip(unittest.TestCase):
 	"""Export a document as RTF, import it again, and get the same blocks back.
 
 	What RTF can't say comes back as what it looks like: a picture without a width of its own
 	comes back at the width it was drawn, and footnote IDs are numbered afresh (n1, n2...).
+	The importer is for one collection of files, made before casebooks, suspect lists and the
+	titles of journal entries: those are left out of the sample here.
 	"""
 
 	def setUp(self):
 		rtf_parser_or_skip(self)
 		self.folder = make_folder(self)
 		self.styles = styles()
-		self.blocks = bookdoc.parse_html(SAMPLE)
+		self.blocks = [block for block in bookdoc.parse_html(SAMPLE) if block['type'] not in ('casebook', 'suspects')]
+		self.blocks[-1]['notes'] = [note for note in self.blocks[-1]['notes'] if note['id'] != 'cb1']  # (the casebook's)
 
 	def round_trip(self, blocks):
 		path = self.folder / 'trip.rtf'
@@ -98,6 +115,9 @@ class RtfRoundTrip(unittest.TestCase):
 		for figure in figures:
 			figure['src'] = hashlib.sha1((self.folder / figure['src']).read_bytes()).hexdigest()[:10]
 		for block in blocks:
+			if block['type'] == 'journal':  # (the importer gives none, as there are none to give)
+				block.setdefault('title', [])
+				block.setdefault('subtitle', [])
 			for runs in _block_runs(block):
 				runs[:] = [(ids.setdefault(text, f'n{len(ids) + 1}'), marks) if 'fnref' in marks else (text, marks)
 					for text, marks in runs]
@@ -234,6 +254,14 @@ class Docx(unittest.TestCase):
 			self.assertIn(words, text)
 		self.assertNotIn('Closest style', text)
 
+	def test_casebook_shaded_and_suspects_starred(self):
+		fills = [shading.get(f'{W}fill') for shading in self.document.iter(f'{W}shd')]
+		self.assertIn('E3D2AB', fills)  # the casebook's
+		self.assertIn('F3E9D2', fills)  # the journal's
+		stars = [run for run in self.document.iter(f'{W}r') if ''.join(t.text or '' for t in run.iter(f'{W}t')).strip() == '★★★★']
+		self.assertEqual(len(stars), 1)
+		self.assertEqual(next(stars[0].iter(f'{W}rFonts')).get(f'{W}ascii'), 'Segoe UI Symbol')
+
 	def test_t_junction_hyphen_does_not_break(self):
 		self.assertGreaterEqual(len(list(self.document.iter(f'{W}noBreakHyphen'))), 2)  # T-junction, X-ray
 
@@ -269,6 +297,14 @@ class PrintPage(unittest.TestCase):
 	def test_sender_color_included(self):
 		self.assertIn('body div.email[data-from="alice"] { --sender: #b3261e;', self.page)
 
+	def test_suspects_stars_drawn_by_the_css(self):
+		self.assertIn('<div class="suspect" data-level="4">', self.page)
+		css = bookdoc.book_css()
+		for level in range(1, 6):
+			stars = '★' * level
+			self.assertIn(f'body div.suspect[data-level="{level}"] > .suspect-name::after {{ content: " {stars}";', css)
+		self.assertNotIn('suspect-name::after', bookdoc.to_css())  # (the editor draws its own, to be clicked)
+
 
 
 class Markdown(unittest.TestCase):
@@ -297,7 +333,10 @@ class Markdown(unittest.TestCase):
 				'<h1>The Sample Chapter</h1>', '<h2>A section with <em>upright</em> words</h2>',
 				'<strong>bold</strong>, <em>italic</em>, <em><strong>both</strong></em> and <code>inline code</code>',
 				'<p>A line<br />\nbroken in two.</p>', '<hr />', '<p><img src="images/wide.png" alt="" /><br />\nLeft</p>',
-				'<blockquote>\n<p><strong>From:</strong> ALICE<br />\n<strong>To:</strong> BOB</p>\n<p>Bob, see the note.[^4]</p>'):
+				'<blockquote>\n<p><strong>From:</strong> ALICE<br />\n<strong>To:</strong> BOB</p>\n<p>Bob, see the note.[^4]</p>',
+				'<blockquote>\n<p><strong>1. The <em>Jimmy Buffett</em> Incident</strong><br />\n<em>Fall 2004, Ms. Turner’s Science class</em></p>',
+				'<li>\n<p><strong>Edwin Albright</strong> ★★★★</p>\n<p>Strong, empirical evidence.</p>\n</li>',
+				'<p>Probably knows the <em>truth</em>.</p>\n</li>\n</ul>'):
 			self.assertIn(shown, html)
 		self.assertIn('print(&quot;a \\\\ b &amp; {c}&quot;)\n}\n</code></pre>', html)  # (as written, backslashes and all)
 
@@ -338,6 +377,11 @@ class Markdown(unittest.TestCase):
 		markdown = self.md(self.para(('Text.', F()), ('b', F({'fnref'}))), notes)
 		self.assertEqual(markdown, (
 			'Text.[^1]\n\n[^1]: First.\n\n    Second, *italic*\n\n[^2]: Its marker was deleted.\n'))
+
+	def test_a_journal_with_only_a_subtitle_or_nothing(self):
+		journal = {'type': 'journal', 'title': [], 'subtitle': [('Monday', F())], 'paras': [[('Rain.', F())]]}
+		self.assertEqual(self.md(journal), '> *Monday*\n>\n> Rain.\n')
+		self.assertEqual(self.md({'type': 'casebook', 'paras': [[('Rain.', F())]]}), '> Rain.\n')
 
 	def test_what_markdown_cant_show_is_left_out(self):
 		markdown = self.md(

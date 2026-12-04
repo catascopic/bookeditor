@@ -15,14 +15,20 @@ block a line, each one of these:
 		<figure src="…"/>
 		<figure src="…"/>
 	</figurerow>
-	<journal>
+	<journal>                              a journal entry: a title and subtitle if it has them
+		<title>…</title>
+		<subtitle>…</subtitle>
 		<p>…</p>
 	</journal>
-	<email>
-		<from>…</from>
-		<to>…</to>
-		<p>…</p>
-	</email>
+	<casebook>…</casebook>                 a casebook entry: as a journal, in a style of its own
+	<suspectlist>                          suspects, each with a level, 1 to 5 (shown as so many stars)
+		<suspect name="…" level="4">
+			<p>…</p>
+		</suspect>
+	</suspectlist>
+	<message from="…" to="…">              a message (an email, a chat, a post): from and to are
+		<p>…</p>                           plain text, and the sender's color is looked up by from
+	</message>
 	<footnotes>                            the notes, last of all
 		<note id="ID"><p>…</p></note>
 	</footnotes>
@@ -31,8 +37,9 @@ Inline, in any text above but a code block: <b>, <i>, <code> (inline code), <br/
 markers, <footnote id="ID"/>. A code block may hold markers, and nothing else but its text.
 
 The rules the shapes follow, for any added later:
-- A box (journal, email, figurerow, footnotes, note) holds only elements; text is held only by
-  the elements for text (chapter, section, p, codeblock, caption, from, to), and in those every
+- A box (journal, casebook, suspectlist, suspect, message, figurerow, footnotes, note) holds only
+  elements; text is held only by the elements for text (chapter, section, p, codeblock, caption,
+  title, subtitle), and in those every
   character counts, spaces and newlines included. The tabs and newlines between the elements of
   a box are only for reading the file.
 - Attributes are for values the program reads (a number, an ID, a name it matches, a size);
@@ -52,14 +59,15 @@ is refused, naming it and its line, rather than dropped on the next save; and a 
 well-formed XML can't be read at all. (So a file may be edited by hand, and a slip is caught.)
 
 Before format 3, documents were saved as HTML (document.html): see format.py, which reads them,
-and read_document, which reads either.
+and read_document, which reads either. In format 3 a message was an <email> holding <from> and
+<to> elements; that is read too, and written the new way.
 """
 import re
 from xml.parsers import expat
 
-from .format import UnknownContent, body_of, parse_html
+from .format import UnknownContent, _plain, body_of, level_of, parse_html
 
-DOC_FORMAT = 3  # 3: XML (2: HTML, a document a folder)
+DOC_FORMAT = 4  # 4: messages, casebooks, suspect lists (3: XML; 2: HTML, a document a folder)
 
 F = frozenset
 MARK_TAGS = {'b': 'b', 'i': 'i', 'code': 'code'}
@@ -114,7 +122,9 @@ def _tree(text: str) -> _Element:
 
 
 # the attributes each element may have
-_ATTRS = {'document': {'format'}, 'figure': {'src', 'width'}, 'footnote': {'id'}, 'note': {'id'}}
+_ATTRS = {
+	'document': {'format'}, 'figure': {'src', 'width'}, 'footnote': {'id'}, 'note': {'id'},
+	'message': {'from', 'to'}, 'suspect': {'name', 'level'}}
 
 
 class _Reader:
@@ -169,10 +179,26 @@ class _Reader:
 			self.check(element)
 			figures = [self.figure(child) for child in self.box(element, {'figure'})]
 			blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)  # one is just a picture
-		elif tag == 'journal':
+		elif tag in ('journal', 'casebook'):
 			self.check(element)
-			blocks.append({'type': 'journal', 'paras': [self.paragraph(child) for child in self.box(element, {'p'})]})
-		elif tag == 'email':
+			box = {'type': tag, 'title': [], 'subtitle': [], 'paras': []}
+			for child in self.box(element, {'title', 'subtitle', 'p'}):
+				if child.tag == 'p':
+					box['paras'].append(self.paragraph(child))
+				else:
+					self.check(child)
+					box[child.tag] = self.runs(child)
+			blocks.append(box)
+		elif tag == 'suspectlist':
+			self.check(element)
+			blocks.append({'type': 'suspects', 'suspects': [self.suspect(child) for child in self.box(element, {'suspect'})]})
+		elif tag == 'message':
+			self.check(element)
+			text = lambda name: [(element.attrs[name], F())] if element.attrs.get(name) else []
+			blocks.append({
+				'type': 'email', 'from': text('from'), 'to': text('to'),
+				'paras': [self.paragraph(child) for child in self.box(element, {'p'})]})
+		elif tag == 'email':  # (a message as format 3 had it)
 			self.check(element)
 			email = {'type': 'email', 'from': [], 'to': [], 'paras': []}
 			for child in self.box(element, {'from', 'to', 'p'}):
@@ -202,6 +228,16 @@ class _Reader:
 				yield child
 			else:
 				self.passed_over(f'<{child.tag}> in <{element.tag}>', child.line)
+
+	def suspect(self, element):
+		self.check(element)
+		level = level_of(element.attrs.get('level'), None)
+		if level is None:
+			self.passed_over(f'level="{element.attrs.get("level", "")}" (a level is a whole number, 1 to 5)', element.line)
+		name = element.attrs.get('name')
+		return {
+			'name': [(name, F())] if name else [], 'level': level or 1,
+			'paras': [self.paragraph(child) for child in self.box(element, {'p'})]}
 
 	def paragraph(self, element):
 		self.check(element, set())
@@ -339,12 +375,22 @@ def blocks_to_xml(blocks: list[dict]) -> str:
 				paras = ''.join(f'<p>{_runs(runs)}</p>' for runs in note['paras'] or [[]])
 				lines.append(f'\t<note id="{_attr(note["id"])}">{paras}</note>')
 			lines.append('</footnotes>')
-		elif kind in ('email', 'journal'):
+		elif kind == 'email':
+			lines.append(f'<message from="{_attr(_plain(block["from"]))}" to="{_attr(_plain(block["to"]))}">')
+			lines += [f'\t<p>{_runs(runs)}</p>' for runs in block['paras']]
+			lines.append('</message>')
+		elif kind in ('journal', 'casebook'):
 			lines.append(f'<{kind}>')
-			if kind == 'email':
-				lines += [f'\t<from>{_runs(block["from"])}</from>', f'\t<to>{_runs(block["to"])}</to>']
+			lines += [f'\t<{part}>{_runs(block[part])}</{part}>' for part in ('title', 'subtitle') if block.get(part)]
 			lines += [f'\t<p>{_runs(runs)}</p>' for runs in block['paras']]
 			lines.append(f'</{kind}>')
+		elif kind == 'suspects':
+			lines.append('<suspectlist>')
+			for suspect in block['suspects']:
+				lines.append(f'\t<suspect name="{_attr(_plain(suspect["name"]))}" level="{suspect["level"]}">')
+				lines += [f'\t\t<p>{_runs(runs)}</p>' for runs in suspect['paras']]
+				lines.append('\t</suspect>')
+			lines.append('</suspectlist>')
 		else:
 			tag = {'chapter': 'chapter', 'section': 'section', 'body': 'p'}[kind]
 			note = f' note="{_attr(block["note"])}"' if block.get('note') else ''

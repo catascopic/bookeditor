@@ -65,11 +65,35 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	inline_code = styles['inline_code']
 	inline_code_css = f"font-family: {_family(inline_code['font'])}; font-weight: {'bold' if inline_code.get('bold') else 'inherit'};"
 	rules.append(f"{root} :not(pre) > code {{ {inline_code_css} }}")
-	s = b['journal']
-	rules.append(f'{root} div.journal {{ {_css_text(s)}{_css_shaded(s)}}}')
+	for kind in ('journal', 'casebook'):
+		s = b[kind]
+		align = s.get('title_align', 'center')
+		rules.append(f'{root} div.{kind} {{ {_css_text(s)}{_css_shaded(s)}}}')
+		rules.append(f"{root} div.{kind} > p {{ margin-bottom: {s.get('para_spacing', 0)}pt; }}")
+		rules.append(f'{root} div.{kind} > p:last-child {{ margin-bottom: 0; }}')
+		rules.append(
+			f"{root} div.{kind} > .box-title {{ font-weight: {'bold' if s.get('title_bold', True) else 'normal'}; text-align: {align}; }}")
+		# the space below the title and subtitle: under the subtitle, or under the title if there is no subtitle
+		gap = f"margin-bottom: {s.get('para_spacing', 0)}pt;"
+		rules.append(
+			f"{root} div.{kind} > .box-subtitle {{ font-style: {'italic' if s.get('subtitle_italic', True) else 'normal'}; "
+			f"text-align: {align}; {gap} }}")
+		rules.append(f'{root} div.{kind} > .box-title:has(+ .box-subtitle:empty), {root} div.{kind} > .box-title:has(+ .box-subtitle.is-empty) {{ {gap} }}')
+	rules.append(f'{root} .box-title:empty, {root} .box-subtitle:empty {{ display: none; }}')
 	rules.append(f"{root} pre {{ {_css_text(b['code'])}{_css_shaded(b['code'])}}}")
-	rules.append(f"{root} div.journal > p {{ margin-bottom: {s.get('para_spacing', 0)}pt; }}")
-	rules.append(f'{root} div.journal > p:last-child {{ margin-bottom: 0; }}')
+	# a suspect list: each name bold, with its stars (in the editor, stars to click: see boxes.js)
+	s = b['suspects']
+	rules.append(
+		f"{root} div.suspects {{ {_css_text(s)}{_css_box(s)}text-indent: 0; padding-right: {s.get('right_indent_in', 0)}in; }}")
+	rules.append(f"{root} div.suspect + div.suspect {{ margin-top: {s.get('suspect_spacing', 0)}pt; }}")
+	rules.append(f"{root} div.suspect > .suspect-name {{ font-weight: {'bold' if s.get('name_bold', True) else 'normal'}; margin-bottom: {s.get('name_gap', 0)}pt; }}")
+	rules.append(f"{root} div.suspect > p + p {{ margin-top: {s.get('para_spacing', 0)}pt; }}")
+	if not chrome:
+		symbol = _family(s.get('symbol_font') or s['font'])
+		for level in range(1, 6):
+			rules.append(
+				f"{root} div.suspect[data-level=\"{level}\"] > .suspect-name::after {{ content: {_css_string(' ' + s.get('star', '★') * level)}; "
+				f"font-family: {symbol}; }}")
 	# An email is a box in the sender's color. The editor sets --sender and --sender-text on
 	# each email from its From line; without them the default color applies.
 	e = b['email']
@@ -149,7 +173,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	if not chrome:
 		return '\n'.join(rules) + '\n'
 	# toolbar buttons are drawn in the font of the thing they produce
-	for kind in ('body', 'chapter', 'section', 'email', 'journal', 'code'):
+	for kind in ('body', 'chapter', 'section', 'email', 'journal', 'casebook', 'suspects', 'code'):
 		s = b[kind]
 		rules.append(
 			f".toolbar [data-block=\"{kind}\"] {{ font-family: {_family(s['font'], s.get('alt_fonts', ()))}; "
@@ -175,7 +199,8 @@ body pre code { font: inherit; }
 body :not(pre) > code { font-size: inherit; }
 body figure img { display: block; margin: 0 auto; height: auto; }
 body figcaption:empty { display: none; }
-body div.journal > p { text-indent: 0; }
+body div.journal > p, body div.casebook > p { text-indent: 0; }
+body .box-title, body .box-subtitle, body .suspect-name { white-space: pre-wrap; overflow-wrap: break-word; }
 @media print {
 	html { background: none; }
 	body { width: auto; margin: 0; padding: 0; box-shadow: none; }

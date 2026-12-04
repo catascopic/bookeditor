@@ -16,7 +16,11 @@ The blocks, one per line, use only these shapes:
         (each picture at its own width, or if none has one, all one height filling the column; bottoms
         and captions lined up. On save the row is given its layout as style="grid-template-columns: …;
         width: …", worked out by row_widths)
-        <div class="journal"><p>…</p>…</div>
+        <div class="journal"><div class="box-title">…</div><div class="box-subtitle">…</div><p>…</p>…</div>
+        <div class="casebook">…</div>    (a casebook entry: as a journal, in a style of its own)
+        (the title and subtitle are always there, empty if the box has none)
+        <div class="suspects"><div class="suspect" data-level="4"><div class="suspect-name">…</div><p>…</p>…</div>…</div>
+        (a suspect list: each suspect's name, its level, 1 to 5, shown as stars, and paragraphs about them)
         <div class="email" data-from="alice"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
         (data-from is the sender, written on save for the document's own sender colors to color the email by)
         <div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
@@ -69,7 +73,21 @@ TEXT_TAGS = {'h1': 'chapter', 'h2': 'section', 'p': 'para', 'pre': 'code'}
 
 # ---------------------------------------------------------------- HTML -> blocks
 
-DIV_KINDS = ('email-from', 'email-to', 'email', 'journal', 'footnotes', 'footnote', 'footnote-text', 'figure-row')
+DIV_KINDS = (
+	'email-from', 'email-to', 'email', 'journal', 'casebook', 'box-title', 'box-subtitle', 'suspects', 'suspect',
+	'suspect-name', 'footnotes', 'footnote', 'footnote-text', 'figure-row')
+
+
+LEVELS = range(1, 6)  # a suspect's level: how many stars
+
+
+def level_of(value, default=1) -> int:
+	"""A suspect's level from text, or default if it isn't one."""
+	try:
+		level = int(str(value).strip())
+	except (TypeError, ValueError):
+		return default
+	return level if level in LEVELS else default
 
 
 # the tags of the shapes above (img, a and sup are known only where those shapes have them)
@@ -91,7 +109,8 @@ class _DocParser(HTMLParser):
 	def __init__(self):
 		super().__init__(convert_charrefs=True)
 		self.blocks = []
-		self.container = None  # the email/journal/footnotes block being filled, if any
+		self.container = None  # the email/journal/casebook/suspects/footnotes block being filled, if any
+		self.suspect = None  # the suspect being read, in a suspect list: {'name', 'level', 'paras'}
 		self.figure = None  # the picture block being filled, if any
 		self.row = None  # the row of pictures being filled, if any
 		self.runs = None  # runs of the text block being read, if any
@@ -138,8 +157,18 @@ class _DocParser(HTMLParser):
 				self._open('to')
 			elif kind == 'email':
 				self.container = {'type': 'email', 'from': [], 'to': [], 'paras': []}
-			elif kind == 'journal':
-				self.container = {'type': 'journal', 'paras': []}
+			elif kind in ('journal', 'casebook'):
+				self.container = {'type': kind, 'title': [], 'subtitle': [], 'paras': []}
+			elif kind == 'box-title':
+				self._open('title')
+			elif kind == 'box-subtitle':
+				self._open('subtitle')
+			elif kind == 'suspects':
+				self.container = {'type': 'suspects', 'suspects': []}
+			elif kind == 'suspect':
+				self.suspect = {'name': [], 'level': level_of(attrs.get('data-level')), 'paras': []}
+			elif kind == 'suspect-name':
+				self._open('name')
 			elif kind == 'footnotes':
 				self.container = {'type': 'footnotes', 'notes': []}
 			elif kind == 'footnote':
@@ -179,8 +208,12 @@ class _DocParser(HTMLParser):
 			self._close()
 		elif tag == 'div':
 			kind = self.divs.pop() if self.divs else None
-			if kind in ('email-from', 'email-to'):
+			if kind in ('email-from', 'email-to', 'box-title', 'box-subtitle', 'suspect-name'):
 				self._close()
+			elif kind == 'suspect' and self.suspect is not None:
+				if self.container and self.container['type'] == 'suspects':
+					self.container['suspects'].append(self.suspect)
+				self.suspect = None
 			elif kind == 'figure-row' and self.row is not None:
 				figures = self.row['figures']  # a row needs two pictures: one is just a picture
 				self.blocks.extend([self.row] if len(figures) > 1 else figures)
@@ -189,7 +222,7 @@ class _DocParser(HTMLParser):
 				if self.note['id'] and self.container and self.container['type'] == 'footnotes':
 					self.container['notes'].append(self.note)
 				self.note = None
-			elif kind in ('email', 'journal', 'footnotes') and self.container is not None:
+			elif kind in ('email', 'journal', 'casebook', 'suspects', 'footnotes') and self.container is not None:
 				self.blocks.append(self.container)
 				self.container = None
 		elif tag == 'sup' and self.in_marker:
@@ -233,10 +266,21 @@ class _DocParser(HTMLParser):
 		elif kind in ('from', 'to'):
 			if self.container and self.container['type'] == 'email':
 				self.container[kind] = runs
+		elif kind in ('title', 'subtitle'):
+			if self.container and self.container['type'] in ('journal', 'casebook'):
+				self.container[kind] = runs
+		elif kind == 'name':
+			if self.suspect is not None:
+				self.suspect['name'] = runs
 		elif kind == 'para' and self.note is not None:
 			self.note['paras'].append(runs)
+		elif kind == 'para' and self.suspect is not None:
+			self.suspect['paras'].append(runs)
 		elif kind == 'para' and self.container is not None:
-			self.container['paras'].append(runs)
+			if 'paras' in self.container:
+				self.container['paras'].append(runs)
+			else:
+				self.unknown.append('a paragraph in a suspect list but not in a suspect')
 		else:
 			block = {'type': 'body' if kind == 'para' else kind, 'runs': runs}
 			if import_note and kind == 'para':
@@ -312,8 +356,12 @@ def footnote_numbers(blocks) -> dict:
 
 def _block_runs(block):
 	"""Every list of runs in a block that can hold footnote markers."""
-	if block['type'] in ('email', 'journal'):
+	if block['type'] == 'email':
 		return block['paras']
+	if block['type'] in ('journal', 'casebook'):
+		return [block.get('title', []), block.get('subtitle', []), *block['paras']]
+	if block['type'] == 'suspects':
+		return [runs for suspect in block['suspects'] for runs in suspect['paras']]
 	if block['type'] in ('chapter', 'section', 'body', 'code', 'figure'):
 		return [block['runs']]
 	if block['type'] == 'figures':
@@ -394,13 +442,24 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 					f'<div class="footnote" id="fn-{ref}"><a class="fnback" href="#fnref-{ref}">{numbers.get(note["id"], "?")}</a>'
 					f'<div class="footnote-text">{paras}</div></div>')
 			lines.append('</div>')
-		elif kind in ('email', 'journal'):
+		elif kind in ('email', 'journal', 'casebook'):
 			sender = sender_key(_plain(block['from'])) if kind == 'email' else None
 			lines.append(f'<div class="{kind}"' + (f' data-from="{htmllib.escape(sender, quote=True)}">' if kind == 'email' else '>'))
 			if kind == 'email':
 				lines.append(f'<div class="email-from">{runs_html(block["from"])}</div>')
 				lines.append(f'<div class="email-to">{runs_html(block["to"])}</div>')
+			else:
+				lines.append(f'<div class="box-title">{runs_html(block.get("title", []))}</div>')
+				lines.append(f'<div class="box-subtitle">{runs_html(block.get("subtitle", []))}</div>')
 			lines += [f'<p>{runs_html(runs)}</p>' for runs in block['paras']]
+			lines.append('</div>')
+		elif kind == 'suspects':
+			lines.append('<div class="suspects">')
+			for suspect in block['suspects']:
+				lines.append(f'<div class="suspect" data-level="{level_of(suspect["level"])}">')
+				lines.append(f'<div class="suspect-name">{runs_html(suspect["name"])}</div>')
+				lines += [f'<p>{runs_html(runs)}</p>' for runs in suspect['paras']]
+				lines.append('</div>')
 			lines.append('</div>')
 		else:
 			tag = {'chapter': 'h1', 'section': 'h2', 'body': 'p'}[kind]

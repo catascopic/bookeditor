@@ -30,7 +30,7 @@ class _Builder:
 	"""A document's blocks laid out as the paragraphs of a word-processor file.
 
 	This decides what the paragraphs are and how they sit: their styles, the space between them
-	(see add), what is kept together on one page, the boxes round emails, journals and code,
+	(see add), what is kept together on one page, the boxes round messages, journals, casebooks and code,
 	pictures alone and side by side, and the footnotes. A box is kept on one page if it fits
 	(its paragraphs keep with the next and aren't split); one longer than a page runs on.
 
@@ -123,8 +123,11 @@ class _Builder:
 			self.add(style, ''.join(self.label(c, style, font=None if c == ' ' else symbol) for c in style['text']), before, after)
 		elif kind == 'email':
 			self.email(block, style)
-		elif kind == 'journal':
-			self.container(style, block['paras'], first_before=before, **self.shading(style))
+		elif kind in ('journal', 'casebook'):
+			heads = [(block[part], self.head_style(style, part)) for part in ('title', 'subtitle') if block.get(part)]
+			self.container(style, block['paras'], first_before=before, heads=heads, **self.shading(style))
+		elif kind == 'suspects':
+			self.suspects(block, style)
 		elif kind == 'code':
 			self.add(style, self.runs(block['runs'], style, typeset=False), before, after, keep_lines=True, **self.shading(style))
 		else:
@@ -141,14 +144,42 @@ class _Builder:
 			layout['look'] = {'color': style['color']}
 		return layout
 
-	def container(self, style, paras, first_before, look=None, **layout):
-		"""Paragraphs of an email or journal: spaced apart, with the block's own space at the ends."""
-		for i, runs in enumerate(paras):
-			last = i == len(paras) - 1
+	def container(self, style, paras, first_before, look=None, heads=(), **layout):
+		"""Paragraphs of an email, journal or casebook: spaced apart, with the block's own space at
+		the ends. heads are (runs, style) for a title and subtitle above them, one under the other."""
+		lines = [*heads, *((runs, style) for runs in paras)]
+		for i, (runs, line_style) in enumerate(lines):
+			last = i == len(lines) - 1
+			after = style.get('space_after') if last else 0 if i < len(heads) - 1 else style.get('para_spacing')
 			self.add(
-				style, self.runs(runs, style, look=look), first_before if i == 0 else 0,
-				style.get('space_after') if last else style.get('para_spacing'), look,
+				line_style, self.runs(runs, line_style, look=look), first_before if i == 0 else 0, after, look,
 				keep_next=not last, keep_lines=True, **layout)
+
+	@staticmethod
+	def head_style(style, part):
+		"""The style of a journal's or casebook's title or subtitle: its own, made bold or italic."""
+		align = {'align': style.get('title_align', 'center')}
+		if part == 'title':
+			return {**style, **align, 'bold': style.get('title_bold', True)}
+		return {**style, **align, 'italic': style.get('subtitle_italic', True)}
+
+	def suspects(self, block, style):
+		"""A suspect list: each suspect's name, with their stars after it, and what is said of them.
+		Each suspect is kept together on a page, if it fits."""
+		name_style = {**style, 'bold': style.get('name_bold', True)}
+		symbol = style.get('symbol_font') or style['font']
+		suspects = block['suspects']
+		for s, suspect in enumerate(suspects):
+			end = style.get('space_after') if s == len(suspects) - 1 else 0
+			paras = suspect['paras']
+			stars = self.label(' ', name_style) + self.label(style.get('star', '★') * suspect['level'], name_style, font=symbol)
+			self.add(
+				name_style, self.runs(suspect['name'], name_style) + stars,
+				style.get('space_before') if s == 0 else style.get('suspect_spacing'),
+				style.get('name_gap', 0) if paras else end, keep_next=bool(paras), keep_lines=True)
+			for i, runs in enumerate(paras):
+				last = i == len(paras) - 1
+				self.add(style, self.runs(runs, style), 0, end if last else style.get('para_spacing'), keep_next=not last, keep_lines=True)
 
 	def email(self, block, style):
 		"""A box in the sender's color, with From and To on a band of that color across the top.

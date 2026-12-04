@@ -117,13 +117,13 @@ class Documents(ServerTest):
 
 	def test_a_file_edited_by_hand_into_something_unknown_isnt_opened(self):
 		doc_id = self.create('Odd', '<p>Kept.</p>')
-		odd = self.file(doc_id).replace('<p>Kept.</p>\n', '<p>Kept.</p>\n<suspectlist/>\n')
+		odd = self.file(doc_id).replace('<p>Kept.</p>\n', '<p>Kept.</p>\n<gizmo/>\n')
 		(self.folder / doc_id / 'document.xml').write_text(odd, encoding='utf-8')
 		for response in (
 				self.client.get(f'/api/doc/{doc_id}'), self.client.post(f'/api/export/{doc_id}?format=rtf'),
 				self.client.get(f'/print/{doc_id}')):
 			self.assertEqual(response.status_code, 400)
-			self.assertIn('<suspectlist> (line 4)', response.get_json()['error'])  # shown by the editor
+			self.assertIn('<gizmo> (line 4)', response.get_json()['error'])  # shown by the editor
 		self.assertEqual(self.file(doc_id), odd)  # nothing is lost: it is there to put right
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=Even').status_code, 200)  # (which needs no reading)
 		(self.folder / doc_id / 'document.xml').write_text(odd.replace('</p>', ''), encoding='utf-8')

@@ -7,7 +7,7 @@ from bookdoc.rtf import _escape, _escape_text
 from tests.support import SAMPLE, SAMPLE_XML, make_folder, styles
 
 F = frozenset
-FOOTNOTE_IDS = ['k3x', 'c5', 'q7', 'zz9']
+FOOTNOTE_IDS = ['k3x', 'c5', 'q7', 'zz9', 'cb1']
 BLOCKS = SAMPLE.split('\n', 1)[1]  # the sample without its sender table: what blocks_to_html writes
 SENDERS = [{'name': 'ALICE', 'color': '#b3261e'}]  # the sample's table
 
@@ -28,8 +28,8 @@ class ReadAndWrite(unittest.TestCase):
 		blocks = bookdoc.parse_html(SAMPLE)
 		self.assertEqual([block['type'] for block in blocks], [
 			'chapter', 'section', 'body', 'body', 'body', 'body', 'dinkus', 'code', 'figure', 'figure',
-			'figures', 'journal', 'email', 'body', 'footnotes'])
-		_, section, marks, _, broken, noted, _, code, wide, tall, row, journal, email, _, notes = blocks
+			'figures', 'journal', 'email', 'casebook', 'suspects', 'body', 'footnotes'])
+		_, section, marks, _, broken, noted, _, code, wide, tall, row, journal, email, casebook, suspects, _, notes = blocks
 		self.assertEqual(section['runs'], [('A section with ', F()), ('upright', F('i')), (' words', F())])
 		self.assertEqual(marks['runs'], [
 			('Plain text, ', F()), ('bold', F('b')), (', ', F()), ('italic', F('i')), (', ', F()),
@@ -41,17 +41,34 @@ class ReadAndWrite(unittest.TestCase):
 		self.assertEqual((wide['src'], wide['width_in']), ('images/wide.png', 3.0))
 		self.assertEqual((tall['src'], tall['width_in'], tall['runs']), ('images/tall.png', None, []))
 		self.assertEqual([figure['runs'] for figure in row['figures']], [[('Left', F())], [('Right', F())]])
-		self.assertEqual(len(journal['paras']), 2)
+		self.assertEqual((journal['title'], journal['subtitle'], len(journal['paras'])), ([], [], 2))
+		self.assertEqual(casebook['title'], [('1. The ', F()), ('Jimmy Buffett', F('i')), (' Incident', F())])
+		self.assertEqual(casebook['subtitle'], [('Fall 2004, Ms. Turner’s Science class', F())])
+		self.assertEqual(casebook['paras'][1], [('Theory:', F('b')), (' He knew.', F())])
+		self.assertEqual([(s['name'], s['level'], len(s['paras'])) for s in suspects['suspects']], [
+			([('Edwin Albright', F())], 4, 1), ([('Sarah & “Co.”', F())], 3, 2)])
 		self.assertEqual((email['from'], email['to'], len(email['paras'])), ([('ALICE', F())], [('BOB', F())], 2))
 		self.assertEqual([note['id'] for note in notes['notes']], FOOTNOTE_IDS)
-		self.assertEqual([len(note['paras']) for note in notes['notes']], [1, 1, 2, 1])
+		self.assertEqual([len(note['paras']) for note in notes['notes']], [1, 1, 2, 1, 1])
 
 	def test_footnotes_are_numbered_by_their_markers(self):
 		blocks = bookdoc.parse_html(SAMPLE)
-		self.assertEqual(bookdoc.footnote_numbers(blocks), {'k3x': 1, 'c5': 2, 'q7': 3, 'zz9': 4})
+		self.assertEqual(bookdoc.footnote_numbers(blocks), {'k3x': 1, 'c5': 2, 'q7': 3, 'zz9': 4, 'cb1': 5})
 		# the numbers in a file are only for reading it: wrong ones are put right on writing
 		muddled = SAMPLE.replace('">1</a>', '">7</a>').replace('">3</a>', '">1</a>')
 		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(muddled)), BLOCKS)
+
+	def test_a_suspects_level_is_one_to_five(self):
+		for given, read in (('4', 4), (' 5 ', 5), ('0', 1), ('6', 1), ('four', 1), (None, 1)):
+			level = '' if given is None else f' data-level="{given}"'
+			html = f'<div class="suspects"><div class="suspect"{level}><div class="suspect-name">A</div><p></p></div></div>'
+			with self.subTest(given=given):
+				self.assertEqual(bookdoc.parse_html(html)[0]['suspects'][0]['level'], read)
+
+	def test_a_journal_without_a_title_is_written_with_an_empty_one(self):
+		# (so the editor always has the lines to type into)
+		html = bookdoc.blocks_to_html([{'type': 'casebook', 'paras': [[('x', F())]]}])
+		self.assertEqual(html, '<div class="casebook">\n<div class="box-title"></div>\n<div class="box-subtitle"></div>\n<p>x</p>\n</div>\n')
 
 
 class SavedFile(unittest.TestCase):
@@ -73,10 +90,12 @@ class SavedFile(unittest.TestCase):
 	def test_what_the_editor_sends_is_written_the_files_way(self):
 		sent = (
 			'<p><em><strong>both</strong></em>&nbsp;and <b>bold</b></p>'
-			'<div class="email"><div class="email-from">Bob  Smith</div><div class="email-to"></div><p></p></div>')
+			'<div class="email"><div class="email-from">Bob  Smith</div><div class="email-to"></div><p></p></div>'
+			'<div class="journal"><div class="box-title"></div><div class="box-subtitle">Monday</div><p>x</p></div>')
 		self.assertEqual(bookdoc.blocks_to_xml(bookdoc.parse_html(sent)), (
 			'<p><b><i>both</i></b>&#160;and <b>bold</b></p>\n'
-			'<email>\n\t<from>Bob  Smith</from>\n\t<to></to>\n\t<p></p>\n</email>\n'))
+			'<message from="Bob  Smith" to="">\n\t<p></p>\n</message>\n'
+			'<journal>\n\t<subtitle>Monday</subtitle>\n\t<p>x</p>\n</journal>\n'))
 
 	def test_what_the_format_cant_hold_is_refused_not_lost(self):
 		for sent, named in (
@@ -101,19 +120,19 @@ class SavedFile(unittest.TestCase):
 		self.assertEqual(self.save(re.sub(r'>\n(?=<)', '>', SAMPLE)), self.saved)
 
 	def test_a_file_of_its_own_with_no_colors_in_it(self):
-		self.assertTrue(self.saved.startswith('<?xml version="1.0" encoding="utf-8"?>\n<document format="3">\n'))
+		self.assertTrue(self.saved.startswith('<?xml version="1.0" encoding="utf-8"?>\n<document format="4">\n'))
 		self.assertTrue(self.saved.endswith('</footnotes>\n</document>\n'))
 		self.assertNotIn('#b3261e', self.saved)  # its colors are in senders.txt beside it
 
 	def test_empty_document_is_one_empty_paragraph(self):
-		self.assertEqual(self.save(''), '<?xml version="1.0" encoding="utf-8"?>\n<document format="3">\n<p></p>\n</document>\n')
+		self.assertEqual(self.save(''), '<?xml version="1.0" encoding="utf-8"?>\n<document format="4">\n<p></p>\n</document>\n')
 
 
 class XmlFile(unittest.TestCase):
 	"""Reading the saved XML: strictly, since it may be edited by hand."""
 
 	def doc(self, body):
-		return f'<?xml version="1.0" encoding="utf-8"?>\n<document format="3">\n{body}</document>\n'
+		return f'<?xml version="1.0" encoding="utf-8"?>\n<document format="4">\n{body}</document>\n'
 
 	def refused(self, body):
 		with self.assertRaises(bookdoc.UnknownContent) as refused:
@@ -122,7 +141,13 @@ class XmlFile(unittest.TestCase):
 
 	def test_what_the_format_cant_hold_is_named_with_its_line(self):
 		for body, named in (
-				('<p>One.</p>\n<suspectlist>\n\t<suspect name="Edwin" level="4"><p>x</p></suspect>\n</suspectlist>\n', '<suspectlist> (line 4)'),
+				('<p>One.</p>\n<gizmo>\n\t<p>x</p>\n</gizmo>\n', '<gizmo> (line 4)'),
+				('<suspectlist>\n\t<suspect name="Edwin" level="6"><p>x</p></suspect>\n</suspectlist>\n',
+				 'level="6" (a level is a whole number, 1 to 5) (line 4)'),
+				('<suspectlist>\n\t<p>x</p>\n</suspectlist>\n', '<p> in <suspectlist> (line 4)'),
+				('<suspectlist>\n\t<suspect level="2"><name>Ed</name></suspect>\n</suspectlist>\n', '<name> in <suspect> (line 4)'),
+				('<casebook>\n\t<heading>x</heading>\n</casebook>\n', '<heading> in <casebook> (line 4)'),
+				('<message from="A" cc="B">\n\t<p>x</p>\n</message>\n', 'cc="…" on <message> (line 3)'),
 				('<p>Kept <u>underlined</u>.</p>\n', '<u> in <p> (line 3)'),
 				('<p class="x">Kept.</p>\n', 'class="…" on <p> (line 3)'),
 				('<journal>\n\tLoose words\n</journal>\n', '“Loose words” (line 3)'),
@@ -136,8 +161,12 @@ class XmlFile(unittest.TestCase):
 				self.assertIn(named, self.refused(body))
 
 	def test_without_strict_the_rest_is_read(self):
-		blocks = bookdoc.parse_xml(self.doc('<p>Kept <u>underlined</u>.</p>\n<suspectlist/>\n<dinkus/>\n'))
-		self.assertEqual(blocks, [{'type': 'body', 'runs': [('Kept underlined.', F())]}, {'type': 'dinkus'}])
+		blocks = bookdoc.parse_xml(self.doc(
+			'<p>Kept <u>underlined</u>.</p>\n<gizmo/>\n<dinkus/>\n'
+			'<suspectlist><suspect name="Ed" level="many"><p>x</p></suspect></suspectlist>\n'))
+		self.assertEqual(blocks, [
+			{'type': 'body', 'runs': [('Kept underlined.', F())]}, {'type': 'dinkus'},
+			{'type': 'suspects', 'suspects': [{'name': [('Ed', F())], 'level': 1, 'paras': [[('x', F())]]}]}])
 
 	def test_a_file_that_isnt_well_formed_cant_be_read_at_all(self):
 		for text, said in (
@@ -162,10 +191,23 @@ class XmlFile(unittest.TestCase):
 		self.assertEqual(bookdoc.parse_xml(written), [{'type': 'body', 'runs': [('abcd', F())]}])
 
 	def test_spacing_between_the_parts_of_a_box_doesnt_count(self):
-		loose = self.doc('<email><from>ALICE</from>   <to>BOB</to>\n\n\t\t<p>Hi.</p></email>\n')
-		tidy = self.doc('<email>\n\t<from>ALICE</from>\n\t<to>BOB</to>\n\t<p>Hi.</p>\n</email>\n')
+		loose = self.doc('<message from="ALICE" to="BOB">\n\n\t\t<p>Hi.</p></message>\n<suspectlist> <suspect name="Ed" level="2">  <p>x</p></suspect> </suspectlist>\n')
+		tidy = self.doc(
+			'<message from="ALICE" to="BOB">\n\t<p>Hi.</p>\n</message>\n'
+			'<suspectlist>\n\t<suspect name="Ed" level="2">\n\t\t<p>x</p>\n\t</suspect>\n</suspectlist>\n')
 		self.assertEqual(bookdoc.parse_xml(loose, strict=True), bookdoc.parse_xml(tidy, strict=True))
 		self.assertEqual(bookdoc.document_xml(bookdoc.parse_xml(loose)), tidy)
+
+	def test_a_message_as_format_3_had_it_is_read_and_written_the_new_way(self):
+		old = self.doc('<email>\n\t<from>ALICE <i>(work)</i></from>\n\t<to>BOB</to>\n\t<p>Hi.</p>\n</email>\n')
+		new = self.doc('<message from="ALICE (work)" to="BOB">\n\t<p>Hi.</p>\n</message>\n')
+		self.assertEqual(bookdoc.document_xml(bookdoc.parse_xml(old, strict=True)), new)
+
+	def test_a_journal_without_a_title_has_none_in_the_file(self):
+		blocks = [{'type': 'journal', 'title': [('Day ', F()), ('one', F('i'))], 'subtitle': [], 'paras': [[('x', F())]]}]
+		written = bookdoc.blocks_to_xml(blocks)
+		self.assertEqual(written, '<journal>\n\t<title>Day <i>one</i></title>\n\t<p>x</p>\n</journal>\n')
+		self.assertEqual(bookdoc.parse_xml(self.doc(written), strict=True), blocks)
 
 	def test_a_row_of_one_picture_is_just_a_picture(self):
 		self.assertEqual(bookdoc.parse_xml(self.doc('<figurerow>\n\t<figure src="images/x.png" width="2.5in"/>\n</figurerow>\n')), [

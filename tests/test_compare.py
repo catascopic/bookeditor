@@ -28,9 +28,15 @@ class Paragraphs(unittest.TestCase):
 		listed = paragraphs(bookdoc.parse_html(SAMPLE))
 		self.assertEqual([label for label, _ in listed], [
 			'Chapter', 'Section', '', '', '', '', '', 'Code', 'Picture', 'Picture', 'Picture', 'Picture',
-			'Journal', 'Journal', 'Email', 'Email', 'Email', '', 'Footnote', 'Footnote', 'Footnote', 'Footnote', 'Footnote'])
+			'Journal', 'Journal', 'Message', 'Message', 'Message', 'Casebook', 'Casebook', 'Casebook', 'Casebook',
+			'Suspect', 'Suspect', 'Suspect', 'Suspect', 'Suspect', '',
+			'Footnote', 'Footnote', 'Footnote', 'Footnote', 'Footnote', 'Footnote'])
 		self.assertIn(('', 'Plain text, bold, italic, both and inline code.[1]'), listed)  # formatting left out
-		self.assertIn(('Email', 'From: ALICE   To: BOB'), listed)
+		self.assertIn(('Message', 'From: ALICE   To: BOB'), listed)
+		self.assertIn(('Casebook', '1. The Jimmy Buffett Incident'), listed)
+		self.assertIn(('Casebook', 'Background: Clay hums.[5]'), listed)
+		self.assertIn(('Suspect', 'Sarah & “Co.” ★★★'), listed)
+		self.assertIn(('Suspect', 'Probably knows the truth.'), listed)
 		self.assertIn(('Picture', 'wide.png: A wide picture, three inches across.[3]'), listed)
 		self.assertIn(('Code', 'for (i = 0; i < 10; i++) {\n\tprint("a \\\\ b & {c}")[2]\n}'), listed)
 		self.assertIn(('Footnote', '3. A note of two paragraphs, with italics.'), listed)

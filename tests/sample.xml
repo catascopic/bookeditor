@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<document format="3">
+<document format="4">
 <chapter>The Sample Chapter</chapter>
 <section>A section with <i>upright</i> words</section>
 <p>Plain text, <b>bold</b>, <i>italic</i>, <b><i>both</i></b> and <code>inline code</code>.<footnote id="k3x"/></p>
@@ -20,17 +20,31 @@
 	<p>Day one. Nothing <i>much</i> happened.</p>
 	<p>Day two. Less.</p>
 </journal>
-<email>
-	<from>ALICE</from>
-	<to>BOB</to>
+<message from="ALICE" to="BOB">
 	<p>Bob, see the note.<footnote id="zz9"/></p>
 	<p>— Alice</p>
-</email>
+</message>
+<casebook>
+	<title>1. The <i>Jimmy Buffett</i> Incident</title>
+	<subtitle>Fall 2004, Ms. Turner’s Science class</subtitle>
+	<p><b>Background:</b> Clay hums.<footnote id="cb1"/></p>
+	<p><b>Theory:</b> He knew.</p>
+</casebook>
+<suspectlist>
+	<suspect name="Edwin Albright" level="4">
+		<p>Strong, empirical evidence.</p>
+	</suspect>
+	<suspect name="Sarah &amp; “Co.”" level="3">
+		<p>Circumstantial evidence.</p>
+		<p>Probably knows the <i>truth</i>.</p>
+	</suspect>
+</suspectlist>
 <p>The last paragraph.</p>
 <footnotes>
 	<note id="k3x"><p>A note of one paragraph.</p></note>
 	<note id="c5"><p>A note on code.</p></note>
 	<note id="q7"><p>A note of two paragraphs, with <i>italics</i>.</p><p>The second paragraph.</p></note>
 	<note id="zz9"><p>A note on an email.</p></note>
+	<note id="cb1"><p>A note on a casebook.</p></note>
 </footnotes>
 </document>

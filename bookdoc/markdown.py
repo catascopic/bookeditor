@@ -9,11 +9,17 @@ anything that renders Markdown (CommonMark, with footnotes as GitHub and Pandoc 
 	```                             code block, in a fence longer than any run of backticks in it
 	![](images/x.png)\\              picture, its caption on the line below it (pictures side by
 	The caption.                    side come one after the other)
-	> Day one.                      journal: a quotation
-	> **From:** ALICE\\              email: a quotation, its From and To lines first
+	> **Title**\\                    journal or casebook: a quotation, its title and subtitle first
+	> *Subtitle*
+	>
+	> Day one.
+	- **Edwin Albright** ★★★★       suspect list: a list, each suspect's name and stars, then what
+	                                is said of them, indented under it
+	  Strong evidence.
+	> **From:** ALICE\\              message: a quotation, its From and To lines first
 	> **To:** BOB
 	>
-	> The email.
+	> The message.
 	Text.[^1]                       a footnote marker, numbered in the order the markers come
 	[^1]: The note.                 the notes, last; a note's later paragraphs indented
 	    Its second paragraph.
@@ -31,6 +37,7 @@ from .typography import space_quotes
 
 DELIMITERS = {'b': '**', 'i': '*'}
 DINKUS = '* * *'
+STAR = '★'
 
 # characters that would otherwise be read as Markdown, anywhere in a line
 _SPECIAL = re.compile(r'([\\`*_\[\]<])')
@@ -125,6 +132,18 @@ def _picture(figure, inline) -> str:
 	return f'![]({src})' + (f'\\\n{caption}' if caption else '')
 
 
+def _marked(runs, mark):
+	"""runs all given mark (but footnote markers)."""
+	return [(text, marks if 'fnref' in marks else marks | {mark}) for text, marks in runs]
+
+
+def _suspect(suspect, inline) -> str:
+	name = inline(_marked(suspect['name'], 'b'))
+	paragraphs = [_paragraph(inline(runs)) for runs in suspect['paras']]
+	item = '\n\n'.join([_paragraph(f'{name} {STAR * suspect["level"]}'.strip())] + [p for p in paragraphs if p])
+	return '- ' + item.replace('\n', '\n  ').replace('\n  \n', '\n\n')
+
+
 def to_markdown(blocks: list[dict]) -> str:
 	numbers = footnote_numbers(blocks)
 	notes = [note for block in blocks if block['type'] == 'footnotes' for note in block['notes']]
@@ -153,8 +172,12 @@ def to_markdown(blocks: list[dict]) -> str:
 			parts.append(_picture(block, inline))
 		elif kind == 'figures':
 			parts += [_picture(figure, inline) for figure in block['figures']]
-		elif kind == 'journal':
-			parts.append(_quotation(_paragraph(inline(runs)) for runs in block['paras']))
+		elif kind in ('journal', 'casebook'):
+			heads = [inline(_marked(block.get('title', []), 'b')), inline(_marked(block.get('subtitle', []), 'i'))]
+			parts.append(_quotation([_paragraph('\n'.join(head for head in heads if head.strip()))] + [
+				_paragraph(inline(runs)) for runs in block['paras']]))
+		elif kind == 'suspects':
+			parts.append('\n\n'.join(_suspect(suspect, inline) for suspect in block['suspects']))
 		elif kind == 'email':
 			heads = [f'**{label}:** {text}' for label, text in (('From', inline(block['from'])), ('To', inline(block['to']))) if text.strip()]
 			parts.append(_quotation([_paragraph('\n'.join(heads))] + [_paragraph(inline(runs)) for runs in block['paras']]))

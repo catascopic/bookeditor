@@ -43,6 +43,23 @@ Right
 >
 > — Alice
 
+> **1. The *Jimmy Buffett* Incident**\
+> *Fall 2004, Ms. Turner’s Science class*
+>
+> **Background:** Clay hums.[^5]
+>
+> **Theory:** He knew.
+
+- **Edwin Albright** ★★★★
+
+  Strong, empirical evidence.
+
+- **Sarah & “Co.”** ★★★
+
+  Circumstantial evidence.
+
+  Probably knows the *truth*.
+
 The last paragraph.
 
 [^1]: A note of one paragraph.
@@ -54,3 +71,5 @@ The last paragraph.
     The second paragraph.
 
 [^4]: A note on an email.
+
+[^5]: A note on a casebook.

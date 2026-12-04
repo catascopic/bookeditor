@@ -12,7 +12,7 @@ all), each tag and each &entity; a piece of its own as a word is: a word made it
 
 compare(old_blocks, new_blocks) gives a list of rows, in the order of the newer one:
 
-	{'kind': 'same' | 'changed' | 'added' | 'removed', 'label': 'Chapter' | 'Email' | …,
+	{'kind': 'same' | 'changed' | 'added' | 'removed', 'label': 'Chapter' | 'Message' | …,
 	 'parts': [{'op': 'same' | 'ins' | 'del', 'text': …}, …]}
 """
 import re
@@ -37,11 +37,17 @@ def paragraphs(blocks) -> list[tuple[str, str]]:
 			out.append(({'chapter': 'Chapter', 'section': 'Section', 'body': '', 'code': 'Code'}[kind], text(block['runs'])))
 		elif kind == 'dinkus':
 			out.append(('', '* * *'))
-		elif kind == 'journal':
-			out += [('Journal', text(runs)) for runs in block['paras']]
+		elif kind in ('journal', 'casebook'):
+			label = kind.capitalize()
+			out += [(label, text(block[part])) for part in ('title', 'subtitle') if block.get(part)]
+			out += [(label, text(runs)) for runs in block['paras']]
+		elif kind == 'suspects':
+			for suspect in block['suspects']:
+				out.append(('Suspect', f"{_plain(suspect['name'])} {'★' * suspect['level']}"))
+				out += [('Suspect', text(runs)) for runs in suspect['paras']]
 		elif kind == 'email':
-			out.append(('Email', f"From: {_plain(block['from'])}   To: {_plain(block['to'])}"))
-			out += [('Email', text(runs)) for runs in block['paras']]
+			out.append(('Message', f"From: {_plain(block['from'])}   To: {_plain(block['to'])}"))
+			out += [('Message', text(runs)) for runs in block['paras']]
 		elif kind in ('figure', 'figures'):
 			for figure in block['figures'] if kind == 'figures' else [block]:
 				name = (figure.get('src') or '').rsplit('/', 1)[-1]
