@@ -95,6 +95,12 @@ class Documents(ServerTest):
 				self.assertEqual(self.save(self.new_id(), name=bad_name).status_code, 400)
 		self.assertEqual(documents.list_documents(self.folder), [])
 
+	def test_entry_styles_are_journal_and_those_like_it(self):
+		styles = self.client.get('/api/entry-styles').get_json()['styles']
+		self.assertEqual(styles[0], 'journal')
+		self.assertIn('casebook', styles)
+		self.assertNotIn('message', styles)
+
 	def test_missing_document(self):
 		self.assertEqual(self.client.get('/api/doc/0123abcd').status_code, 404)
 		self.assertEqual(self.save('0123abcd').status_code, 404)  # not new, and not there

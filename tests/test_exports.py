@@ -264,6 +264,17 @@ class Docx(unittest.TestCase):
 		self.assertEqual(len(stars), 1)
 		self.assertEqual(next(stars[0].iter(f'{W}rFonts')).get(f'{W}ascii'), 'Segoe UI Symbol')
 
+	def test_suspects_on_a_background_if_they_have_one(self):
+		shaded = styles()
+		shaded['blocks']['suspects']['background'] = '#d9e7f5'
+		self.assertIn('background: #d9e7f5;', next(line for line in bookdoc.to_css(shaded).splitlines() if 'div.suspects {' in line))
+		self.assertNotIn('background', next(line for line in bookdoc.to_css(styles()).splitlines() if 'div.suspects {' in line))
+		suspects = '<div class="suspects"><div class="suspect" data-level="2"><div class="suspect-name">Edwin</div><p>Strong.</p></div></div>'
+		with zipfile.ZipFile(io.BytesIO(bookdoc.html_to_docx(suspects, styles=shaded))) as docx:
+			document = ET.fromstring(docx.read('word/document.xml'))
+		fills = [shading.get(f'{W}fill') for shading in document.iter(f'{W}shd')]
+		self.assertEqual(fills.count('D9E7F5'), 2)  # the name and the paragraph
+
 	def test_t_junction_hyphen_does_not_break(self):
 		self.assertGreaterEqual(len(list(self.document.iter(f'{W}noBreakHyphen'))), 2)  # T-junction, X-ray
 

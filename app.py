@@ -157,6 +157,12 @@ def styles_css():
 	return Response(bookdoc.to_css(), mimetype='text/css')
 
 
+@app.get('/api/entry-styles')
+def entry_styles():
+	# the styles a journal entry can take (journal, casebook, ...), read fresh like styles.css
+	return jsonify(styles=bookdoc.journal_styles(bookdoc.load_styles()))
+
+
 @app.get('/static/<path:name>')
 def static_file(name):
 	return send_from_directory(STATIC, name)

@@ -193,6 +193,18 @@ async function run() {
 		cursor('Later that week', 0); key('Backspace'); await wait(50)
 		r.backspaceSubheader = entries()[1]
 		undoAll()
+		// the toolbar's Entry buttons, while the cursor is in an entry, set its style
+		const entryTools = () => [$('entry-tools').hidden,
+			[...$('entry-tools').querySelectorAll('[data-entry-style]')].map(button => button.textContent + (button.classList.contains('active') ? '*' : ''))]
+		cursor('The last paragraph', 0); await wait(50)
+		r.entryToolsOutside = $('entry-tools').hidden
+		cursor('Day one', 2); await wait(50)
+		r.entryTools = entryTools()
+		document.querySelector('#entry-tools [data-entry-style=casebook]').click(); await wait(50)
+		r.toCasebook = [entries()[0], entryTools()[1], $('status-block').textContent, ed().getHTML().includes('<div class="journal" data-style="casebook"><p>Day one')]
+		document.querySelector('#entry-tools [data-entry-style=journal]').click(); await wait(50)
+		r.backToJournal = [entries()[0], ed().getHTML().includes('<div class="journal"><p>Day one')]
+		undoAll()
 		// an empty entry goes with Backspace
 		cursor('The last paragraph', 0); insert('journal'); await wait(50)
 		r.journal = [top(), at()]

@@ -392,7 +392,7 @@ body.comparing main > .page, body.comparing #version-banner { display: none; }
 #compare-page .nothing { color: var(--muted); }
 
 /* an earlier version is only for reading: the tools that change text are set aside */
-body.viewing-version #blocks, body.viewing-version #marks, body.viewing-version #picture-tools { opacity: 0.4; pointer-events: none; }
+body.viewing-version #blocks, body.viewing-version #marks, body.viewing-version #picture-tools, body.viewing-version #entry-tools { opacity: 0.4; pointer-events: none; }
 
 /* ---- senders dialog ---- */
 

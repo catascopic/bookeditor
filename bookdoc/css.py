@@ -85,8 +85,9 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	rules.append(f"{root} pre {{ {_css_text(b['code'])}{_css_shaded(b['code'])}}}")
 	# a suspect list: each name bold, with its stars (in the editor, stars to click: see boxes.js)
 	s = b['suspects']
-	rules.append(
-		f"{root} div.suspects {{ {_css_text(s)}{_css_box(s)}text-indent: 0; padding-right: {s.get('right_indent_in', 0)}in; }}")
+	# (on a background of its own, if it has one, as a journal entry is)
+	box = _css_shaded(s) if s.get('background') else f"{_css_box(s)}text-indent: 0; padding-right: {s.get('right_indent_in', 0)}in; "
+	rules.append(f"{root} div.suspects {{ {_css_text(s)}{box}}}")
 	rules.append(f"{root} div.suspect + div.suspect {{ margin-top: {s.get('suspect_spacing', 0)}pt; }}")
 	rules.append(f"{root} div.suspect > .suspect-name {{ font-weight: {'bold' if s.get('name_bold', True) else 'normal'}; margin-bottom: {s.get('name_gap', 0)}pt; }}")
 	rules.append(f"{root} div.suspect > p + p {{ margin-top: {s.get('para_spacing', 0)}pt; }}")

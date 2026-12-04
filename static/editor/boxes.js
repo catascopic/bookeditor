@@ -2,7 +2,7 @@ import { Extension, Node, mergeAttributes } from '@tiptap/core'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { $, editor, newBlockRange, say } from './common.js'
+import { $, api, editor, newBlockRange, say } from './common.js'
 import { inFootnote } from './footnotes.js'
 
 // Messages, journal and casebook entries, suspect lists and code blocks: boxes in the text (see
@@ -446,6 +446,58 @@ export const BoxEdges = Extension.create({
 		}
 	},
 })
+
+// ---------------------------------------------------------------- an entry's style
+//
+// While the cursor is in a journal entry, the toolbar's Entry group has a button for each style
+// an entry can take: journal's own, and each style in styles.json that is like it (casebook).
+// A click gives the entry that style.
+
+export async function loadEntryStyles() {
+	let styles = ['journal', 'casebook']
+	try {
+		styles = (await (await api('GET', '/api/entry-styles')).json()).styles
+	} catch {} // (the two the editor comes with, then)
+	$('entry-tools').append(...styles.map(name => {
+		const button = Object.assign(document.createElement('button'), {
+			type: 'button', textContent: name[0].toUpperCase() + name.slice(1).replace(/[_-]/g, ' '),
+			title: name === 'journal' ? 'A plain journal entry' : `This entry in the ${name} style (styles.json)`,
+		})
+		button.dataset.entryStyle = name
+		button.addEventListener('click', () => setEntryStyle(name))
+		return button
+	}))
+}
+
+// the entry the cursor is in: { pos, node }, or null
+function entryHere() {
+	const { $from } = editor.state.selection
+	for (let depth = $from.depth; depth > 0; depth--) {
+		if ($from.node(depth).type.name === 'journal') return { pos: $from.before(depth), node: $from.node(depth) }
+	}
+	return null
+}
+
+function setEntryStyle(name) {
+	const entry = entryHere()
+	if (!entry) return false
+	const style = name === 'journal' ? null : name
+	if (entry.node.attrs.style === style) return true
+	return editor.chain().focus().command(({ tr }) => {
+		tr.setNodeAttribute(entry.pos, 'style', style)
+		return true
+	}).run()
+}
+
+export function refreshEntryTools() {
+	const entry = entryHere()
+	$('entry-tools').hidden = !entry
+	if (!entry) return
+	const current = entry.node.attrs.style || 'journal'
+	for (const button of $('entry-tools').querySelectorAll('[data-entry-style]')) {
+		button.classList.toggle('active', button.dataset.entryStyle === current)
+	}
+}
 
 // ---------------------------------------------------------------- the Insert menu
 //

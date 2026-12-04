@@ -133,7 +133,7 @@ class _Builder:
 			self.add(style, self.runs(block['runs'], style), before, after)
 
 	def shading(self, style):
-		"""A box on its own background (journal entries, code), made as for messages: a hairline border in
+		"""A box on its own background (journal entries, code, suspect lists), made as for messages: a hairline border in
 		the background's color round every paragraph, the box's padding as the gap, and the
 		paragraph shaded."""
 		if not style.get('background'):
@@ -177,7 +177,9 @@ class _Builder:
 
 	def suspects(self, block, style):
 		"""A suspect list: each suspect's name, with their stars after it, and what is said of them.
-		Each suspect is kept together on a page, if it fits."""
+		Each suspect is kept together on a page, if it fits. With a background, the list is a box
+		on it, as a journal entry is."""
+		shade = self.shading(style)
 		name_style = {**style, 'bold': style.get('name_bold', True)}
 		symbol = style.get('symbol_font') or style['font']
 		suspects = block['suspects']
@@ -188,10 +190,12 @@ class _Builder:
 			self.add(
 				name_style, self.runs(suspect['name'], name_style) + stars,
 				style.get('space_before') if s == 0 else style.get('suspect_spacing'),
-				style.get('name_gap', 0) if paras else end, keep_next=bool(paras), keep_lines=True)
+				style.get('name_gap', 0) if paras else end, keep_next=bool(paras), keep_lines=True, **shade)
 			for i, runs in enumerate(paras):
 				last = i == len(paras) - 1
-				self.add(style, self.runs(runs, style), 0, end if last else style.get('para_spacing'), keep_next=not last, keep_lines=True)
+				self.add(
+					style, self.runs(runs, style), 0, end if last else style.get('para_spacing'),
+					keep_next=not last, keep_lines=True, **shade)
 
 	def message(self, block, style):
 		"""A box in the sender's color, with From and To on a band of that color across the top.

@@ -1,7 +1,7 @@
 import { $, editor } from './common.js'
 import { canAddFootnote, inFootnote } from './footnotes.js'
 import { STYLES, canStyle } from './styles.js'
-import { INSERTS } from './boxes.js'
+import { INSERTS, refreshEntryTools } from './boxes.js'
 import { refreshPictureTools } from './pictures.js'
 
 // The toolbar and status bar, kept in step with where the cursor is (after every change).
@@ -40,6 +40,7 @@ export function refreshToolbar() {
 		button.disabled = !(mark !== 'code' && editor.isActive('code')) && !editor.can().toggleMark(mark)
 	}
 	refreshPictureTools()
+	refreshEntryTools()
 	$('footnote').disabled = !canAddFootnote()
 	$('style-button').disabled = !canStyle()
 	$('status-block').textContent = current

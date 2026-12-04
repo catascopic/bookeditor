@@ -3,7 +3,7 @@ import { changeCase, showSmartQuotes, toggleSmartQuotes, toggleSpellcheck } from
 import { addFootnote } from './footnotes.js'
 import { showImportReport } from './problems.js'
 import { applyMark, applyStyle } from './styles.js'
-import { insert } from './boxes.js'
+import { insert, loadEntryStyles } from './boxes.js'
 import { NEW_SENDER_COLORS, applyImport, getSenders, openSenders, saveSenders, senderRow, showImportChoices } from './senders.js'
 import { addPicture, addPicturesSideBySide, pictureFullWidth, pictureOwnSize, pictureSameHeight } from './pictures.js'
 import { AUTOSAVE, commitName, currentName, exportAs, importRtf, listFiles, newFile, openFile, printDocument, save, saveOnClosing, savePageHidden, saveVersion, setDirty, showOpenDialog, showStatus, showVersionDialog, leaveVersion, restoreVersion, viewing } from './documents.js'
@@ -229,6 +229,7 @@ window.addEventListener('beforeunload', event => {
 })
 
 applyZoom(recall('zoom') || 1)
+await loadEntryStyles()
 // the document the address names (and the version or comparison it names, if any), or else the
 // one open last time, or the first
 const address = new URLSearchParams(location.search)

@@ -175,6 +175,27 @@
 		],
 		"backspaceCasebookStart": "casebook: heading1 heading2 paragraph heading2 paragraph",
 		"backspaceSubheader": "casebook: heading1 heading2 paragraph paragraph",
+		"entryToolsOutside": true,
+		"entryTools": [
+			false,
+			[
+				"Journal*",
+				"Casebook"
+			]
+		],
+		"toCasebook": [
+			"casebook: paragraph paragraph",
+			[
+				"Journal",
+				"Casebook*"
+			],
+			"Casebook entry · Body",
+			true
+		],
+		"backToJournal": [
+			"journal: paragraph paragraph",
+			true
+		],
 		"journal": [
 			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal message journal suspectList paragraph journal footnotes",
 			"paragraph"

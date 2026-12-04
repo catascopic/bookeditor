@@ -16,7 +16,7 @@
 
 Everything used from outside is here, so `import bookdoc` is all that is needed.
 """
-from .styles import SENDERS_FILE, clean_senders, column_width, load_senders, load_styles, sender_key, text_color_on
+from .styles import SENDERS_FILE, clean_senders, column_width, journal_styles, load_senders, load_styles, sender_key, text_color_on
 from .typography import plain_edge_spaces, space_quotes
 from .pictures import image_info, load_picture, picture_width, row_widths, store_image
 from .format import (

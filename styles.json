@@ -46,7 +46,7 @@
 			"like": "journal", "background": "#e3d2ab"
 		},
 		"suspects": {
-			"_comment": "A suspect list: each suspect's name (bold if name_bold) with their level after it, as that many stars (star, in symbol_font), then what is said of them. name_gap is the space under a name, para_spacing between paragraphs, suspect_spacing between suspects.",
+			"_comment": "A suspect list: each suspect's name (bold if name_bold) with their level after it, as that many stars (star, in symbol_font), then what is said of them. Like a journal entry, it can have a background (and color, box_padding) to sit on a box of its own. name_gap is the space under a name, para_spacing between paragraphs, suspect_spacing between suspects.",
 			"font": "Source Serif 4", "size": 10, "indent_in": 0.5, "right_indent_in": 0.5,
 			"space_before": 10, "space_after": 10, "suspect_spacing": 10, "name_gap": 2, "para_spacing": 4,
 			"name_bold": true, "star": "★", "symbol_font": "Segoe UI Symbol"
