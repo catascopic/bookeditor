@@ -32,8 +32,10 @@
 		<div class="menu">
 			<button class="menu-button" aria-haspopup="true" aria-expanded="false">Insert</button>
 			<div class="menu-list" role="menu" hidden>
-				<button role="menuitem" data-block="email" title="With body paragraphs selected, they go inside it">Email<kbd>Ctrl+Shift+E</kbd></button>
-				<button role="menuitem" data-block="journal" title="With body paragraphs selected, they go inside it">Journal entry<kbd>Ctrl+Shift+J</kbd></button>
+				<button role="menuitem" data-block="email" title="An email, a chat, a post: from and to, then its text. With body paragraphs selected, they go inside it.">Message<kbd>Ctrl+Shift+E</kbd></button>
+				<button role="menuitem" data-block="journal" title="A title and subtitle if it has them, then its text. With body paragraphs selected, they go inside it.">Journal entry<kbd>Ctrl+Shift+J</kbd></button>
+				<button role="menuitem" data-block="casebook" title="As a journal entry, on a darker page. With body paragraphs selected, they go inside it.">Casebook entry</button>
+				<button role="menuitem" data-block="suspects" title="Each suspect's name, stars (click to set them, one to five) and what's known. In a list, adds a suspect below. With body paragraphs selected, they go inside the first.">Suspect list</button>
 				<button role="menuitem" data-block="code" title="With body paragraphs selected, their text goes inside it">Code block<kbd>Ctrl+Shift+C</kbd></button>
 				<hr>
 				<button role="menuitem" data-block="figure" title="A picture with a caption (PNG or JPEG). You can also paste or drop one into the text.">Picture…<kbd>Ctrl+Shift+P</kbd></button>
@@ -55,7 +57,7 @@
 			<div class="menu-list" role="menu" hidden>
 				<button role="menuitem" id="find-replace" title="Find text in the document and change it. (Ctrl+F, the browser's own, also finds.)">Find and replace…<kbd>Ctrl+H</kbd></button>
 				<hr>
-				<button role="menuitem" id="senders" title="Set the color used for each email sender">Email senders…</button>
+				<button role="menuitem" id="senders" title="Set the color used for each message's sender">Message senders…</button>
 				<button role="menuitem" id="check-characters" title="Find odd spaces, invisible characters, garbled text and look-alike letters, and fix them">Check characters…</button>
 				<button role="menuitemcheckbox" aria-checked="true" id="smart-quotes-item" title="Typed quotes become curly ones">Smart quotes<kbd>Ctrl+Shift+"</kbd></button>
 				<button role="menuitemcheckbox" aria-checked="true" id="spellcheck-item" title="Underline words the browser's dictionary doesn't know">Spellcheck</button>
@@ -143,7 +145,7 @@
 		</section>
 		<section id="problems-unknown" hidden>
 			<h2>Needs a style <span id="problems-count"></span></h2>
-			<p class="hint">These paragraphs didn't match any of the book's styles and came in as body text. Click one to go to it, then pick its style. If it belongs in an email, journal entry or code block, select it and insert one. Or dismiss it if body is right.</p>
+			<p class="hint">These paragraphs didn't match any of the book's styles and came in as body text. Click one to go to it, then pick its style. If it belongs in a message, journal entry or code block, select it and insert one. Or dismiss it if body is right.</p>
 			<ol id="problem-list"></ol>
 		</section>
 		<section id="import-report" hidden>
@@ -181,8 +183,8 @@
 </dialog>
 <dialog id="senders-dialog">
 	<form method="dialog">
-		<h2>Email senders</h2>
-		<p class="hint">An email takes the color of the sender named in its From line. Capitals don't matter. These colors belong to this document: to match another document, import its colors below.</p>
+		<h2>Message senders</h2>
+		<p class="hint">A message takes the color of the sender named in its From line. Capitals don't matter. These colors belong to this document: to match another document, import its colors below.</p>
 		<div id="sender-rows"></div>
 		<button type="button" id="sender-add">Add sender</button>
 		<div class="sender-import">

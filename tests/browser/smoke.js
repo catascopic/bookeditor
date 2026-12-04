@@ -97,7 +97,7 @@ async function run() {
 	})
 	await step('boxes', async () => {
 		const r = {}
-		for (const kind of ['email', 'journal', 'code', 'dinkus']) {
+		for (const kind of ['email', 'journal', 'casebook', 'suspects', 'code', 'dinkus']) {
 			cursor('The last paragraph', 0)
 			insert(kind); await wait(50)
 			r[kind] = [top(), ed().state.selection.$from.parent.type.name, $('status-block').textContent]
@@ -119,10 +119,10 @@ async function run() {
 	await step('boxEdges', async () => {
 		const r = {}
 		cursor('The last paragraph', 0); key('Backspace'); await wait(50)
-		r.backspaceAfterEmail = [top(), ed().state.selection.$from.parent.type.name]
+		r.backspaceAfterBox = [top(), ed().state.selection.$from.parent.type.name]
 		undoAll()
 		cursor('Day one', 0); key('Backspace'); await wait(50)
-		r.backspaceJournalStart = [top(), ed().state.selection.$from.parent.textContent.slice(0, 10)]
+		r.backspaceJournalStart = [top(), ed().state.selection.$from.parent.type.name, ed().state.selection.$from.parent.textContent.slice(0, 10)]
 		undoAll()
 		cursor('Day two. Less.', 14); key('Delete'); await wait(50)
 		r.deleteJournalEnd = top()
@@ -133,6 +133,98 @@ async function run() {
 		r.enterFromTo = ed().state.selection.$from.parent.type.name
 		cursor('Bob, see the note', 0); key('Backspace'); await wait(50)
 		r.backspaceEmailBody = [top(), ed().state.selection.$from.parent.type.name]
+		undoAll()
+		return r
+	})
+	await step('entries', async () => {
+		const r = {}
+		const at = () => ed().state.selection.$from.parent.type.name
+		const journal = () => document.querySelector('.ProseMirror div.journal')
+		const shown = box => [...box.querySelectorAll('.box-title, .box-subtitle')].map(line => line.getBoundingClientRect().height > 0)
+		const titles = () => {
+			const found = []
+			ed().state.doc.descendants(n => { if (n.type.name === 'boxTitle' || n.type.name === 'boxSubtitle') found.push(n.textContent) })
+			return found
+		}
+		// an entry's empty title and subtitle show only while the cursor is in it
+		cursor('The last paragraph', 0); await wait(50)
+		r.emptyTitlesHidden = shown(journal())
+		cursor('Day one', 0); await wait(50)
+		r.emptyTitlesShownInside = [shown(journal()), [...journal().querySelectorAll('.is-empty')].map(line => line.dataset.placeholder)]
+		// a new casebook entry: the cursor in its title, then Enter through to its text
+		cursor('The last paragraph', 0); insert('casebook'); await wait(50)
+		r.casebook = [top(), at(), $('status-block').textContent, document.querySelector('[data-mark=bold]').disabled]
+		typeText('Case'); key('Enter'); await wait(50)
+		r.enterToSubtitle = at()
+		typeText('Sub'); key('Enter'); await wait(50)
+		r.enterToText = at()
+		key('Backspace'); await wait(50)
+		r.backspaceToSubtitle = [at(), ed().state.selection.$from.parent.textContent]
+		r.html = ed().getHTML().match(/<div class="casebook"><div class="box-title">Case<\/div>.*?<\/div><\/div>/)?.[0]
+		undoAll()
+		// in the sample's casebook entry
+		cursor('He knew', 0); await wait(50)
+		r.inCasebook = [
+			$('status-block').textContent, $('style-button').disabled,
+			['journal', 'casebook'].map(kind => document.querySelector(`[data-block=${kind}]`).classList.contains('active'))]
+		// Delete at the end of a title doesn't pull the subtitle up
+		cursor('Incident', 8); key('Delete'); await wait(50)
+		r.deleteTitleEnd = titles()
+		// an empty entry goes with Backspace
+		cursor('The last paragraph', 0); insert('journal'); await wait(50)
+		r.journal = [top(), at()]
+		key('Backspace'); await wait(50)
+		r.emptyJournalGoes = top()
+		undoAll()
+		return r
+	})
+	await step('suspects', async () => {
+		const r = {}
+		const at = () => ed().state.selection.$from.parent.type.name
+		const suspects = () => {
+			const found = []
+			ed().state.doc.descendants(n => { if (n.type.name === 'suspect') found.push(`${n.firstChild.textContent}: ${n.attrs.level}, ${n.childCount - 1}`) })
+			return found
+		}
+		const stars = () => [...document.querySelectorAll('.ProseMirror .suspect-stars')].map(s => s.querySelectorAll('.star.on').length)
+		r.stars = stars()
+		cursor('Strong, empirical', 0); await wait(50)
+		r.inList = [$('status-block').textContent, $('style-button').disabled, document.querySelector('[data-mark=bold]').disabled]
+		cursor('Edwin', 2); await wait(50)
+		r.inName = [at(), document.querySelector('[data-mark=bold]').disabled, $('footnote').disabled]
+		// a click on a star sets the level
+		const second = document.querySelector('.ProseMirror .suspect-stars').querySelectorAll('.star')[1]
+		second.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); await wait(50)
+		r.clickStar = [suspects(), stars(), ed().getHTML().includes('<div class="suspect" data-level="2">')]
+		undoAll()
+		// a new list: the cursor in the first suspect's name; Enter on through it, and on to the next suspect
+		cursor('The last paragraph', 0); insert('suspects'); await wait(50)
+		r.newList = [top(), at(), $('status-block').textContent, suspects(), document.querySelector('.suspect-prompt')?.textContent]
+		typeText('Ed'); key('Enter'); await wait(50)
+		r.enterToText = at()
+		typeText('Seen.'); key('Enter'); await wait(50)
+		r.enterNewParagraph = suspects()
+		key('Enter'); await wait(50)
+		r.enterNextSuspect = [suspects(), at()]
+		key('Enter'); key('Enter'); await wait(50) // past the empty name, then on the empty suspect's empty line
+		r.enterLeaves = [top(), suspects(), at()]
+		undoAll()
+		// in a list, Suspect list adds a suspect below the cursor's; Backspace takes an empty one away
+		cursor('Strong, empirical', 3); insert('suspects'); await wait(50)
+		r.addInList = [suspects(), at()]
+		key('Backspace'); await wait(50)
+		r.backspaceEmpty = [suspects(), ed().state.selection.$from.parent.textContent]
+		undoAll()
+		// Backspace at the start of a name goes back to the suspect before; Delete at a suspect's end does nothing
+		cursor('Sarah', 0); key('Backspace'); await wait(50)
+		r.backspaceName = [suspects(), ed().state.selection.$from.parent.textContent]
+		cursor('Strong, empirical evidence.', 27); key('Delete'); await wait(50)
+		r.deleteSuspectEnd = suspects()
+		undoAll()
+		// body paragraphs selected go into the new list's first suspect
+		ed().chain().focus().setTextSelection({ from: posOf('A line'), to: posOf('A paragraph the importer') + 5 }).run()
+		insert('suspects'); await wait(50)
+		r.wrap = [top(), suspects(), at()]
 		undoAll()
 		return r
 	})

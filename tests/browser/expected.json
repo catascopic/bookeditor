@@ -1,13 +1,14 @@
 {
 	"loaded": {
 		"file": "Sample · All changes saved",
-		"words": "120 words",
-		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"words": "156 words",
+		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 		"markers": [
 			"1",
 			"2",
 			"3",
-			"4"
+			"4",
+			"5"
 		],
 		"problems": "(1)",
 		"rowGrid": "minmax(0px, 2fr) minmax(0px, 0.5fr)",
@@ -17,12 +18,12 @@
 	},
 	"styles": {
 		"chapter": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email heading1 footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList heading1 footnotes",
 			"Chapter",
 			"Chapter header"
 		],
 		"body": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			"Body"
 		],
 		"inJournalButton": [
@@ -31,7 +32,7 @@
 			"Journal entry"
 		],
 		"inJournal": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			"Styles are for body text and headers. Text in a box stays there: cut and paste to move it out."
 		]
 	},
@@ -52,53 +53,209 @@
 	},
 	"boxes": {
 		"email": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph email footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph email footnotes",
 			"emailFrom",
-			"Email"
+			"Message"
 		],
 		"journal": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph journal footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph journal footnotes",
 			"paragraph",
 			"Journal entry"
 		],
+		"casebook": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph journal footnotes",
+			"boxTitle",
+			"Casebook entry"
+		],
+		"suspects": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph suspectList footnotes",
+			"suspectName",
+			"Suspect list"
+		],
 		"code": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph codeBlock footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph codeBlock footnotes",
 			"codeBlock",
 			"Code block"
 		],
 		"dinkus": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email horizontalRule paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList horizontalRule paragraph footnotes",
 			"paragraph",
 			"Body"
 		],
 		"wrapJournal": [
-			"heading1 heading2 paragraph paragraph journal horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph journal horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			""
 		],
 		"wrapCode": [
-			"heading1 heading2 paragraph paragraph codeBlock horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph codeBlock horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			"A linebroken in two.\nA paragraph the importer could not place."
 		],
 		"inBox": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email email journal suspectList paragraph footnotes",
 			"Styles are for body text and headers. Text in a box stays there: cut and paste to move it out."
 		]
 	},
 	"boxEdges": {
-		"backspaceAfterEmail": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"backspaceAfterBox": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			"paragraph"
 		],
 		"backspaceJournalStart": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
-			"Day one. N"
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
+			"boxSubtitle",
+			""
 		],
-		"deleteJournalEnd": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"deleteJournalEnd": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 		"arrowFromFrom": "emailTo",
 		"enterFromTo": "paragraph",
 		"backspaceEmailBody": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			"paragraph"
+		]
+	},
+	"entries": {
+		"emptyTitlesHidden": [
+			false,
+			false
+		],
+		"emptyTitlesShownInside": [
+			[
+				true,
+				true
+			],
+			[
+				"Title (optional)",
+				"Subtitle (optional)"
+			]
+		],
+		"casebook": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph journal footnotes",
+			"boxTitle",
+			"Casebook entry",
+			false
+		],
+		"enterToSubtitle": "boxSubtitle",
+		"enterToText": "paragraph",
+		"backspaceToSubtitle": [
+			"boxSubtitle",
+			"Sub"
+		],
+		"html": "<div class=\"casebook\"><div class=\"box-title\">Case</div><div class=\"box-subtitle\">Sub</div><p></p></div><div class=\"footnotes\"><div class=\"footnote\" id=\"fn-k3x\"><a class=\"fnback\" href=\"#fnref-k3x\">1</a><div class=\"footnote-text\"><p>A note of one paragraph.</p></div></div>",
+		"inCasebook": [
+			"Casebook entry",
+			true,
+			[
+				false,
+				true
+			]
+		],
+		"deleteTitleEnd": [
+			"",
+			"",
+			"1. The Jimmy Buffett Incident",
+			"Fall 2004, Ms. Turner’s Science class"
+		],
+		"journal": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph journal footnotes",
+			"paragraph"
+		],
+		"emptyJournalGoes": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph paragraph footnotes"
+	},
+	"suspects": {
+		"stars": [
+			4,
+			3
+		],
+		"inList": [
+			"Suspect list",
+			true,
+			false
+		],
+		"inName": [
+			"suspectName",
+			false,
+			true
+		],
+		"clickStar": [
+			[
+				"Edwin Albright: 2, 1",
+				"Sarah & “Co.”: 3, 2"
+			],
+			[
+				2,
+				3
+			],
+			true
+		],
+		"newList": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph suspectList footnotes",
+			"suspectName",
+			"Suspect list",
+			[
+				"Edwin Albright: 4, 1",
+				"Sarah & “Co.”: 3, 2",
+				": 1, 1"
+			],
+			"Name"
+		],
+		"enterToText": "paragraph",
+		"enterNewParagraph": [
+			"Edwin Albright: 4, 1",
+			"Sarah & “Co.”: 3, 2",
+			"Ed: 1, 2"
+		],
+		"enterNextSuspect": [
+			[
+				"Edwin Albright: 4, 1",
+				"Sarah & “Co.”: 3, 2",
+				"Ed: 1, 1",
+				": 1, 1"
+			],
+			"suspectName"
+		],
+		"enterLeaves": [
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph suspectList paragraph footnotes",
+			[
+				"Edwin Albright: 4, 1",
+				"Sarah & “Co.”: 3, 2",
+				"Ed: 1, 1"
+			],
+			"paragraph"
+		],
+		"addInList": [
+			[
+				"Edwin Albright: 4, 1",
+				": 1, 1",
+				"Sarah & “Co.”: 3, 2"
+			],
+			"suspectName"
+		],
+		"backspaceEmpty": [
+			[
+				"Edwin Albright: 4, 1",
+				"Sarah & “Co.”: 3, 2"
+			],
+			"Strong, empirical evidence."
+		],
+		"backspaceName": [
+			[
+				"Edwin Albright: 4, 1",
+				"Sarah & “Co.”: 3, 2"
+			],
+			"Strong, empirical evidence."
+		],
+		"deleteSuspectEnd": [
+			"Edwin Albright: 4, 1",
+			"Sarah & “Co.”: 3, 2"
+		],
+		"wrap": [
+			"heading1 heading2 paragraph paragraph suspectList horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
+			[
+				": 1, 2",
+				"Edwin Albright: 4, 1",
+				"Sarah & “Co.”: 3, 2"
+			],
+			"suspectName"
 		]
 	},
 	"footnotes": {
@@ -108,13 +265,14 @@
 				"2",
 				"3",
 				"4",
-				"5"
+				"5",
+				"6"
 			],
-			"notes": 5,
+			"notes": 6,
 			"in": "footnotes"
 		},
 		"back": "The last paragraph.",
-		"undone": 4,
+		"undone": 5,
 		"markerClick": "A note of one paragraph.",
 		"backClick": "for (i = 0; i < 10; ",
 		"inNoteFootnoteDisabled": true,
@@ -138,7 +296,8 @@
 				"2",
 				"3",
 				"4",
-				"5"
+				"5",
+				"6"
 			],
 			"footnotes"
 		],
@@ -236,8 +395,8 @@
 			null,
 			null
 		],
-		"removeButton": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figureRow journal email paragraph footnotes",
-		"backspaceEmptyCaption": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"removeButton": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figureRow journal email journal suspectList paragraph footnotes",
+		"backspaceEmptyCaption": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 		"leftToLeft": [
 			"Left",
 			4
@@ -286,11 +445,11 @@
 	},
 	"addPictures": {
 		"one": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph figure footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph figure footnotes",
 			"figure"
 		],
 		"besideLone": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figureRow figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figureRow figure figureRow journal email journal suspectList paragraph footnotes",
 			[
 				null,
 				null,
@@ -301,7 +460,7 @@
 			]
 		],
 		"joinRow": [
-			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+			"heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 			[
 				3,
 				null,
@@ -310,8 +469,8 @@
 				null
 			]
 		],
-		"newRow": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph figureRow footnotes",
-		"paste": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph figure footnotes"
+		"newRow": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph figureRow footnotes",
+		"paste": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph figure footnotes"
 	},
 	"problems": {
 		"count": "(1)",
@@ -370,9 +529,9 @@
 		"backInText": true
 	},
 	"shortcuts": {
-		"email": "heading1 heading2 paragraph email paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
-		"journal": "heading1 heading2 paragraph journal paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
-		"code": "heading1 heading2 paragraph codeBlock paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"email": "heading1 heading2 paragraph email paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
+		"journal": "heading1 heading2 paragraph journal paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
+		"code": "heading1 heading2 paragraph codeBlock paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal suspectList paragraph footnotes",
 		"altCLeavesIt": true,
 		"history": true,
 		"picture": "file"
@@ -469,11 +628,11 @@
 			[
 				[
 					"unchanged",
-					"16 paragraphs unchanged"
+					"25 paragraphs unchanged"
 				],
 				[
 					"row same",
-					"Email— Alice"
+					"SuspectProbably knows the truth."
 				],
 				[
 					"row changed",
@@ -485,7 +644,7 @@
 				],
 				[
 					"unchanged",
-					"4 paragraphs unchanged"
+					"5 paragraphs unchanged"
 				]
 			]
 		],
@@ -497,11 +656,11 @@
 			[
 				[
 					"unchanged",
-					"25 lines unchanged"
+					"38 lines unchanged"
 				],
 				[
 					"row same",
-					"</email>"
+					"</suspectlist>"
 				],
 				[
 					"row changed",
@@ -513,7 +672,7 @@
 				],
 				[
 					"unchanged",
-					"5 lines unchanged"
+					"6 lines unchanged"
 				]
 			]
 		],
@@ -522,7 +681,7 @@
 			true,
 			"1 paragraph changed, 0 added, 0 removed · 0 words in, 1 out"
 		],
-		"unfolded": 20,
+		"unfolded": 29,
 		"closed": [
 			true,
 			true
@@ -749,9 +908,9 @@
 		"file as written"
 	],
 	"importRtf": {
-		"summary": "24 paragraphs: 24 match, 0 need a style.",
-		"changed": 0,
-		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email paragraph footnotes",
+		"summary": "34 paragraphs: 27 match, 7 normalised, 0 need a style.",
+		"changed": 7,
+		"top": "heading1 heading2 paragraph paragraph paragraph paragraph horizontalRule codeBlock figure figure figureRow journal email journal paragraph paragraph paragraph paragraph paragraph paragraph footnotes",
 		"name": "Sample",
 		"file": "Not saved yet: give it a name",
 		"message": "Imported Sample.rtf. Not saved yet: check its name, top left, then save."

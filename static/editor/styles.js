@@ -23,7 +23,7 @@ export function canStyle() {
 export const STYLES = {
 	body: {
 		label: 'Body',
-		active: e => e.isActive('paragraph') && !e.isActive('journal') && !e.isActive('email'),
+		active: e => e.isActive('paragraph') && !e.isActive('journal') && !e.isActive('email') && !e.isActive('suspectList'),
 		run: e => e.chain().focus().setParagraph().run(),
 	},
 	chapter: {
