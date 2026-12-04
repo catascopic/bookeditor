@@ -6,9 +6,9 @@ words count). First the paragraphs of the two are lined up, so that one added, r
 doesn't throw out the rest; then each pair of paragraphs that changed is compared word by word.
 Git compares lines, which for prose means whole paragraphs: this is why it is done here.
 
-compare_html does the same with the documents' HTML as saved (one block a line, formatting and
+compare_lines does the same with the documents' XML as saved (one block a line, formatting and
 all), each tag and each &entity; a piece of its own as a word is: a word made italic shows as
-<em> and </em> put in around it.
+<i> and </i> put in around it.
 
 compare(old_blocks, new_blocks) gives a list of rows, in the order of the newer one:
 
@@ -61,12 +61,12 @@ def words(text) -> list[str]:
 	return _WORD.findall(text)
 
 
-_HTML_PIECE = re.compile(r'<[^>]*>|&[#\w]+;|\s+|\w+(?:[\'’]\w+)*|[^\w\s]')
+_MARKUP_PIECE = re.compile(r'<[^>]*>|&[#\w]+;|\s+|\w+(?:[\'’]\w+)*|[^\w\s]')
 
 
-def html_pieces(text) -> list[str]:
+def markup_pieces(text) -> list[str]:
 	"""As words, but each tag and each &entity; whole."""
-	return _HTML_PIECE.findall(text)
+	return _MARKUP_PIECE.findall(text)
 
 
 def _parts(*pieces):
@@ -123,12 +123,12 @@ def compare(old_blocks, new_blocks) -> list[dict]:
 	return compare_paragraphs(paragraphs(old_blocks), paragraphs(new_blocks))
 
 
-def compare_html(old_html: str, new_html: str) -> list[dict]:
-	"""Two documents' blocks as saved (see format.py: one block a line), compared line by line,
+def compare_lines(old: str, new: str) -> list[dict]:
+	"""Two documents' blocks as saved (see xmlformat.py: one block a line), compared line by line,
 	then piece by piece."""
-	def lines(html):
-		return [('', line) for line in html.splitlines() if line.strip()]
-	return compare_paragraphs(lines(old_html), lines(new_html), html_pieces)
+	def lines(markup):
+		return [('', line) for line in markup.splitlines() if line.strip()]
+	return compare_paragraphs(lines(old), lines(new), markup_pieces)
 
 
 def compare_paragraphs(old, new, split=words) -> list[dict]:

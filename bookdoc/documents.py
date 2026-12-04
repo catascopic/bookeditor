@@ -3,10 +3,13 @@
 	<documents>/
 		book.css            written by the editor (see css.py), shared by every document
 		<id>/               eight hex digits, given when the document is first saved
-			document.html    the document itself (see format.py)
+			document.xml    the document itself (see xmlformat.py)
 			name.txt        its name, as the editor shows it: one line
 			senders.txt     the colors of its email senders (see below)
-			images/         its pictures, which document.html refers to as images/<file>
+			images/         its pictures, which the document refers to as images/<file>
+
+(Before format 3 the document was document.html, and at first chapter.html: a folder that
+still holds one of those is a document too, saved as document.xml from then on.)
 
 A document's name is only for showing: renaming it rewrites name.txt and nothing moves, so
 its history (and anything else that knows it by its ID) is never broken by a rename.
@@ -28,7 +31,8 @@ from pathlib import Path
 
 from .styles import clean_senders
 
-DOCUMENT_FILE = 'document.html'
+DOCUMENT_FILE = 'document.xml'
+HTML_DOCUMENT_FILE = 'document.html'  # the document before format 3 (see convert_html_documents in app.py, and versions.py)
 OLD_DOCUMENT_FILE = 'chapter.html'  # its name at first (see rename_old_files in app.py, and versions.py)
 NAME_FILE = 'name.txt'
 SENDERS_TEXT = 'senders.txt'
@@ -64,13 +68,23 @@ def read_name(folder) -> str:
 	return name or Path(folder).name
 
 
+def document_file(folder) -> Path | None:
+	"""The file a document's folder holds the document in: document.xml, or one from before that
+	(document.html) if it hasn't been saved since. None if it has neither (pictures added to a
+	document that was never saved)."""
+	for name in (DOCUMENT_FILE, HTML_DOCUMENT_FILE):
+		if (Path(folder) / name).is_file():
+			return Path(folder) / name
+	return None
+
+
 def list_documents(root) -> list[dict]:
-	"""Every document in the folder, by name: [{'id', 'name'}]. A folder without a document.html
-	(pictures added to a document that was never saved) isn't one."""
+	"""Every document in the folder, by name: [{'id', 'name'}]. A folder without a document file
+	(see document_file) isn't one."""
 	documents = [
 		{'id': folder.name, 'name': read_name(folder)}
 		for folder in Path(root).iterdir()
-		if folder.is_dir() and is_id(folder.name) and (folder / DOCUMENT_FILE).is_file()]
+		if folder.is_dir() and is_id(folder.name) and document_file(folder)]
 	return sorted(documents, key=lambda document: (document['name'].casefold(), document['id']))
 
 

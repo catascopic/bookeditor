@@ -251,7 +251,9 @@ class Docx(unittest.TestCase):
 class PrintPage(unittest.TestCase):
 	def setUp(self):
 		self.folder = make_folder(self)
-		self.page = bookdoc.printable_html(SAMPLE, self.folder, styles=styles(), title='Sample', print_now=True)
+		self.blocks, self.senders = bookdoc.parse_document(SAMPLE)
+		self.page = bookdoc.printable_html(
+			self.blocks, self.folder, styles=styles(), title='Sample', print_now=True, senders=self.senders)
 
 	def test_stands_alone(self):
 		self.assertNotIn('<link rel="stylesheet"', self.page)
@@ -261,11 +263,7 @@ class PrintPage(unittest.TestCase):
 	def test_page_setup_and_print_dialog(self):
 		self.assertIn('@page { size: 8.5in 11in; margin: 1in; }', self.page)
 		self.assertIn('print()', self.page)
-		self.assertNotIn('print()', bookdoc.printable_html(SAMPLE, self.folder, title='Sample'))
-
-	def test_prints_what_it_can_of_a_file_it_cant_wholly_read(self):
-		page = bookdoc.printable_html('<p>Kept.</p><table><tr><td>A cell</td></tr></table>', self.folder, title='Odd')
-		self.assertIn('<p>Kept.</p>', page)
+		self.assertNotIn('print()', bookdoc.printable_html(self.blocks, self.folder, title='Sample'))
 
 	def test_sender_color_included(self):
 		self.assertIn('body div.email[data-from="alice"] { --sender: #b3261e;', self.page)

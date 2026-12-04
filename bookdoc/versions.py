@@ -1,7 +1,7 @@
 """Versions of the documents: the documents folder is a Git repository of its own.
 
 Each document keeps its own history. A version is a commit of one document's folder only (its
-document.html, name.txt, senders.txt and pictures), made when the user saves a version, with
+document.xml, name.txt, senders.txt and pictures), made when the user saves a version, with
 their note as its message. A document's history is the commits that touch its folder, and since
 the folder is named by the document's ID, renaming the document never breaks it.
 
@@ -16,7 +16,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from .documents import DOCUMENT_FILE, NAME_FILE, OLD_DOCUMENT_FILE, is_id
+from .documents import DOCUMENT_FILE, HTML_DOCUMENT_FILE, NAME_FILE, OLD_DOCUMENT_FILE, is_id
 
 GITIGNORE = '''\
 # Written by the book editor. Its versions are of the documents: one folder each.
@@ -29,6 +29,8 @@ book.css
 # the files as they were before documents had folders
 /Before document folders*/
 /Before chapter folders*/
+# the documents as they were saved before XML
+/Before XML*/
 '''
 
 # who a version is by when Git hasn't been told (git config user.name / user.email)
@@ -151,12 +153,18 @@ def version_file(root, doc_id, commit, path) -> bytes:
 	return result.stdout
 
 
+DOCUMENT_FILES = (DOCUMENT_FILE, HTML_DOCUMENT_FILE, OLD_DOCUMENT_FILE)  # what a version may hold the document in
+
+
 def version_document(root, doc_id, commit) -> bytes:
-	"""A version's document.html (in a version saved before it had that name, its chapter.html)."""
-	try:
-		return version_file(root, doc_id, commit, DOCUMENT_FILE)
-	except NoSuchVersion:
-		return version_file(root, doc_id, commit, OLD_DOCUMENT_FILE)
+	"""A version's document file: its document.xml, or in a version from before that, its
+	document.html (or before that had its name, its chapter.html). See xmlformat.read_document."""
+	for name in DOCUMENT_FILES[:-1]:
+		try:
+			return version_file(root, doc_id, commit, name)
+		except NoSuchVersion:
+			pass
+	return version_file(root, doc_id, commit, OLD_DOCUMENT_FILE)
 
 
 def restore_files(root, doc_id, commit):
@@ -167,9 +175,14 @@ def restore_files(root, doc_id, commit):
 	with _lock:
 		listed = _git(root, 'ls-tree', '-r', '--name-only', commit, '--', f'{doc_id}/', check=False)
 		paths = [p for p in listed.stdout.splitlines() if p != f'{doc_id}/{NAME_FILE}']
-		if listed.returncode or not {f'{doc_id}/{DOCUMENT_FILE}', f'{doc_id}/{OLD_DOCUMENT_FILE}'} & set(paths):
+		if listed.returncode or not {f'{doc_id}/{name}' for name in DOCUMENT_FILES} & set(paths):
 			raise NoSuchVersion(f'{doc_id}@{commit}')
+		current = Path(root) / doc_id / DOCUMENT_FILE
+		if f'{doc_id}/{DOCUMENT_FILE}' not in paths and current.exists():
+			# a version from before XML: its document.html is the one to read now (app.py then
+			# saves it as document.xml, and the version kept before restoring has this one)
+			current.unlink()
 		_git(root, 'checkout', commit, '--', *paths)
 	old = Path(root) / doc_id / OLD_DOCUMENT_FILE
-	if old.exists():  # a version from before document.html had that name: it comes back as it is called now
-		os.replace(old, Path(root) / doc_id / DOCUMENT_FILE)
+	if old.exists():  # a version from before document.html had that name: it comes back as it was called next
+		os.replace(old, Path(root) / doc_id / HTML_DOCUMENT_FILE)

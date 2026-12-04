@@ -368,7 +368,7 @@ body.comparing main > .page, body.comparing #version-banner { display: none; }
 .toggle button:last-child { border-radius: 0 4px 4px 0; margin-left: -1px; }
 /* (a stopgap until the book's own styles can show what changed: one plain monospace for both) */
 #compare-page { margin-top: 16px; font: 10pt/1.6 "IBM Plex Mono", monospace; }
-#compare-page.as-html .row { overflow-wrap: anywhere; }
+#compare-page.as-xml .row { overflow-wrap: anywhere; }
 #compare-page .row { position: relative; margin: 0 0 8pt; white-space: pre-wrap; overflow-wrap: break-word; }
 #compare-page .row-label { position: absolute; right: calc(100% + 12px); top: 2px; font: 10px system-ui, "Segoe UI", sans-serif; color: var(--muted); text-transform: uppercase; white-space: nowrap; }
 #compare-page ins { background: #d9f2e0; color: #11602b; text-decoration: underline; }

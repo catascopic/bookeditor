@@ -7,7 +7,7 @@ from unittest import mock
 
 import app
 import bookdoc
-from tests.support import PICTURES, SAMPLE, make_folder, png, rtf_parser_or_skip
+from tests.support import PICTURES, SAMPLE, SAMPLE_XML, make_folder, png, rtf_parser_or_skip
 
 documents = bookdoc.documents
 
@@ -37,7 +37,7 @@ class ServerTest(unittest.TestCase):
 		self.assertEqual(self.save(doc_id, html, name).status_code, 200)
 		return doc_id
 
-	def file(self, doc_id, name='document.html'):
+	def file(self, doc_id, name='document.xml'):
 		return (self.folder / doc_id / name).read_text(encoding='utf-8')
 
 	def leftovers(self):
@@ -52,18 +52,16 @@ class Documents(ServerTest):
 
 	def test_opening_and_saving_changes_nothing(self):
 		doc_id = self.create('Sample')
-		before = [self.file(doc_id, name) for name in ('document.html', 'senders.txt', 'name.txt')]
+		before = [self.file(doc_id, name) for name in ('document.xml', 'senders.txt', 'name.txt')]
 		self.save(doc_id, self.client.get(f'/api/doc/{doc_id}').get_data(as_text=True))
-		self.assertEqual([self.file(doc_id, name) for name in ('document.html', 'senders.txt', 'name.txt')], before)
+		self.assertEqual([self.file(doc_id, name) for name in ('document.xml', 'senders.txt', 'name.txt')], before)
 
 	def test_a_document_is_a_folder_named_by_its_id(self):
 		doc_id = self.create('Sample')
 		self.assertTrue(documents.is_id(doc_id))
 		self.assertEqual(sorted(path.name for path in (self.folder / doc_id).iterdir()),
-			['document.html', 'images', 'name.txt', 'senders.txt'])
-		saved = self.file(doc_id)
-		self.assertIn('<title>Sample</title>', saved)
-		self.assertIn('<link rel="stylesheet" href="../book.css">', saved)
+			['document.xml', 'images', 'name.txt', 'senders.txt'])
+		self.assertEqual(self.file(doc_id), SAMPLE_XML)
 		self.assertEqual(self.file(doc_id, 'name.txt'), 'Sample\n')
 		self.assertEqual(self.file(doc_id, 'senders.txt'), '#b3261e  ALICE\n')
 		self.assertNotIn('data-from', (self.folder / 'book.css').read_text(encoding='utf-8'))  # colors are each document's own
@@ -111,18 +109,25 @@ class Documents(ServerTest):
 		doc_id = self.create('One', '<p>Untitled text.</p>')
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=Two').status_code, 200)
 		self.assertEqual(self.file(doc_id, 'name.txt'), 'Two\n')  # the same folder, under the same ID
-		self.assertIn('<title>Two</title>', self.file(doc_id))  # the name
+		self.assertEqual(self.file(doc_id), bookdoc.document_xml(bookdoc.parse_html('<p>Untitled text.</p>')))  # untouched
 		self.create('Three', '<p>x</p>')
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=three').status_code, 409)
 		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=two').status_code, 200)  # its own name, recapitalized
 		self.assertEqual(documents.read_name(self.folder / doc_id), 'two')
 
-	def test_file_that_cant_be_read_keeps_its_name(self):
+	def test_a_file_edited_by_hand_into_something_unknown_isnt_opened(self):
 		doc_id = self.create('Odd', '<p>Kept.</p>')
-		(self.folder / doc_id / 'document.html').write_text('<p>Kept.</p><table><tr><td>A cell</td></tr></table>', encoding='utf-8')
-		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=Even').status_code, 400)
-		self.assertIn('<table>', self.file(doc_id))
-		self.assertEqual(self.file(doc_id, 'name.txt'), 'Odd\n')
+		odd = self.file(doc_id).replace('<p>Kept.</p>\n', '<p>Kept.</p>\n<suspectlist/>\n')
+		(self.folder / doc_id / 'document.xml').write_text(odd, encoding='utf-8')
+		for response in (
+				self.client.get(f'/api/doc/{doc_id}'), self.client.post(f'/api/export/{doc_id}?format=rtf'),
+				self.client.get(f'/print/{doc_id}')):
+			self.assertEqual(response.status_code, 400)
+			self.assertIn('<suspectlist> (line 4)', response.get_json()['error'])  # shown by the editor
+		self.assertEqual(self.file(doc_id), odd)  # nothing is lost: it is there to put right
+		self.assertEqual(self.client.post(f'/api/rename/{doc_id}?to=Even').status_code, 200)  # (which needs no reading)
+		(self.folder / doc_id / 'document.xml').write_text(odd.replace('</p>', ''), encoding='utf-8')
+		self.assertIn('well-formed', self.client.get(f'/api/doc/{doc_id}').get_json()['error'])
 
 
 class Exports(ServerTest):
@@ -182,7 +187,7 @@ class Senders(ServerTest):
 		doc_id = self.create('A', bookdoc.senders_script(sent) + '<p>x</p>')
 		self.assertEqual(self.table(doc_id), [{'name': 'Bob', 'color': '#abcdef'}])
 		self.assertEqual(self.file(doc_id, 'senders.txt'), '#abcdef  Bob\n')
-		self.assertIn('div.email[data-from="bob"] { --sender: #abcdef;', self.file(doc_id))
+		self.assertNotIn('abcdef', self.file(doc_id))  # the colors are in senders.txt alone
 
 	def test_senders_txt_can_be_edited_by_hand(self):
 		doc_id = self.create('A', '<p>x</p>')
@@ -207,7 +212,8 @@ class Senders(ServerTest):
 	def test_a_name_cannot_close_the_style(self):
 		name = '</script></style><b>'
 		doc_id = self.create('A', bookdoc.senders_script([{'name': name, 'color': '#111111'}]) + '<p>x</p>')
-		self.assertEqual(self.file(doc_id).count('</style>'), 1)
+		page = self.client.post(f'/api/export/{doc_id}?format=html').get_data(as_text=True)
+		self.assertNotIn(name, page)
 		self.assertEqual(self.table(doc_id), [{'name': name, 'color': '#111111'}])
 		opened = self.client.get(f'/api/doc/{doc_id}').get_data(as_text=True)
 		self.assertEqual(opened.count('</script>'), 1)
@@ -249,8 +255,7 @@ class Migration(ServerTest):
 	def test_each_file_becomes_a_document_named_after_it(self):
 		self.assertEqual(sorted(self.documents), ['Old One', 'Old Two'])
 		one = self.documents['Old One']
-		self.assertEqual(bookdoc.parse_html(bookdoc.body_of(self.file(one)))[0], {'type': 'chapter', 'runs': [('One', frozenset())]})
-		self.assertIn('href="../book.css"', self.file(one))
+		self.assertEqual(bookdoc.parse_xml(self.file(one), strict=True)[0], {'type': 'chapter', 'runs': [('One', frozenset())]})
 		self.assertIn('Old One.html', self.said.getvalue())
 
 	def test_each_document_gets_its_pictures_and_colors(self):
@@ -273,6 +278,66 @@ class Migration(ServerTest):
 		names = [document['name'] for document in documents.list_documents(self.folder)]  # (listed by name, capitals aside)
 		self.assertEqual(names, ['Old One', 'old one (2)', 'Old Two'])
 		self.assertTrue((self.folder / f'{app.BACKUP} (2)' / 'old one.html').exists())
+
+
+class HtmlDocuments(ServerTest):
+	"""Documents saved as HTML, before XML (document.html): read as they are, and saved as XML."""
+
+	def setUp(self):
+		super().setUp()
+		self.doc_id = self.create('Sample')
+		self.blocks = bookdoc.parse_html(SAMPLE)
+		self.as_html(self.doc_id, self.blocks)
+
+	def as_html(self, doc_id, blocks):
+		"""Make the document as it was saved before XML."""
+		folder = self.folder / doc_id
+		(folder / 'document.xml').unlink()
+		html = bookdoc.document_html(blocks, 'Sample', base_dir=folder, senders=[{'name': 'ALICE', 'color': '#b3261e'}])
+		(folder / 'document.html').write_text(html, encoding='utf-8')
+		return html
+
+	def convert(self):
+		with contextlib.redirect_stdout(io.StringIO()) as said:
+			app.convert_html_documents()
+		return said.getvalue()
+
+	def test_opened_as_it_is(self):
+		self.assertEqual(documents.list_documents(self.folder), [{'id': self.doc_id, 'name': 'Sample'}])
+		opened = self.client.get(f'/api/doc/{self.doc_id}').get_data(as_text=True)
+		self.assertEqual(bookdoc.parse_document(opened), bookdoc.parse_document(SAMPLE))
+
+	def test_converted_when_the_editor_starts_keeping_the_html(self):
+		html = self.file(self.doc_id, 'document.html')
+		self.assertIn('Saved 1 document(s) as XML', self.convert())
+		self.assertEqual(sorted(p.name for p in (self.folder / self.doc_id).glob('document.*')), ['document.xml'])
+		self.assertEqual(self.file(self.doc_id), SAMPLE_XML)
+		kept = self.folder / app.XML_BACKUP / self.doc_id / 'document.html'
+		self.assertEqual(kept.read_text(encoding='utf-8'), html)
+		self.assertEqual(self.convert(), '')  # only once
+
+	def test_one_that_wont_convert_is_left_and_still_opens(self):
+		odd = self.as_html(self.create('Odd', '<p>x</p>'), [])
+		odd_id = documents.find_by_name(self.folder, 'Odd')
+		(self.folder / odd_id / 'document.html').write_text(odd.replace('<p></p>', '<p>Kept.</p><table></table>'), encoding='utf-8')
+		said = self.convert()
+		self.assertIn(f'{odd_id}/document.html: left as HTML', said)
+		self.assertIn('<table>', said)
+		self.assertFalse((self.folder / odd_id / 'document.xml').exists())
+		opened = self.client.get(f'/api/doc/{odd_id}').get_data(as_text=True)
+		self.assertIn('<p>Kept.</p>', opened)  # as it always was opened, passing over what it can't hold
+
+	def test_saving_one_makes_it_xml(self):
+		self.save(self.doc_id, '<p>Saved.</p>')
+		self.assertEqual(sorted(p.name for p in (self.folder / self.doc_id).glob('document.*')), ['document.xml'])
+		self.assertIn('<p>Saved.</p>', self.file(self.doc_id))
+
+	def test_chapter_html_from_before_that(self):
+		folder = self.folder / self.doc_id
+		(folder / 'document.html').rename(folder / 'chapter.html')
+		app.rename_old_files()
+		self.convert()
+		self.assertEqual(sorted(p.name for p in folder.glob('*.*ml')), ['document.xml'])
 
 
 class Import(ServerTest):
@@ -329,7 +394,7 @@ class LockedFiles(ServerTest):
 			doc_id = self.create('Sample')
 			self.assertEqual(self.save(doc_id).status_code, 200)
 		self.assertIn('book.css', said.getvalue())
-		self.assertTrue((self.folder / doc_id / 'document.html').exists())
+		self.assertTrue((self.folder / doc_id / 'document.xml').exists())
 		self.assertFalse((self.folder / 'book.css').exists())
 		self.assertEqual(self.leftovers(), [])
 

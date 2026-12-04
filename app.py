@@ -4,8 +4,9 @@
 
 then open http://127.0.0.1:8765 in a browser.  The server restarts itself when a .py file
 changes, and on Ctrl+C (press it twice to quit).  The folder (default: documents) holds a
-folder per document (see bookdoc/documents.py); an older folder of document files side by side is
-moved into that form when the editor starts.  The File menu prints (or saves a PDF), and exports a page that stands
+folder per document (see bookdoc/documents.py), each saved as XML (bookdoc/xmlformat.py); an
+older folder of document files side by side, or documents saved as HTML, are moved into that form
+when the editor starts.  The File menu prints (or saves a PDF), and exports a page that stands
 alone (.html), a .docx for Google Docs, or RTF, each saved wherever you choose.
 """
 import argparse
@@ -35,6 +36,7 @@ WATCH_INTERVAL = 0.5  # seconds between checks for changed code
 WATCH_SKIP = {'vendor', 'documents', 'static', 'tests', '__pycache__'}
 CHILD_ENV = 'BOOKEDITOR_SERVER'  # set in the process that actually serves
 BACKUP = 'Before document folders'  # where migrate_flat_folder puts the old files
+XML_BACKUP = 'Before XML'  # where convert_html_documents puts the HTML files it replaces
 REPLACE_TRIES, REPLACE_WAIT = 10, 0.05  # write_atomic: tries at replacing a file, seconds between
 
 app = Flask(__name__, static_folder=None)
@@ -43,6 +45,7 @@ docs_dir = HERE / 'documents'
 
 documents = bookdoc.documents
 DOCUMENT, NAME, SENDERS = documents.DOCUMENT_FILE, documents.NAME_FILE, documents.SENDERS_TEXT
+HTML_DOCUMENT = documents.HTML_DOCUMENT_FILE
 
 
 def document_dir(doc_id: str) -> Path:
@@ -55,7 +58,7 @@ def document_dir(doc_id: str) -> Path:
 def saved_document(doc_id: str) -> Path:
 	"""The folder of a document that has been saved."""
 	folder = document_dir(doc_id)
-	if not (folder / DOCUMENT).is_file():
+	if not documents.document_file(folder):
 		abort(404)
 	return folder
 
@@ -67,22 +70,32 @@ def document_name(raw) -> str:
 	return name
 
 
+def document_blocks(folder: Path) -> list[dict]:
+	"""A saved document's blocks. Its XML is read strictly: a file holding anything the format has
+	no place for (edited by hand, say) is refused (UnknownContent), naming it, rather than have
+	the next save drop it. A document.html from before XML is read as it always was."""
+	path = documents.document_file(folder)
+	return bookdoc.read_document(path.read_text(encoding='utf-8'), strict=path.name == DOCUMENT)
+
+
 def document_text(folder: Path) -> str:
 	"""A saved document as the editor is given it: its sender table, then its blocks."""
-	return bookdoc.editor_text((folder / DOCUMENT).read_text(encoding='utf-8'), documents.read_senders(folder))
+	return bookdoc.editor_text(document_blocks(folder), documents.read_senders(folder))
 
 
-def write_document(folder: Path, text: str, name: str):
+def write_document(folder: Path, text: str):
 	"""Save a document from text as the editor sends it (its sender table, then its blocks), as
-	senders.txt and document.html. Both are worked out before either is written, so text that
-	can't be read (UnknownContent) changes nothing. Text with no table keeps the colors there are."""
+	senders.txt and document.xml. Both are worked out before either is written, so text that
+	can't be read (UnknownContent) changes nothing. Text with no table keeps the colors there are.
+	A document.html from before XML is removed once document.xml has taken its place."""
 	blocks, senders = bookdoc.parse_document(text, strict=True)
 	if senders is None:
 		senders = documents.read_senders(folder)
-	html = bookdoc.document_html(blocks, name, base_dir=folder, senders=senders)
+	xml = bookdoc.document_xml(blocks)
 	folder.mkdir(exist_ok=True)
 	write_atomic(folder / SENDERS, documents.senders_text(senders))
-	write_atomic(folder / DOCUMENT, html)
+	write_atomic(folder / DOCUMENT, xml)
+	(folder / HTML_DOCUMENT).unlink(missing_ok=True)
 
 
 def write_atomic(path: Path, text: str, encoding='utf-8'):
@@ -195,27 +208,26 @@ def save_doc(doc_id):
 	text = request.get_data(as_text=True)
 	if request.args.get('new'):
 		name = document_name(request.args.get('name'))
-		if (folder / DOCUMENT).exists():
+		if documents.document_file(folder):
 			abort(409, 'that document already exists')
 		if documents.find_by_name(docs_dir, name):
 			abort(409, 'a document with that name already exists')
-		write_document(folder, text, name)
+		write_document(folder, text)
 		write_atomic(folder / NAME, name + '\n')
 	else:
 		folder = saved_document(doc_id)
-		write_document(folder, text, documents.read_name(folder))
+		write_document(folder, text)
 	sync_book_css()
 	return jsonify(saved=str(folder / DOCUMENT))
 
 
 @app.post('/api/rename/<doc_id>')
 def rename_doc(doc_id):
-	"""Give a document a new name (?to=…). Only name.txt changes, and the <title> that repeats it:
-	the document stays in its folder, under its ID."""
+	"""Give a document a new name (?to=…). Only name.txt changes: the document stays in its
+	folder, under its ID."""
 	folder, name = saved_document(doc_id), document_name(request.args.get('to'))
 	if documents.find_by_name(docs_dir, name, but=doc_id):
 		abort(409, 'a document with that name already exists')
-	write_document(folder, document_text(folder), name)  # (a file that can't be read is refused before anything changes)
 	write_atomic(folder / NAME, name + '\n')
 	return jsonify(renamed=name)
 
@@ -250,12 +262,12 @@ def no_such_version(error):
 def read_version(doc_id, commit):
 	"""A version of a document, as the editor is given a document (its sender table, then its blocks)."""
 	folder = saved_document(doc_id)
-	html = bookdoc.versions.version_document(docs_dir, folder.name, commit).decode('utf-8')
+	blocks = bookdoc.read_document(bookdoc.versions.version_document(docs_dir, folder.name, commit).decode('utf-8'))
 	try:
 		senders = documents.parse_senders(bookdoc.versions.version_file(docs_dir, folder.name, commit, SENDERS).decode('utf-8'))
 	except bookdoc.versions.NoSuchVersion:
 		senders = []
-	return Response(bookdoc.editor_text(html, senders), mimetype='text/plain')
+	return Response(bookdoc.editor_text(blocks, senders), mimetype='text/plain')
 
 
 @app.get('/doc/<doc_id>/version/<commit>/images/<name>')
@@ -271,22 +283,21 @@ def read_version_image(doc_id, commit, name):
 @app.get('/api/compare/<doc_id>')
 def compare_versions(doc_id):
 	"""What changed in a document between two versions (?from=…&to=…, each a version's commit, or
-	"now" for the document as it is on disk), word by word: as text, or with &as=html, as the HTML
+	"now" for the document as it is on disk), word by word: as text, or with &as=xml, as the XML
 	it is saved as. See bookdoc/compare.py."""
 	folder = saved_document(doc_id)
 
-	def body(which):
+	def blocks(which):
 		if which == 'now':
-			text = (folder / DOCUMENT).read_text(encoding='utf-8')
-		else:
-			text = bookdoc.versions.version_document(docs_dir, folder.name, which).decode('utf-8')
-		return bookdoc.body_of(text)
+			return document_blocks(folder)
+		return bookdoc.read_document(bookdoc.versions.version_document(docs_dir, folder.name, which).decode('utf-8'))
 
-	old, new = body(request.args.get('from', '')), body(request.args.get('to', 'now'))
-	if request.args.get('as') == 'html':
-		rows = bookdoc.compare.compare_html(old, new)
+	old, new = blocks(request.args.get('from', '')), blocks(request.args.get('to', 'now'))
+	if request.args.get('as') == 'xml':
+		# (written afresh, so that a version saved as HTML compares as the XML it would be now)
+		rows = bookdoc.compare.compare_lines(bookdoc.blocks_to_xml(old), bookdoc.blocks_to_xml(new))
 	else:
-		rows = bookdoc.compare.compare(bookdoc.parse_html(old), bookdoc.parse_html(new))
+		rows = bookdoc.compare.compare(old, new)
 	return jsonify(rows=rows, summary=bookdoc.compare.summary(rows))
 
 
@@ -308,7 +319,7 @@ def restore_version(doc_id, commit):
 	old = listed[commit]
 	kept = bookdoc.versions.save_version(docs_dir, folder.name, 'Before restoring an earlier version')
 	bookdoc.versions.restore_files(docs_dir, folder.name, commit)
-	write_document(folder, document_text(folder), documents.read_name(folder))  # its title and color rules as they are now
+	write_document(folder, document_text(folder))  # in the form documents are saved in now
 	when = readable_time(old['date'])
 	note = '' if old['message'] == 'Saved version' else f': {old["message"]}'
 	restored = bookdoc.versions.save_version(docs_dir, folder.name, f'Restored the version of {when}{note}')
@@ -363,9 +374,11 @@ def import_rtf():
 # editor's Save dialog names the same formats and types (EXPORTS in static/editor/documents.js).
 EXPORTS = {
 	'html': ('text/html', lambda folder, name: bookdoc.printable_html(
-		(folder / DOCUMENT).read_text(encoding='utf-8'), folder, title=name, senders=documents.read_senders(folder)).encode('utf-8')),
-	'docx': (bookdoc.DOCX_TYPE, lambda folder, name: bookdoc.html_to_docx(document_text(folder), base_dir=folder)),
-	'rtf': ('application/rtf', lambda folder, name: bookdoc.html_to_rtf(document_text(folder), base_dir=folder).encode('ascii')),
+		document_blocks(folder), folder, title=name, senders=documents.read_senders(folder)).encode('utf-8')),
+	'docx': (bookdoc.DOCX_TYPE, lambda folder, name: bookdoc.to_docx(
+		document_blocks(folder), base_dir=folder, senders=documents.read_senders(folder))),
+	'rtf': ('application/rtf', lambda folder, name: bookdoc.to_rtf(
+		document_blocks(folder), base_dir=folder, senders=documents.read_senders(folder)).encode('ascii')),
 }
 
 
@@ -384,7 +397,7 @@ def print_doc(doc_id):
 	"""The document as a page to print or save as PDF; the print dialog opens once it has loaded."""
 	folder = saved_document(doc_id)
 	html = bookdoc.printable_html(
-		(folder / DOCUMENT).read_text(encoding='utf-8'), folder, title=documents.read_name(folder),
+		document_blocks(folder), folder, title=documents.read_name(folder),
 		print_now=True, senders=documents.read_senders(folder))
 	return Response(html, mimetype='text/html')
 
@@ -398,18 +411,47 @@ def no_cache(response):
 
 
 def rename_old_files():
-	"""A document's file was first called chapter.html: now it is document.html. (Its versions
-	from before keep the old name, which versions.py allows for.)"""
+	"""A document's file was first called chapter.html, then document.html (see
+	convert_html_documents, which comes next). Its versions from before keep the old name, which
+	versions.py allows for."""
 	for folder in docs_dir.iterdir():
 		old = folder / documents.OLD_DOCUMENT_FILE
-		if documents.is_id(folder.name) and old.is_file() and not (folder / DOCUMENT).exists():
-			os.replace(old, folder / DOCUMENT)
+		if documents.is_id(folder.name) and old.is_file() and not documents.document_file(folder):
+			os.replace(old, folder / HTML_DOCUMENT)
+
+
+def convert_html_documents():
+	"""Save each document still in HTML (document.html, from before format 3) as document.xml.
+	Nothing is deleted: each HTML file is moved into a backup folder, XML_BACKUP, under the
+	document's ID. A file holding something the format has no place for is left as it is, and
+	said so: the editor opens it as it always did (passing over what it can't hold), and its
+	first save makes it XML."""
+	moved = []
+	for folder in sorted(docs_dir.iterdir()):
+		html = folder / HTML_DOCUMENT
+		if not (documents.is_id(folder.name) and html.is_file()) or (folder / DOCUMENT).exists():
+			continue
+		try:
+			blocks = bookdoc.read_document(html.read_text(encoding='utf-8'), strict=True)
+		except (bookdoc.UnknownContent, OSError, UnicodeDecodeError) as error:
+			print(f'{folder.name}/{HTML_DOCUMENT}: left as HTML ({error})', flush=True)
+			continue
+		write_atomic(folder / DOCUMENT, bookdoc.document_xml(blocks))
+		backup = docs_dir / XML_BACKUP / folder.name
+		backup.mkdir(parents=True, exist_ok=True)
+		kept, number = backup / HTML_DOCUMENT, 2
+		while kept.exists():
+			kept, number = backup / f'document ({number}).html', number + 1
+		os.replace(html, kept)
+		moved.append(folder.name)
+	if moved:
+		print(f'Saved {len(moved)} document(s) as XML; the HTML files as they were are in {docs_dir / XML_BACKUP}', flush=True)
 
 
 def migrate_flat_folder():
 	"""Give each document of a folder from before documents had folders (.html files side by side,
 	sharing images/ and senders.json) a folder of its own, named by a new ID, holding the file
-	as document.html, its name (the old file name), the colors of its senders and copies of its
+	as document.xml, its name (the old file name), the colors of its senders and copies of its
 	pictures. Nothing is deleted: the old files are moved into a backup folder, BACKUP."""
 	old = sorted(docs_dir.glob('*.html'))
 	if not old:
@@ -432,7 +474,7 @@ def migrate_flat_folder():
 				shutil.copy2(docs_dir / src, folder / src)
 		senders = bookdoc.senders_of(text, docs_dir)
 		write_atomic(folder / SENDERS, documents.senders_text(senders))
-		write_atomic(folder / DOCUMENT, bookdoc.document_html(blocks, name, base_dir=folder, senders=senders))
+		write_atomic(folder / DOCUMENT, bookdoc.document_xml(blocks))
 		write_atomic(folder / NAME, name + '\n')
 		print(f'{path.name}: now the document "{name}", in {folder.name}', flush=True)
 	backup.mkdir()
@@ -520,6 +562,7 @@ def serve(port):
 	docs_dir.mkdir(parents=True, exist_ok=True)
 	migrate_flat_folder()
 	rename_old_files()
+	convert_html_documents()
 	sync_book_css()
 	print(f'Documents folder: {docs_dir}')
 	print(f'Open http://{HOST}:{port}', flush=True)

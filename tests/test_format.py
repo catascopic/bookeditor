@@ -4,7 +4,7 @@ import unittest
 
 import bookdoc
 from bookdoc.rtf import _escape, _escape_text
-from tests.support import SAMPLE, make_folder, styles
+from tests.support import SAMPLE, SAMPLE_XML, make_folder, styles
 
 F = frozenset
 FOOTNOTE_IDS = ['k3x', 'c5', 'q7', 'zz9']
@@ -55,31 +55,28 @@ class ReadAndWrite(unittest.TestCase):
 
 
 class SavedFile(unittest.TestCase):
-	"""What the server writes when the editor saves: wrap_document around the blocks."""
+	"""What the server saves when the editor sends its blocks: the XML of them (see app.write_document)."""
 
 	def setUp(self):
-		self.folder = make_folder(self)
-		self.styles = styles()
 		self.saved = self.save(SAMPLE)
 
-	def save(self, blocks_html, title='Fallback'):
-		return bookdoc.wrap_document(blocks_html, title=title, base_dir=self.folder, styles=self.styles)
+	def save(self, blocks_html):
+		return bookdoc.document_xml(bookdoc.parse_document(blocks_html, strict=True)[0])
+
+	def test_the_sample_is_saved_as_sample_xml(self):
+		self.assertEqual(self.saved, SAMPLE_XML)
 
 	def test_blocks_survive_saving(self):
-		self.assertEqual(bookdoc.parse_html(bookdoc.body_of(self.saved)), bookdoc.parse_html(SAMPLE))
-
-	def test_file_is_what_the_writer_writes(self):
-		self.assertEqual(
-			bookdoc.body_of(self.saved), bookdoc.blocks_to_html(bookdoc.parse_html(SAMPLE), self.folder, self.styles))
+		self.assertEqual(bookdoc.parse_xml(self.saved, strict=True), bookdoc.parse_html(SAMPLE))
+		self.assertEqual(bookdoc.read_document(self.saved), bookdoc.parse_html(SAMPLE))
 
 	def test_what_the_editor_sends_is_written_the_files_way(self):
 		sent = (
 			'<p><em><strong>both</strong></em>&nbsp;and <b>bold</b></p>'
 			'<div class="email"><div class="email-from">Bob  Smith</div><div class="email-to"></div><p></p></div>')
-		self.assertEqual(bookdoc.body_of(self.save(sent)), (
-			'<p><strong><em>both</em></strong>&nbsp;and <strong>bold</strong></p>\n'
-			'<div class="email" data-from="bob smith">\n<div class="email-from">Bob  Smith</div>\n'
-			'<div class="email-to"></div>\n<p></p>\n</div>\n'))
+		self.assertEqual(bookdoc.blocks_to_xml(bookdoc.parse_html(sent)), (
+			'<p><b><i>both</i></b>&#160;and <b>bold</b></p>\n'
+			'<email>\n\t<from>Bob  Smith</from>\n\t<to></to>\n\t<p></p>\n</email>\n'))
 
 	def test_what_the_format_cant_hold_is_refused_not_lost(self):
 		for sent, named in (
@@ -97,18 +94,113 @@ class SavedFile(unittest.TestCase):
 			{'type': 'body', 'runs': [('Kept.', F())]}])
 
 	def test_saving_again_changes_nothing(self):
-		self.assertEqual(self.save(bookdoc.editor_text(self.saved, SENDERS)), self.saved)
+		self.assertEqual(self.save(bookdoc.editor_text(bookdoc.parse_xml(self.saved), SENDERS)), self.saved)
 
 	def test_line_breaks_in_what_the_editor_sends_dont_matter(self):
 		# the editor sends its blocks all on one line; the file has one block a line either way
 		self.assertEqual(self.save(re.sub(r'>\n(?=<)', '>', SAMPLE)), self.saved)
 
+	def test_a_file_of_its_own_with_no_colors_in_it(self):
+		self.assertTrue(self.saved.startswith('<?xml version="1.0" encoding="utf-8"?>\n<document format="3">\n'))
+		self.assertTrue(self.saved.endswith('</footnotes>\n</document>\n'))
+		self.assertNotIn('#b3261e', self.saved)  # its colors are in senders.txt beside it
+
+	def test_empty_document_is_one_empty_paragraph(self):
+		self.assertEqual(self.save(''), '<?xml version="1.0" encoding="utf-8"?>\n<document format="3">\n<p></p>\n</document>\n')
+
+
+class XmlFile(unittest.TestCase):
+	"""Reading the saved XML: strictly, since it may be edited by hand."""
+
+	def doc(self, body):
+		return f'<?xml version="1.0" encoding="utf-8"?>\n<document format="3">\n{body}</document>\n'
+
+	def refused(self, body):
+		with self.assertRaises(bookdoc.UnknownContent) as refused:
+			bookdoc.parse_xml(self.doc(body), strict=True)
+		return str(refused.exception)
+
+	def test_what_the_format_cant_hold_is_named_with_its_line(self):
+		for body, named in (
+				('<p>One.</p>\n<suspectlist>\n\t<suspect name="Edwin" level="4"><p>x</p></suspect>\n</suspectlist>\n', '<suspectlist> (line 4)'),
+				('<p>Kept <u>underlined</u>.</p>\n', '<u> in <p> (line 3)'),
+				('<p class="x">Kept.</p>\n', 'class="…" on <p> (line 3)'),
+				('<journal>\n\tLoose words\n</journal>\n', '“Loose words” (line 3)'),
+				('<journal>\n\t<p note="a">x</p>\n</journal>\n', 'note="…" on <p> (line 4)'),
+				('<email>\n\t<subject>Hi</subject>\n</email>\n', '<subject> in <email> (line 4)'),
+				('<figure src="images/x.png" width="3cm"/>\n', 'width="3cm"'),
+				('<footnotes>\n\t<note><p>x</p></note>\n</footnotes>\n', '<note> with no id (line 4)'),
+				('<codeblock>x <b>y</b></codeblock>\n', '<b> in <codeblock> (line 3)'),
+				('<dinkus>* * *</dinkus>\n', '“* * *”')):
+			with self.subTest(body=body):
+				self.assertIn(named, self.refused(body))
+
+	def test_without_strict_the_rest_is_read(self):
+		blocks = bookdoc.parse_xml(self.doc('<p>Kept <u>underlined</u>.</p>\n<suspectlist/>\n<dinkus/>\n'))
+		self.assertEqual(blocks, [{'type': 'body', 'runs': [('Kept underlined.', F())]}, {'type': 'dinkus'}])
+
+	def test_a_file_that_isnt_well_formed_cant_be_read_at_all(self):
+		for text, said in (
+				(self.doc('<p>One.</p>\n<suspect>Two.<suspect>\n'), 'line 5'),
+				(self.doc('<p>A&nbsp;B</p>\n'), 'undefined entity'),
+				('<p>One.</p>\n<p>Two.</p>\n', 'junk after document element'),
+				('<?xml version="1.0"?>\n<!DOCTYPE document [<!ENTITY a "b">]>\n<document/>\n', 'DOCTYPE')):
+			with self.subTest(text=text), self.assertRaises(bookdoc.UnreadableDocument) as refused:
+				bookdoc.parse_xml(text)
+			self.assertIn(said, str(refused.exception))
+
+	def test_every_character_of_the_text_counts(self):
+		runs = [('  Two  spaces,\ta tab,\xa0a no-break space, a\nnew line, a \r and & < > " \' ', F())]
+		blocks = [{'type': 'body', 'runs': runs, 'note': 'A "note"\non two lines\twith a tab & <more>'}]
+		written = bookdoc.blocks_to_xml(blocks)
+		self.assertIn('&#160;a no-break space', written)  # (written so it can be seen)
+		self.assertEqual(written.count('\n'), 1)  # a block a line
+		self.assertEqual(bookdoc.parse_xml(self.doc(written), strict=True), blocks)
+
+	def test_characters_xml_cant_hold_are_left_out(self):
+		written = bookdoc.document_xml([{'type': 'body', 'runs': [('a\x0bb\x00c\x1fd', F())]}])
+		self.assertEqual(bookdoc.parse_xml(written), [{'type': 'body', 'runs': [('abcd', F())]}])
+
+	def test_spacing_between_the_parts_of_a_box_doesnt_count(self):
+		loose = self.doc('<email><from>ALICE</from>   <to>BOB</to>\n\n\t\t<p>Hi.</p></email>\n')
+		tidy = self.doc('<email>\n\t<from>ALICE</from>\n\t<to>BOB</to>\n\t<p>Hi.</p>\n</email>\n')
+		self.assertEqual(bookdoc.parse_xml(loose, strict=True), bookdoc.parse_xml(tidy, strict=True))
+		self.assertEqual(bookdoc.document_xml(bookdoc.parse_xml(loose)), tidy)
+
+	def test_a_row_of_one_picture_is_just_a_picture(self):
+		self.assertEqual(bookdoc.parse_xml(self.doc('<figurerow>\n\t<figure src="images/x.png" width="2.5in"/>\n</figurerow>\n')), [
+			{'type': 'figure', 'src': 'images/x.png', 'runs': [], 'width_in': 2.5}])
+
+	def test_html_saved_before_xml_is_read_too(self):
+		blocks = bookdoc.parse_html(SAMPLE)
+		page = bookdoc.document_html(blocks, 'Sample')
+		self.assertFalse(bookdoc.xmlformat.is_xml(page))
+		self.assertEqual(bookdoc.read_document(page, strict=True), blocks)
+		self.assertTrue(bookdoc.xmlformat.is_xml(SAMPLE_XML))
+		self.assertTrue(bookdoc.xmlformat.is_xml('\ufeff<document/>'))
+
+
+class Page(unittest.TestCase):
+	"""A document as a complete HTML page (document_html): what the print page is made from."""
+
+	def setUp(self):
+		self.folder = make_folder(self)
+		self.styles = styles()
+		self.page = self.make(bookdoc.parse_html(SAMPLE))
+
+	def make(self, blocks, title='Fallback'):
+		return bookdoc.document_html(blocks, title, base_dir=self.folder, styles=self.styles, senders=SENDERS)
+
+	def test_page_is_what_the_writer_writes(self):
+		self.assertEqual(bookdoc.body_of(self.page), bookdoc.blocks_to_html(bookdoc.parse_html(SAMPLE), self.folder, self.styles))
+		self.assertEqual(bookdoc.parse_html(bookdoc.body_of(self.page)), bookdoc.parse_html(SAMPLE))
+
 	def test_complete_page_linking_book_css(self):
-		self.assertTrue(self.saved.startswith('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'))
-		self.assertIn('<link rel="stylesheet" href="../book.css">', self.saved)  # the document is in a folder of its own
-		self.assertNotIn('<script', self.saved)  # its colors are in senders.txt beside it
-		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.saved)
-		self.assertTrue(self.saved.endswith('</body>\n</html>\n'))
+		self.assertTrue(self.page.startswith('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'))
+		self.assertIn('<link rel="stylesheet" href="../book.css">', self.page)
+		self.assertNotIn('<script', self.page)
+		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.page)
+		self.assertTrue(self.page.endswith('</body>\n</html>\n'))
 
 	def test_alt_fonts_are_the_next_choices_in_the_css(self):
 		css = bookdoc.book_css()
@@ -117,22 +209,21 @@ class SavedFile(unittest.TestCase):
 		self.assertIn('body pre { font-family: "IBM Plex Mono", monospace;', css)  # (a style with none has just the generic)
 
 	def test_title_is_the_document_name(self):
-		self.assertIn('<title>Fallback</title>', self.saved)  # not the chapter header, which is in the body
-		self.assertIn('<title>Fallback</title>', self.save('<p>No header.</p>'))
-		self.assertIn('<title>Fish &amp; Chips</title>', self.save('<h1>Other</h1>', title='Fish & Chips'))
+		self.assertIn('<title>Fallback</title>', self.page)  # not the chapter header, which is in the body
+		self.assertIn('<title>Fish &amp; Chips</title>', self.make(bookdoc.parse_html('<h1>Other</h1>'), title='Fish & Chips'))
 
 	def test_email_tagged_with_its_sender_for_book_css(self):
-		self.assertIn('<div class="email" data-from="alice">', self.saved)
-		self.assertEqual(self.save(bookdoc.editor_text(self.saved, SENDERS)).count('data-from='), 2)  # the email, and its rule in the head
+		self.assertIn('<div class="email" data-from="alice">', self.page)
+		self.assertEqual(self.page.count('data-from='), 2)  # the email, and its rule in the head
 
 	def test_picture_row_given_its_layout(self):
 		# wide.png is 2:1 and tall.png 1:2, so at one height across 6.25in (6.5in less one gap): 5in and 1.25in
 		self.assertIn(
 			'<div class="figure-row" style="grid-template-columns: minmax(0, 5fr) minmax(0, 1.25fr); width: 6.5in">',
-			self.saved)
+			self.page)
 
 	def test_empty_document_is_one_empty_paragraph(self):
-		self.assertEqual(bookdoc.body_of(self.save('')), '<p></p>\n')
+		self.assertEqual(bookdoc.body_of(self.make([])), '<p></p>\n')
 
 
 class RowWidths(unittest.TestCase):

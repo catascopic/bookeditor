@@ -67,7 +67,7 @@ def fresh_folder(folder: Path):
 		if doc_id == SAMPLE_ID:
 			for picture, size in PICTURES.items():
 				(folder / doc_id / 'images' / picture).write_bytes(png(*size))
-		app.write_document(folder / doc_id, text, name)
+		app.write_document(folder / doc_id, text)
 		app.write_atomic(folder / doc_id / app.NAME, name + '\n')
 	app.sync_book_css()
 
@@ -92,8 +92,8 @@ def add_smoke_test(response):
 
 @app.app.get(f'{SMOKE}sample-as-written')
 def sample_as_written():
-	"""The sample as bookdoc writes it: what the editor's save of it should come to, exactly."""
-	return bookdoc.wrap_document(SAMPLE, 'Sample', base_dir=app.docs_dir / SAMPLE_ID)
+	"""The sample as bookdoc saves it: what the editor's save of it should come to, exactly."""
+	return bookdoc.document_xml(bookdoc.parse_html(SAMPLE))
 
 
 @app.app.get(f'{SMOKE}sample-source')

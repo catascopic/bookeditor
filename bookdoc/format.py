@@ -1,8 +1,9 @@
-"""The book document format: the saved HTML (the master copy) read into blocks, and blocks
-written as HTML.
+"""A document as HTML, read into blocks and blocks written as HTML: the form the editor and the
+server pass a document in, and the page printed from it. (A document is saved as XML: see
+xmlformat.py. Before format 3 it was saved as the HTML file described here, document.html,
+which is still read for documents and versions from then.)
 
-A document on disk is an ordinary HTML file: a short fixed <head>, then a <body> with one
-block per line, using only these shapes:
+The blocks, one per line, use only these shapes:
 
         <h1>…</h1>                      chapter header
         <h2>…</h2>                      section header
@@ -30,23 +31,19 @@ the markers in the order they appear. In blocks, a marker is the run (ID, {'fnre
 A code block is the one place with no other inline shapes: its text is as written, and it may
 hold markers.
 
-A document is a folder of its own (see documents.py): this file is its document.html, and its
-pictures are in the images folder beside it. The <head> links to ../book.css, which the
-editor writes into the documents folder, so a document opened straight from disk in a browser
-looks the way it does in the editor. Every save reads the editor's blocks and writes the
-whole file afresh (blocks_to_html), so each file is in this one form; the <head>, data-from
-and a row's layout are worked out again each time. A save holding anything else is refused
-rather than have it lost.
+What the editor sends is read strictly (parse_document with strict): a save holding anything
+else is refused rather than have it lost. A complete page (document_html) has a short fixed
+<head> linking to ../book.css, which the editor writes into the documents folder; data-from
+and a row's layout are worked out afresh each time it is written.
 
 The email colors are the document's own, kept in senders.txt beside it (see documents.py).
-From them, on every save, the <head> is given the rules that color the emails, so the file
-still looks right opened on its own:
+From them a page's <head> is given the rules that color the emails:
         <style id="sender-colors">body div.email[data-from="alice"] { --sender: …; }</style>
 An email takes the color of the sender whose name is its From line (capitals and spacing
 aside). Between the editor and the server the table travels with the blocks, as data ahead
 of them that is never run:
         <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
-(A file written before documents had folders may hold that <script> in its <head>, or have
+(A file saved before documents had folders may hold that <script> in its <head>, or have
 no table at all, its colors then being the folder's senders.json: see senders_of.)
 
 A body paragraph may carry data-note="…": a note from the RTF importer about a paragraph
@@ -290,9 +287,9 @@ def senders_of(document: str, base_dir=None) -> list[dict]:
 	return [sender for sender in load_senders(base_dir) if sender_key(sender['name']) in used]
 
 
-def editor_text(document: str, senders) -> str:
-	"""What the editor is given for a saved file: its sender table, then its blocks."""
-	return senders_script(senders) + body_of(document)
+def editor_text(blocks, senders) -> str:
+	"""What the editor is given for a document: its sender table, then its blocks."""
+	return senders_script(senders) + blocks_to_html(blocks)
 
 
 # ---------------------------------------------------------------- blocks -> HTML
@@ -412,10 +409,7 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 	return '\n'.join(lines) + '\n'
 
 
-# ---------------------------------------------------------------- the file on disk
-
-DOC_FORMAT = 2  # 2: a document is a folder, its colors in senders.txt
-
+# ---------------------------------------------------------------- a complete page
 
 BOOK_CSS = 'book.css'
 BOOK_CSS_HREF = '../book.css'  # from a document's folder
@@ -430,17 +424,9 @@ def body_of(document: str) -> str:
 	return (match.group(1) if match else document).strip() + '\n'
 
 
-def wrap_document(blocks_html: str, title: str, base_dir=None, styles=None, strict=True) -> str:
-	"""The file to save for the editor's blocks. They are read and written afresh, so the file
-	is in the one form blocks_to_html writes whatever the editor sent; and anything that can't
-	be read is refused (UnknownContent) rather than lost, unless strict is False."""
-	blocks, senders = parse_document(blocks_html, strict)
-	return document_html(blocks, title, base_dir, styles, senders or [])
-
-
 def document_html(blocks: list[dict], title: str, base_dir=None, styles=None, senders=()) -> str:
-	"""A complete HTML file for a document's blocks, titled with the document's name (the <title>
-	is only for show: the name itself is kept in name.txt). base_dir is the document's folder, where its pictures are (for rows of them). senders is
+	"""A complete HTML page for a document's blocks (see printpage.py), titled with the document's
+	name. base_dir is the document's folder, where its pictures are (for rows of them). senders is
 	its table of email colors."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
 	return (
@@ -448,7 +434,7 @@ def document_html(blocks: list[dict], title: str, base_dir=None, styles=None, se
 		'<html lang="en">\n'
 		'<head>\n'
 		'<meta charset="utf-8">\n'
-		f'<meta name="generator" content="bookeditor {DOC_FORMAT}">\n'
+		'<meta name="generator" content="bookeditor">\n'
 		f'<title>{htmllib.escape(title)}</title>\n'
 		f'<link rel="stylesheet" href="{BOOK_CSS_HREF}">\n'
 		f'<style id="sender-colors">\n{sender_rules(clean_senders(senders))}</style>\n'

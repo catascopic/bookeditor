@@ -1,9 +1,10 @@
-"""The book's documents: the saved HTML (the master copy), and everything made from it.
+"""The book's documents: the saved XML (the master copy), and everything made from it.
 
 	documents    the documents folder: a folder per document, by ID; its name and sender colors
 	versions    each document's saved versions: the documents folder is a Git repository
 	compare     two versions of a document compared word by word
-	format      a document's file format (see its description there): HTML -> blocks -> HTML
+	xmlformat   a document's file format (see its description there): XML -> blocks -> XML
+	format      a document as HTML, as the editor has it: HTML -> blocks -> HTML
 	typography  quotes, edge spaces and hyphens, as text is written out
 	styles      styles.json, and the old folder-wide senders.json (read only to migrate old files)
 	pictures    pictures in the documents folder, and rows of them
@@ -18,8 +19,9 @@ from .styles import SENDERS_FILE, clean_senders, column_width, load_senders, loa
 from .typography import plain_edge_spaces, space_quotes
 from .pictures import image_info, load_picture, picture_width, row_widths, store_image
 from .format import (
-	BOOK_CSS, BOOK_CSS_HREF, DOC_FORMAT, UnknownContent, blocks_to_html, body_of, document_html, editor_text, footnote_numbers,
-	parse_document, parse_html, senders_of, senders_script, wrap_document)
+	BOOK_CSS, BOOK_CSS_HREF, UnknownContent, blocks_to_html, body_of, document_html, editor_text, footnote_numbers,
+	parse_document, parse_html, senders_of, senders_script)
+from .xmlformat import DOC_FORMAT, UnreadableDocument, blocks_to_xml, document_xml, parse_xml, read_document
 from . import documents, compare, versions
 from .rtf import html_to_rtf, to_rtf
 from .docx import DOCX_TYPE, html_to_docx, to_docx

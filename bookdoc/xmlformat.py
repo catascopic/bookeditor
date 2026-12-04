@@ -1,0 +1,358 @@
+"""The book document format: a document as it is saved, its master copy, in XML.
+
+A document on disk (document.xml in its folder: see documents.py) is one <document> holding a
+block a line, each one of these:
+
+	<chapter>…</chapter>                   chapter header
+	<section>…</section>                   section header
+	<p>…</p>                               body paragraph
+	<dinkus/>                              dinkus
+	<codeblock>…</codeblock>               code block: its text as written, and footnote markers
+	<figure src="images/x.png" width="3in"><caption>…</caption></figure>
+	                                       picture with caption (width and caption may be left out;
+	                                       without a width, a picture is its own size)
+	<figurerow>                            pictures side by side: two or more <figure>s
+		<figure src="…"/>
+		<figure src="…"/>
+	</figurerow>
+	<journal>
+		<p>…</p>
+	</journal>
+	<email>
+		<from>…</from>
+		<to>…</to>
+		<p>…</p>
+	</email>
+	<footnotes>                            the notes, last of all
+		<note id="ID"><p>…</p></note>
+	</footnotes>
+
+Inline, in any text above but a code block: <b>, <i>, <code> (inline code), <br/> and footnote
+markers, <footnote id="ID"/>. A code block may hold markers, and nothing else but its text.
+
+The rules the shapes follow, for any added later:
+- A box (journal, email, figurerow, footnotes, note) holds only elements; text is held only by
+  the elements for text (chapter, section, p, codeblock, caption, from, to), and in those every
+  character counts, spaces and newlines included. The tabs and newlines between the elements of
+  a box are only for reading the file.
+- Attributes are for values the program reads (a number, an ID, a name it matches, a size);
+  elements are for words a reader reads, which might one day want italics.
+
+A footnote is a marker in the text and a note in the footnotes block, the two sharing an ID
+(any short string); they are numbered by the order of the markers, and the file holds no
+numbers. A body paragraph may carry note="…": a note from the RTF importer about a paragraph it
+could not match to a style (see format.py).
+
+A no-break space is written &#160;, so it can be seen in the file. Characters XML can't hold at
+all (control characters other than tab and newline) are left out.
+
+The program writes every file in this one form (document_xml), reading the editor's blocks and
+writing the whole file afresh on every save. A file is read strictly: anything not in the format
+is refused, naming it and its line, rather than dropped on the next save; and a file that isn't
+well-formed XML can't be read at all. (So a file may be edited by hand, and a slip is caught.)
+
+Before format 3, documents were saved as HTML (document.html): see format.py, which reads them,
+and read_document, which reads either.
+"""
+import re
+from xml.parsers import expat
+
+from .format import UnknownContent, body_of, parse_html
+
+DOC_FORMAT = 3  # 3: XML (2: HTML, a document a folder)
+
+F = frozenset
+MARK_TAGS = {'b': 'b', 'i': 'i', 'code': 'code'}
+TEXT_KINDS = {'chapter': 'chapter', 'section': 'section', 'p': 'body', 'codeblock': 'code'}
+
+
+class UnreadableDocument(UnknownContent):
+	"""A file that isn't well-formed XML, so nothing of it can be read."""
+
+
+# ---------------------------------------------------------------- XML -> blocks
+
+class _Element:
+	__slots__ = ('tag', 'attrs', 'children', 'line')
+
+	def __init__(self, tag, attrs, line):
+		self.tag, self.attrs, self.children, self.line = tag, attrs, [], line
+
+
+def _tree(text: str) -> _Element:
+	"""The file as elements, each knowing its line, its children elements and strings."""
+	parser = expat.ParserCreate()
+	parser.buffer_text = True
+	stack, top = [], []
+
+	def start(tag, attrs):
+		element = _Element(tag, attrs, parser.CurrentLineNumber)
+		(stack[-1].children if stack else top).append(element)
+		stack.append(element)
+
+	def end(tag):
+		stack.pop()
+
+	def data(text):
+		if stack:
+			children = stack[-1].children
+			if children and isinstance(children[-1], str):
+				children[-1] += text
+			else:
+				children.append(text)
+
+	def doctype(*args):
+		raise UnreadableDocument('The document has a <!DOCTYPE>, which the book’s file format has no place for.')
+
+	parser.StartElementHandler, parser.EndElementHandler, parser.CharacterDataHandler = start, end, data
+	parser.StartDoctypeDeclHandler = doctype
+	try:
+		parser.Parse(text, True)
+	except expat.ExpatError as error:
+		raise UnreadableDocument(f'The document isn’t well-formed XML, so it can’t be read ({error}).') from None
+	return top[0]
+
+
+# the attributes each element may have
+_ATTRS = {'document': {'format'}, 'figure': {'src', 'width'}, 'footnote': {'id'}, 'note': {'id'}}
+
+
+class _Reader:
+	def __init__(self):
+		self.unknown = []  # what was passed over, and where
+
+	def passed_over(self, what, line):
+		self.unknown.append(f'{what} (line {line})')
+
+	def check(self, element, allowed=None):
+		"""Note any attribute the element may not have."""
+		allowed = _ATTRS.get(element.tag, set()) if allowed is None else allowed
+		for name in element.attrs:
+			if name not in allowed:
+				self.passed_over(f'{name}="…" on <{element.tag}>', element.line)
+
+	def elements(self, box):
+		"""The elements of a box; any text in it, but the spaces between them, is passed over."""
+		for child in box.children:
+			if isinstance(child, str):
+				if child.strip():
+					self.passed_over(f'“{" ".join(child.split())[:40]}”', box.line)
+			else:
+				yield child
+
+	def document(self, root):
+		if root.tag != 'document':
+			self.passed_over(f'<{root.tag}> where <document> should be', root.line)
+			return []
+		self.check(root)
+		blocks = []
+		for element in self.elements(root):
+			self.block(element, blocks)
+		return blocks
+
+	def block(self, element, blocks):
+		tag = element.tag
+		if tag in TEXT_KINDS:
+			self.check(element, {'note'} if tag == 'p' else set())
+			block = {'type': TEXT_KINDS[tag], 'runs': self.runs(element, code=tag == 'codeblock')}
+			if tag == 'p' and element.attrs.get('note'):
+				block['note'] = element.attrs['note']
+			blocks.append(block)
+		elif tag == 'dinkus':
+			self.check(element)
+			for child in self.elements(element):
+				self.passed_over(f'<{child.tag}> in <dinkus>', child.line)
+			blocks.append({'type': 'dinkus'})
+		elif tag == 'figure':
+			blocks.append(self.figure(element))
+		elif tag == 'figurerow':
+			self.check(element)
+			figures = [self.figure(child) for child in self.box(element, {'figure'})]
+			blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)  # one is just a picture
+		elif tag == 'journal':
+			self.check(element)
+			blocks.append({'type': 'journal', 'paras': [self.paragraph(child) for child in self.box(element, {'p'})]})
+		elif tag == 'email':
+			self.check(element)
+			email = {'type': 'email', 'from': [], 'to': [], 'paras': []}
+			for child in self.box(element, {'from', 'to', 'p'}):
+				if child.tag == 'p':
+					email['paras'].append(self.paragraph(child))
+				else:
+					self.check(child)
+					email[child.tag] = self.runs(child)
+			blocks.append(email)
+		elif tag == 'footnotes':
+			self.check(element)
+			notes = []
+			for child in self.box(element, {'note'}):
+				self.check(child)
+				if not child.attrs.get('id'):
+					self.passed_over('<note> with no id', child.line)
+					continue
+				notes.append({'id': child.attrs['id'], 'paras': [self.paragraph(p) for p in self.box(child, {'p'})]})
+			blocks.append({'type': 'footnotes', 'notes': notes})
+		else:
+			self.passed_over(f'<{tag}>', element.line)
+
+	def box(self, element, allowed):
+		"""The elements of a box that it may hold; any other is passed over."""
+		for child in self.elements(element):
+			if child.tag in allowed:
+				yield child
+			else:
+				self.passed_over(f'<{child.tag}> in <{element.tag}>', child.line)
+
+	def paragraph(self, element):
+		self.check(element, set())
+		return self.runs(element)
+
+	def figure(self, element):
+		self.check(element)
+		width_in = None
+		width = element.attrs.get('width')
+		if width is not None:
+			match = re.fullmatch(r'\s*(\d+(?:\.\d*)?|\.\d+)\s*in\s*', width)
+			if match:
+				width_in = float(match.group(1))
+			else:
+				self.passed_over(f'width="{width}" (a width is in inches, as "3in")', element.line)
+		runs = []
+		for child in self.box(element, {'caption'}):
+			self.check(child)
+			runs = self.runs(child)
+		return {'type': 'figure', 'src': element.attrs.get('src'), 'runs': runs, 'width_in': width_in}
+
+	def runs(self, element, code=False):
+		"""The text of an element for text, as runs: (text, marks), or (ID, {'fnref'}) for a marker."""
+		runs = []
+
+		def add(text, marks):
+			if not text:
+				return
+			if runs and runs[-1][1] == marks:
+				runs[-1] = (runs[-1][0] + text, marks)
+			else:
+				runs.append((text, marks))
+
+		def walk(node, marks):
+			for child in node.children:
+				if isinstance(child, str):
+					add(child, marks)
+					continue
+				tag = child.tag
+				if tag in MARK_TAGS and not code:
+					self.check(child)
+					walk(child, marks | {MARK_TAGS[tag]})
+				elif tag == 'br':
+					self.check(child)
+					add('\n', marks)
+				elif tag == 'footnote' and child.attrs.get('id'):
+					self.check(child)
+					runs.append((child.attrs['id'], F({'fnref'})))
+				else:
+					self.passed_over(f'<{tag}> in <{node.tag}>', child.line)
+					walk(child, marks)  # its words are kept
+		walk(element, F())
+		return runs
+
+
+def parse_xml(text: str, strict=False) -> list[dict]:
+	"""The blocks of a saved document. Anything that isn't one of the format's shapes is passed
+	over; with strict, it is refused instead (UnknownContent), naming what and where. A file that
+	isn't well-formed XML is refused either way (UnreadableDocument)."""
+	reader = _Reader()
+	blocks = reader.document(_tree(text))
+	if strict and reader.unknown:
+		found = ', '.join(list(dict.fromkeys(reader.unknown))[:5])
+		raise UnknownContent(f'The document holds something the book’s file format has no place for: {found}')
+	return blocks
+
+
+def is_xml(text: str) -> bool:
+	return text.lstrip('\ufeff \t\r\n').startswith(('<?xml', '<document'))
+
+
+def read_document(text: str, strict=False) -> list[dict]:
+	"""The blocks of a saved document of any format: XML, or HTML as it was saved before."""
+	return parse_xml(text, strict) if is_xml(text) else parse_html(body_of(text), strict)
+
+
+# ---------------------------------------------------------------- blocks -> XML
+
+# characters XML can't hold, even written as &#…;
+_UNWRITABLE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
+
+
+def _text(text: str) -> str:
+	text = _UNWRITABLE.sub('', text).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+	return text.replace('\xa0', '&#160;').replace('\r', '&#13;')
+
+
+def _attr(value: str) -> str:
+	return _text(value).replace('"', '&quot;').replace('\t', '&#9;').replace('\n', '&#10;')
+
+
+def _marker(marker) -> str:
+	return f'<footnote id="{_attr(marker)}"/>'
+
+
+def _runs(runs) -> str:
+	out = []
+	for text, marks in runs:
+		if 'fnref' in marks:
+			out.append(_marker(text))
+			continue
+		piece = _text(text).replace('\n', '<br/>')
+		for mark, tag in (('code', 'code'), ('i', 'i'), ('b', 'b')):  # bold outermost, as the editor writes it
+			if mark in marks:
+				piece = f'<{tag}>{piece}</{tag}>'
+		out.append(piece)
+	return ''.join(out)
+
+
+def _figure(block) -> str:
+	width = f' width="{block["width_in"]:g}in"' if block.get('width_in') else ''
+	opening = f'<figure src="{_attr(block.get("src") or "")}"{width}'
+	return f'{opening}><caption>{_runs(block["runs"])}</caption></figure>' if block['runs'] else f'{opening}/>'
+
+
+def blocks_to_xml(blocks: list[dict]) -> str:
+	"""The reverse of parse_xml: the blocks as the lines inside <document>, a block a line (and a
+	line for each part of a box)."""
+	lines = []
+	for block in blocks:
+		kind = block['type']
+		if kind == 'dinkus':
+			lines.append('<dinkus/>')
+		elif kind == 'code':
+			# (text as written: no marks, nor <br/> for a new line; but footnote markers)
+			lines.append('<codeblock>' + ''.join(
+				_marker(text) if 'fnref' in marks else _text(text) for text, marks in block['runs']) + '</codeblock>')
+		elif kind == 'figure':
+			lines.append(_figure(block))
+		elif kind == 'figures':
+			lines += ['<figurerow>', *(f'\t{_figure(figure)}' for figure in block['figures']), '</figurerow>']
+		elif kind == 'footnotes':
+			lines.append('<footnotes>')
+			for note in block['notes']:
+				paras = ''.join(f'<p>{_runs(runs)}</p>' for runs in note['paras'] or [[]])
+				lines.append(f'\t<note id="{_attr(note["id"])}">{paras}</note>')
+			lines.append('</footnotes>')
+		elif kind in ('email', 'journal'):
+			lines.append(f'<{kind}>')
+			if kind == 'email':
+				lines += [f'\t<from>{_runs(block["from"])}</from>', f'\t<to>{_runs(block["to"])}</to>']
+			lines += [f'\t<p>{_runs(runs)}</p>' for runs in block['paras']]
+			lines.append(f'</{kind}>')
+		else:
+			tag = {'chapter': 'chapter', 'section': 'section', 'body': 'p'}[kind]
+			note = f' note="{_attr(block["note"])}"' if block.get('note') else ''
+			lines.append(f'<{tag}{note}>{_runs(block["runs"])}</{tag}>')
+	return ''.join(line + '\n' for line in lines)
+
+
+def document_xml(blocks: list[dict]) -> str:
+	"""The whole file for a document's blocks."""
+	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
+	return f'<?xml version="1.0" encoding="utf-8"?>\n<document format="{DOC_FORMAT}">\n{blocks_to_xml(blocks)}</document>\n'

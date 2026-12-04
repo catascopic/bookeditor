@@ -371,14 +371,14 @@ async function run() {
 	})
 	await step('save', async () => {
 		await window.bookEditor.save(); await wait(100)
-		// the editor's HTML of the sample, saved, is exactly what bookdoc writes from the sample
-		const saved = await (await fetch(`/documents/${SAMPLE}/document.html`, { cache: 'no-store' })).text()
+		// the editor's HTML of the sample, saved, is exactly the XML bookdoc writes from the sample
+		const saved = await (await fetch(`/documents/${SAMPLE}/document.xml`, { cache: 'no-store' })).text()
 		const written = await (await fetch('/api/smoke/sample-as-written')).text()
 		return [$('status-message').textContent.replace(/\d{1,2}:\d{2}(:\d{2})?(\s*[AP]M)?/i, 'TIME'), document.title, saved === written ? 'file as written' : saved]
 	})
 	// a saved document saves itself a moment after the changes stop, and before another document is opened
 	await step('autosave', async () => {
-		const onDisk = async () => (await fetch(`/documents/${SAMPLE}/document.html`, { cache: 'no-store' })).text()
+		const onDisk = async () => (await fetch(`/documents/${SAMPLE}/document.xml`, { cache: 'no-store' })).text()
 		const status = () => $('status-file').textContent
 		Object.assign(window.bookEditor.AUTOSAVE, { delay: 200, maxWait: 2000 })
 		const r = { before: status() }
@@ -458,11 +458,11 @@ async function run() {
 		$('history-compare').click(); await wait(800)
 		r.withNow = [!$('compare-view').hidden, document.body.classList.contains('comparing'), dates($('compare-title').textContent),
 			$('compare-summary').textContent, shown()]
-		// the same two as HTML, and back: a way of looking, in the address but not a history entry
+		// the same two as XML, and back: a way of looking, in the address but not a history entry
 		const as = () => new URLSearchParams(location.search).get('as')
 		r.font = getComputedStyle($('compare-page')).fontFamily
-		$('compare-as-html').click(); await wait(800)
-		r.asHtml = [as(), $('compare-as-html').classList.contains('active'), $('compare-summary').textContent, shown()]
+		$('compare-as-xml').click(); await wait(800)
+		r.asXml = [as(), $('compare-as-xml').classList.contains('active'), $('compare-summary').textContent, shown()]
 		$('compare-as-text').click(); await wait(800)
 		r.asText = [as(), $('compare-as-text').classList.contains('active'), $('compare-summary').textContent]
 		document.querySelector('#compare-page .unchanged').click()
@@ -610,9 +610,8 @@ async function run() {
 		r.replaced = window.bookEditor.getSenders()
 		r.emailStyle = document.querySelector('.ProseMirror div.email')?.getAttribute('style')
 		await window.bookEditor.save(); await wait(100)
-		const saved = await (await fetch(`/documents/${SAMPLE}/document.html`, { cache: 'no-store' })).text()
-		const table = await (await fetch(`/documents/${SAMPLE}/senders.txt`, { cache: 'no-store' })).text()
-		r.inFile = [table, saved.includes('div.email[data-from="bob"] { --sender: #26734d;')]
+		// (the colors are kept in senders.txt alone: the document's XML has none)
+		r.inFile = await (await fetch(`/documents/${SAMPLE}/senders.txt`, { cache: 'no-store' })).text()
 		// the sample back as it was, for the steps after
 		await fetch(`/api/doc/${SAMPLE}`, { method: 'PUT', body: await (await fetch('/api/smoke/sample-source')).text() })
 		await window.bookEditor.openFile({ id: SAMPLE, name: 'Sample' })

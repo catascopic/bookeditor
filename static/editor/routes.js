@@ -12,7 +12,7 @@ import { closeComparison, showComparison } from './compare.js'
 //	?doc=<ID>                          the document, to edit
 //	?doc=<ID>&version=<commit>         an earlier version of it, to read
 //	?doc=<ID>&compare=<from>..<to>     two versions compared ("now": the text as it is now),
-//	                                   as text, or with &as=html, as HTML
+//	                                   as text, or with &as=xml, as XML
 //
 // (with &version= too, for a comparison opened from a version on show). Whatever puts something
 // on show keeps the address up to date (setUrl, in createEditor and the comparison); going

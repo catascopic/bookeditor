@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .styles import load_styles
 from .pictures import IMAGE_SRC_RE, image_info
-from .format import BOOK_CSS_HREF, editor_text, wrap_document
+from .format import BOOK_CSS_HREF, document_html
 from .css import book_css
 
 
@@ -52,12 +52,12 @@ def _print_css(page) -> str:
 		'}\n')
 
 
-def printable_html(document: str, base_dir, styles=None, title='', print_now=False, senders=()) -> str:
-	"""A saved document as a page that stands alone. base_dir is the document's folder, senders its
-	table of email colors. print_now opens the print dialog once it has loaded."""
+def printable_html(blocks, base_dir, styles=None, title='', print_now=False, senders=()) -> str:
+	"""A document's blocks as a page that stands alone. base_dir is the document's folder, senders
+	its table of email colors. print_now opens the print dialog once it has loaded."""
 	styles = styles or load_styles()
 	base_dir = Path(base_dir)
-	html = wrap_document(editor_text(document, senders), title=title, base_dir=base_dir, strict=False)
+	html = document_html(blocks, title, base_dir, styles, senders)
 
 	def embed(match):
 		src = htmllib.unescape(match.group(2))

@@ -1,4 +1,6 @@
 """Saved versions: the documents folder as a Git repository, a commit per version of one document."""
+import contextlib
+import io
 import subprocess
 import unittest
 
@@ -34,7 +36,7 @@ class Versions(ServerTest):
 		self.assertFalse(saved['unchanged'])
 		self.assertEqual(saved['version']['message'], 'First draft')
 		self.assertEqual(sorted(git(self.folder, 'ls-files').split()), [
-			'.gitignore', f'{self.a}/document.html', f'{self.a}/images/tall.png', f'{self.a}/images/wide.png',
+			'.gitignore', f'{self.a}/document.xml', f'{self.a}/images/tall.png', f'{self.a}/images/wide.png',
 			f'{self.a}/name.txt', f'{self.a}/senders.txt'])
 		self.assertEqual(self.listed(self.a), [saved['version']])
 		self.assertEqual(self.listed(self.b), [])  # B has no versions: it wasn't part of A's
@@ -81,8 +83,8 @@ class Versions(ServerTest):
 		self.save(self.b, '<p>Changed, not kept.</p>')
 		self.save(self.a, '<p>Changed and kept.</p>')
 		self.version(self.a)
-		self.assertIn('Other.', git(self.folder, 'show', f'HEAD:{self.b}/document.html'))
-		self.assertIn(f'{self.b}/document.html', git(self.folder, 'status', '--porcelain'))  # still to be kept, by B
+		self.assertIn('Other.', git(self.folder, 'show', f'HEAD:{self.b}/document.xml'))
+		self.assertIn(f'{self.b}/document.xml', git(self.folder, 'status', '--porcelain'))  # still to be kept, by B
 
 	def test_reading_a_version(self):
 		self.save(self.a, bookdoc.senders_script([{'name': 'ALICE', 'color': '#b3261e'}]) + '<p>One.</p>')
@@ -118,7 +120,6 @@ class Versions(ServerTest):
 		self.assertIn('One.', self.file(self.a))
 		self.assertEqual(self.file(self.a, 'senders.txt'), '#b3261e  ALICE\n')
 		self.assertEqual(self.file(self.a, 'name.txt'), 'Renamed\n')  # the name it has now
-		self.assertIn('<title>Renamed</title>', self.file(self.a))
 		messages = [v['message'] for v in self.listed(self.a)]
 		self.assertEqual(messages[1:], ['Before restoring an earlier version', 'One'])
 		self.assertRegex(messages[0], r'^Restored the version of [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M: One$')
@@ -134,23 +135,48 @@ class Versions(ServerTest):
 		self.client.post(f'/api/restore/{self.a}/{first["id"]}')
 		self.assertEqual(sorted(p.name for p in (self.folder / self.a / 'images').iterdir()), ['new.png', 'tall.png', 'wide.png'])
 
-	def test_versions_from_when_the_file_was_chapter_html(self):
+	def old_version(self, name, text):
+		"""A version of A from before XML: its folder held name (document.html, or before that
+		chapter.html), the HTML of text. Then the editor starts, saving A as XML again."""
 		folder = self.folder / self.a
 		self.version(self.a)  # (to start the repository)
-		(folder / 'document.html').rename(folder / 'chapter.html')  # as it was first called, and saved as a version then
+		(folder / 'document.xml').unlink()
+		(folder / name).write_text(bookdoc.document_html(bookdoc.parse_html(text), 'A'), encoding='utf-8')
 		git(self.folder, 'add', '--all', '--', self.a)
-		git(self.folder, 'commit', '--quiet', '-m', 'Old name', '--', self.a)
-		app.rename_old_files()
+		git(self.folder, 'commit', '--quiet', '-m', 'Before XML', '--', self.a)
+		with contextlib.redirect_stdout(io.StringIO()):
+			app.rename_old_files()
+			app.convert_html_documents()
 		old = self.listed(self.a)[0]
-		self.assertEqual(sorted(p.name for p in folder.glob('*.html')), ['document.html'])
+		self.assertEqual(self.documents(), ['document.xml'])
 		self.save(self.a, '<p>Newer.</p>')
-		self.assertIn('One.', self.client.get(f'/api/version/{self.a}/{old["id"]}').get_data(as_text=True))
+		return old
+
+	def documents(self):
+		return sorted(p.name for p in (self.folder / self.a).glob('*.*ml'))
+
+	def test_versions_from_before_xml(self):
+		old = self.old_version('document.html', '<p>Was <em>HTML</em>.</p>')
+		self.assertIn('Was <em>HTML</em>.', self.client.get(f'/api/version/{self.a}/{old["id"]}').get_data(as_text=True))
 		compared = self.client.get(f'/api/compare/{self.a}?from={old["id"]}&to=now').get_json()
-		self.assertEqual(compared['summary']['changed'], 1)
+		self.assertEqual([row['kind'] for row in compared['rows']], ['removed', 'added'])
+		as_xml = self.client.get(f'/api/compare/{self.a}?from={old["id"]}&to=now&as=xml').get_json()
+		(row,) = as_xml['rows']
+		old_line = ''.join(part['text'] for part in row['parts'] if part['op'] != 'ins')
+		self.assertEqual(old_line, '<p>Was <i>HTML</i>.</p>')  # the old one as the XML it would be now
 		self.assertEqual(self.client.post(f'/api/restore/{self.a}/{old["id"]}').status_code, 200)
-		self.assertEqual(sorted(p.name for p in folder.glob('*.html')), ['document.html'])  # back under the name it has now
-		self.assertIn('One.', self.file(self.a))
-		self.assertEqual(sorted(git(self.folder, 'ls-files', '--', f'{self.a}/*.html').split()), [f'{self.a}/document.html'])
+		self.assertEqual(self.documents(), ['document.xml'])  # restored, and saved as XML
+		self.assertIn('Was <i>HTML</i>.', self.file(self.a))
+		self.assertEqual(git(self.folder, 'ls-files', '--', f'{self.a}/*.*ml').split(), [f'{self.a}/document.xml'])
+		self.assertEqual(git(self.folder, 'status', '--porcelain', '--', self.a), '')
+
+	def test_versions_from_when_the_file_was_chapter_html(self):
+		old = self.old_version('chapter.html', '<p>One.</p>')
+		self.assertIn('One.', self.client.get(f'/api/version/{self.a}/{old["id"]}').get_data(as_text=True))
+		self.assertEqual(self.client.post(f'/api/restore/{self.a}/{old["id"]}').status_code, 200)
+		self.assertEqual(self.documents(), ['document.xml'])
+		self.assertIn('<p>One.</p>', self.file(self.a))
+		self.assertEqual(git(self.folder, 'ls-files', '--', f'{self.a}/*.*ml').split(), [f'{self.a}/document.xml'])
 
 	def test_unknown_document(self):
 		self.assertEqual(self.client.post('/api/version/0123abcd', json={}).status_code, 404)
