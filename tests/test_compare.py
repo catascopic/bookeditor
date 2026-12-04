@@ -28,7 +28,7 @@ class Paragraphs(unittest.TestCase):
 		listed = paragraphs(bookdoc.parse_html(SAMPLE))
 		self.assertEqual([label for label, _ in listed], [
 			'Chapter', 'Section', '', '', '', '', '', 'Code', 'Picture', 'Picture', 'Picture', 'Picture',
-			'Journal', 'Journal', 'Message', 'Message', 'Message', 'Casebook', 'Casebook', 'Casebook', 'Casebook',
+			'Journal', 'Journal', 'Message', 'Message', 'Message', 'Casebook', 'Casebook', 'Casebook', 'Casebook', 'Casebook',
 			'Suspect', 'Suspect', 'Suspect', 'Suspect', 'Suspect', '',
 			'Footnote', 'Footnote', 'Footnote', 'Footnote', 'Footnote', 'Footnote'])
 		self.assertIn(('', 'Plain text, bold, italic, both and inline code.[1]'), listed)  # formatting left out

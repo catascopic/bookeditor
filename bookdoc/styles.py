@@ -1,4 +1,4 @@
-"""The book's look (styles.json) and the email senders (senders.json) of a documents folder."""
+"""The book's look (styles.json) and the message senders (senders.json) of a documents folder."""
 import colorsys
 import json
 import re
@@ -9,13 +9,30 @@ STYLES_PATH = Path(__file__).parent.parent / 'styles.json'  # beside the package
 
 
 def load_styles():
-	return json.loads(STYLES_PATH.read_text(encoding='utf-8'))
+	"""styles.json, each style that is "like" another filled in from that one."""
+	styles = json.loads(STYLES_PATH.read_text(encoding='utf-8'))
+	blocks = styles['blocks']
+	for name, style in blocks.items():
+		if style.get('like') in blocks:
+			blocks[name] = {**blocks[style['like']], **style}
+	return styles
 
 
-# ---------------------------------------------------------------- email senders
+def journal_styles(styles) -> list[str]:
+	"""The names of the styles a journal entry can take: journal, and those like it."""
+	return [name for name, style in styles['blocks'].items() if name == 'journal' or style.get('like') == 'journal']
+
+
+def journal_style(styles, name=None) -> dict:
+	"""A journal entry's style: the one it names (style="casebook"), or journal's own if it names
+	none, or one that isn't a journal style in styles.json."""
+	return styles['blocks'][name if name in journal_styles(styles) else 'journal']
+
+
+# ---------------------------------------------------------------- message senders
 #
 # The colors of the senders are a table in each document: [{"name": "ALICE", "color": "#b3261e"}, ...]
-# (see bookdoc/format.py). An email whose From line is that name (capitals and spacing aside)
+# (see bookdoc/format.py). A message whose From line is that name (capitals and spacing aside)
 # is drawn in that color. A folder's senders.json is how it used to be done, and is read only
 # to give an older document its table the first time it is opened.
 

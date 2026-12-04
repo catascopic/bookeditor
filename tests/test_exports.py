@@ -56,11 +56,14 @@ class Rtf(unittest.TestCase):
 	def test_import_notes_left_out(self):
 		self.assertNotIn('Closest style', self.rtf)
 
-	def test_casebook_titled_and_shaded_darker_than_a_journal(self):
+	def test_casebook_headed_and_shaded_darker_than_a_journal(self):
 		colors = re.search(r'\{\\colortbl ;(.*?)\}', self.rtf).group(1).split(';')
 		shade = colors.index('\\red227\\green210\\blue171') + 1  # (color 0 is the default, before the first ;)
+		# a header, the subheader straight under it, and a subheader between paragraphs, spaced as they are
 		self.assertIn(f'\\cbpat{shade}\\sl240\\slmult1\\qc\\plain\\f0\\fs20\\b 1. The {{\\i Jimmy Buffett}} Incident\\par', self.rtf)
+		self.assertIn('\\sa200\\brdrt', re.search(r'[^\n]*Fall 2004[^\n]*', self.rtf).group())
 		self.assertIn('\\qc\\plain\\f0\\fs20\\i Fall 2004, Ms. Turner\\u8217?s Science class\\par', self.rtf)
+		self.assertIn('\\qc\\plain\\f0\\fs20\\i Later that week\\par', self.rtf)
 		self.assertIn('\\red243\\green233\\blue210', colors)  # the journal's
 
 	def test_suspects_named_with_their_stars(self):
@@ -76,15 +79,17 @@ class RtfRoundTrip(unittest.TestCase):
 
 	What RTF can't say comes back as what it looks like: a picture without a width of its own
 	comes back at the width it was drawn, and footnote IDs are numbered afresh (n1, n2...).
-	The importer is for one collection of files, made before casebooks, suspect lists and the
-	titles of journal entries: those are left out of the sample here.
+	The importer is for one collection of files, made before suspect lists, casebook entries and
+	headers in journal entries: those are left out of the sample here.
 	"""
 
 	def setUp(self):
 		rtf_parser_or_skip(self)
 		self.folder = make_folder(self)
 		self.styles = styles()
-		self.blocks = [block for block in bookdoc.parse_html(SAMPLE) if block['type'] not in ('casebook', 'suspects')]
+		plain = lambda block: block['type'] != 'journal' or (
+			not block['style'] and all(inner['type'] == 'body' for inner in block['blocks']))
+		self.blocks = [block for block in bookdoc.parse_html(SAMPLE) if block['type'] != 'suspects' and plain(block)]
 		self.blocks[-1]['notes'] = [note for note in self.blocks[-1]['notes'] if note['id'] != 'cb1']  # (the casebook's)
 
 	def round_trip(self, blocks):
@@ -115,9 +120,6 @@ class RtfRoundTrip(unittest.TestCase):
 		for figure in figures:
 			figure['src'] = hashlib.sha1((self.folder / figure['src']).read_bytes()).hexdigest()[:10]
 		for block in blocks:
-			if block['type'] == 'journal':  # (the importer gives none, as there are none to give)
-				block.setdefault('title', [])
-				block.setdefault('subtitle', [])
 			for runs in _block_runs(block):
 				runs[:] = [(ids.setdefault(text, f'n{len(ids) + 1}'), marks) if 'fnref' in marks else (text, marks)
 					for text, marks in runs]
@@ -295,7 +297,7 @@ class PrintPage(unittest.TestCase):
 		self.assertNotIn('print()', bookdoc.printable_html(self.blocks, self.folder, title='Sample'))
 
 	def test_sender_color_included(self):
-		self.assertIn('body div.email[data-from="alice"] { --sender: #b3261e;', self.page)
+		self.assertIn('body div.message[data-from="alice"] { --sender: #b3261e;', self.page)
 
 	def test_suspects_stars_drawn_by_the_css(self):
 		self.assertIn('<div class="suspect" data-level="4">', self.page)
@@ -358,8 +360,8 @@ class Markdown(unittest.TestCase):
 			'<p>Some <strong>bold <em>and both</em></strong> <em>then</em> plain, <code>code `with` ticks</code>.</p>\n'))
 
 	def test_a_line_broken_in_a_box_and_lines_of_a_header(self):
-		email = {'type': 'email', 'from': [('ALICE', F())], 'to': [], 'paras': [[('One\nTwo', F())], []]}
-		markdown = self.md({'type': 'section', 'runs': [('A\nsection #', F())]}, email)
+		message = {'type': 'message', 'from': [('ALICE', F())], 'to': [], 'paras': [[('One\nTwo', F())], []]}
+		markdown = self.md({'type': 'section', 'runs': [('A\nsection #', F())]}, message)
 		self.assertEqual(markdown, '## A section \\#\n\n> **From:** ALICE\n>\n> One\\\n> Two\n')
 		self.assertEqual(self.rendered(markdown), (
 			'<h2>A section #</h2>\n<blockquote>\n<p><strong>From:</strong> ALICE</p>\n<p>One<br />\nTwo</p>\n</blockquote>\n'))
@@ -378,14 +380,21 @@ class Markdown(unittest.TestCase):
 		self.assertEqual(markdown, (
 			'Text.[^1]\n\n[^1]: First.\n\n    Second, *italic*\n\n[^2]: Its marker was deleted.\n'))
 
-	def test_a_journal_with_only_a_subtitle_or_nothing(self):
-		journal = {'type': 'journal', 'title': [], 'subtitle': [('Monday', F())], 'paras': [[('Rain.', F())]]}
-		self.assertEqual(self.md(journal), '> *Monday*\n>\n> Rain.\n')
-		self.assertEqual(self.md({'type': 'casebook', 'paras': [[('Rain.', F())]]}), '> Rain.\n')
+	def test_a_journals_headers_anywhere(self):
+		line = lambda kind, text: {'type': kind, 'runs': [(text, F())]}
+		journal = {'type': 'journal', 'style': None, 'blocks': [
+			line('section', 'Monday'), line('body', 'Rain.'), line('chapter', 'Later'), line('section', 'Tuesday'),
+			line('chapter', 'Last')]}
+		markdown = self.md(journal)
+		self.assertEqual(markdown, '> *Monday*\n>\n> Rain.\n>\n> **Later**\\\n> *Tuesday*\n>\n> **Last**\n')
+		self.assertEqual(self.rendered(markdown), (
+			'<blockquote>\n<p><em>Monday</em></p>\n<p>Rain.</p>\n<p><strong>Later</strong><br />\n<em>Tuesday</em></p>\n'
+			'<p><strong>Last</strong></p>\n</blockquote>\n'))
+		self.assertEqual(self.md({'type': 'journal', 'style': 'casebook', 'blocks': [line('body', 'Rain.')]}), '> Rain.\n')
 
 	def test_what_markdown_cant_show_is_left_out(self):
 		markdown = self.md(
-			self.para(), {'type': 'chapter', 'runs': []}, {'type': 'journal', 'paras': [[]]},
+			self.para(), {'type': 'chapter', 'runs': []}, {'type': 'journal', 'style': None, 'blocks': [{'type': 'body', 'runs': []}]},
 			{'type': 'figure', 'src': 'images/my picture (2).png', 'runs': [], 'width_in': 3.0},
 			{'type': 'body', 'runs': [('Noted.', F())], 'note': 'Was Arial.'})
 		self.assertEqual(markdown, '![](<images/my picture (2).png>)\n\nNoted.\n')

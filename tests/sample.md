@@ -48,6 +48,8 @@ Right
 >
 > **Background:** Clay hums.[^5]
 >
+> *Later that week*
+>
 > **Theory:** He knew.
 
 - **Edwin Albright** ★★★★
@@ -70,6 +72,6 @@ The last paragraph.
 
     The second paragraph.
 
-[^4]: A note on an email.
+[^4]: A note on a message.
 
 [^5]: A note on a casebook.

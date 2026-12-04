@@ -1,7 +1,7 @@
 """The layout the word-processor exports (RTF, .docx) share: see _Builder."""
 from pathlib import Path
 
-from .styles import sender_key, text_color_on
+from .styles import journal_style, sender_key, text_color_on
 from .typography import plain_edge_spaces, space_quotes
 from .pictures import load_picture, picture_width, row_widths
 from .format import _plain
@@ -30,7 +30,7 @@ class _Builder:
 	"""A document's blocks laid out as the paragraphs of a word-processor file.
 
 	This decides what the paragraphs are and how they sit: their styles, the space between them
-	(see add), what is kept together on one page, the boxes round messages, journals, casebooks and code,
+	(see add), what is kept together on one page, the boxes round messages, journal entries and code,
 	pictures alone and side by side, and the footnotes. A box is kept on one page if it fits
 	(its paragraphs keep with the next and aren't split); one longer than a page runs on.
 
@@ -116,16 +116,15 @@ class _Builder:
 			return self.row(block)
 		if kind == 'footnotes':
 			return self.notes(block)
+		if kind == 'journal':
+			return self.journal(block)
 		style = self.blocks[kind]
 		before, after = style.get('space_before'), style.get('space_after')
 		if kind == 'dinkus':
 			symbol = style.get('symbol_font') or style['font']
 			self.add(style, ''.join(self.label(c, style, font=None if c == ' ' else symbol) for c in style['text']), before, after)
-		elif kind == 'email':
-			self.email(block, style)
-		elif kind in ('journal', 'casebook'):
-			heads = [(block[part], self.head_style(style, part)) for part in ('title', 'subtitle') if block.get(part)]
-			self.container(style, block['paras'], first_before=before, heads=heads, **self.shading(style))
+		elif kind == 'message':
+			self.message(block, style)
 		elif kind == 'suspects':
 			self.suspects(block, style)
 		elif kind == 'code':
@@ -134,7 +133,7 @@ class _Builder:
 			self.add(style, self.runs(block['runs'], style), before, after)
 
 	def shading(self, style):
-		"""A box on its own background (journals, code), made as for emails: a hairline border in
+		"""A box on its own background (journal entries, code), made as for messages: a hairline border in
 		the background's color round every paragraph, the box's padding as the gap, and the
 		paragraph shaded."""
 		if not style.get('background'):
@@ -144,24 +143,37 @@ class _Builder:
 			layout['look'] = {'color': style['color']}
 		return layout
 
-	def container(self, style, paras, first_before, look=None, heads=(), **layout):
-		"""Paragraphs of an email, journal or casebook: spaced apart, with the block's own space at
-		the ends. heads are (runs, style) for a title and subtitle above them, one under the other."""
-		lines = [*heads, *((runs, style) for runs in paras)]
-		for i, (runs, line_style) in enumerate(lines):
+	def container(self, style, lines, first_before, look=None, **layout):
+		"""The lines of a message or journal entry, each (runs, its style, the space under it), with
+		the block's own space at the ends."""
+		for i, (runs, line_style, gap) in enumerate(lines):
 			last = i == len(lines) - 1
-			after = style.get('space_after') if last else 0 if i < len(heads) - 1 else style.get('para_spacing')
 			self.add(
-				line_style, self.runs(runs, line_style, look=look), first_before if i == 0 else 0, after, look,
-				keep_next=not last, keep_lines=True, **layout)
+				line_style, self.runs(runs, line_style, look=look), first_before if i == 0 else 0,
+				style.get('space_after') if last else gap, look, keep_next=not last, keep_lines=True, **layout)
+
+	def journal(self, block):
+		"""A journal entry, in its style (journal's, or the one it names: see journal_style): its
+		paragraphs, headers and subheaders spaced apart, but a subheader straight under a header."""
+		style = journal_style(self.styles, block.get('style'))
+		inner = block['blocks'] or [{'type': 'body', 'runs': []}]
+		lines = []
+		for i, part in enumerate(inner):
+			under = inner[i + 1]['type'] if i + 1 < len(inner) else None
+			gap = 0 if part['type'] == 'chapter' and under == 'section' else style.get('para_spacing')
+			lines.append((part['runs'], self.head_style(style, part['type']), gap))
+		self.container(style, lines, first_before=style.get('space_before'), **self.shading(style))
 
 	@staticmethod
-	def head_style(style, part):
-		"""The style of a journal's or casebook's title or subtitle: its own, made bold or italic."""
-		align = {'align': style.get('title_align', 'center')}
-		if part == 'title':
-			return {**style, **align, 'bold': style.get('title_bold', True)}
-		return {**style, **align, 'italic': style.get('subtitle_italic', True)}
+	def head_style(style, kind):
+		"""The style of a line of a journal entry: a header bold and a subheader italic (as the
+		entry's style says), both aligned as heading_align; a paragraph as the entry."""
+		align = {'align': style.get('heading_align', 'center')}
+		if kind == 'chapter':
+			return {**style, **align, 'bold': style.get('heading_bold', True)}
+		if kind == 'section':
+			return {**style, **align, 'italic': style.get('subheading_italic', True)}
+		return style
 
 	def suspects(self, block, style):
 		"""A suspect list: each suspect's name, with their stars after it, and what is said of them.
@@ -181,7 +193,7 @@ class _Builder:
 				last = i == len(paras) - 1
 				self.add(style, self.runs(runs, style), 0, end if last else style.get('para_spacing'), keep_next=not last, keep_lines=True)
 
-	def email(self, block, style):
+	def message(self, block, style):
 		"""A box in the sender's color, with From and To on a band of that color across the top.
 
 		Neither format has boxes as such: each paragraph gets the same border on all four sides,
@@ -195,7 +207,8 @@ class _Builder:
 			self.label(style['from_label'], style, look) + self.runs(block['from'], style, look=look)
 			+ self.label(style['to_label'], style, look) + self.runs(block['to'], style, look=look))
 		self.add(style, header, style.get('space_before'), 0, look, keep_next=True, keep_lines=True, box=box, fill=color)
-		self.container(style, block['paras'], first_before=0, box=box)
+		lines = [(runs, style, style.get('para_spacing')) for runs in block['paras']]
+		self.container(style, lines, first_before=0, box=box)
 
 	def figure(self, block):
 		style, text = self.blocks['figure'], self.caption_style()

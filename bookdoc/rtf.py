@@ -164,7 +164,7 @@ class _RtfBuilder(_Builder):
 
 def to_rtf(blocks: list[dict], styles=None, base_dir=None, senders=()) -> str:
 	"""base_dir is the folder the document lives in; pictures are found relative to it.
-	senders is the document's table of email colors."""
+	senders is the document's table of message colors."""
 	return _RtfBuilder(styles or load_styles(), base_dir, senders).document(blocks)
 
 

@@ -5,8 +5,8 @@ which is still read for documents and versions from then.)
 
 The blocks, one per line, use only these shapes:
 
-        <h1>…</h1>                      chapter header
-        <h2>…</h2>                      section header
+        <h1>…</h1>                      chapter header (in a journal entry, a header)
+        <h2>…</h2>                      section header (in a journal entry, a subheader)
         <p>…</p>                        body paragraph
         <hr>                            dinkus
         <pre><code>…</code></pre>       code block (text as written, and footnote markers)
@@ -16,14 +16,18 @@ The blocks, one per line, use only these shapes:
         (each picture at its own width, or if none has one, all one height filling the column; bottoms
         and captions lined up. On save the row is given its layout as style="grid-template-columns: …;
         width: …", worked out by row_widths)
-        <div class="journal"><div class="box-title">…</div><div class="box-subtitle">…</div><p>…</p>…</div>
-        <div class="casebook">…</div>    (a casebook entry: as a journal, in a style of its own)
-        (the title and subtitle are always there, empty if the box has none)
+        <div class="journal" data-style="casebook"><h1>…</h1><h2>…</h2><p>…</p>…</div>
+        (a journal entry: paragraphs, and headers and subheaders anywhere among them; data-style,
+        if there, names the style in styles.json it takes in place of journal's own)
         <div class="suspects"><div class="suspect" data-level="4"><div class="suspect-name">…</div><p>…</p>…</div>…</div>
         (a suspect list: each suspect's name, its level, 1 to 5, shown as stars, and paragraphs about them)
-        <div class="email" data-from="alice"><div class="email-from">…</div><div class="email-to">…</div><p>…</p>…</div>
-        (data-from is the sender, written on save for the document's own sender colors to color the email by)
+        <div class="message" data-from="alice"><div class="message-from">…</div><div class="message-to">…</div><p>…</p>…</div>
+        (data-from is the sender, written on save for the document's own sender colors to color the message by)
         <div class="footnotes"><div class="footnote" id="fn-ID"><a class="fnback" href="#fnref-ID">1</a><div class="footnote-text"><p>…</p>…</div></div>…</div>
+
+Read too, as they were written before: a message as div.email (with email-from and email-to), a
+casebook entry as div.casebook, and an entry's header and subheader at its top as div.box-title
+and div.box-subtitle (empty when it had none).
 
 Inline: <strong>, <em>, <code> (inline code), <br>, and footnote markers:
         <sup class="fnref"><a id="fnref-ID" href="#fn-ID">1</a></sup>
@@ -40,10 +44,10 @@ else is refused rather than have it lost. A complete page (document_html) has a 
 <head> linking to ../book.css, which the editor writes into the documents folder; data-from
 and a row's layout are worked out afresh each time it is written.
 
-The email colors are the document's own, kept in senders.txt beside it (see documents.py).
-From them a page's <head> is given the rules that color the emails:
-        <style id="sender-colors">body div.email[data-from="alice"] { --sender: …; }</style>
-An email takes the color of the sender whose name is its From line (capitals and spacing
+The message colors are the document's own, kept in senders.txt beside it (see documents.py).
+From them a page's <head> is given the rules that color the messages:
+        <style id="sender-colors">body div.message[data-from="alice"] { --sender: …; }</style>
+A message takes the color of the sender whose name is its From line (capitals and spacing
 aside). Between the editor and the server the table travels with the blocks, as data ahead
 of them that is never run:
         <script type="application/json" id="senders">[{"name": "ALICE", "color": "#b3261e"}, …]</script>
@@ -74,8 +78,15 @@ TEXT_TAGS = {'h1': 'chapter', 'h2': 'section', 'p': 'para', 'pre': 'code'}
 # ---------------------------------------------------------------- HTML -> blocks
 
 DIV_KINDS = (
-	'email-from', 'email-to', 'email', 'journal', 'casebook', 'box-title', 'box-subtitle', 'suspects', 'suspect',
-	'suspect-name', 'footnotes', 'footnote', 'footnote-text', 'figure-row')
+	'message-from', 'message-to', 'message', 'journal', 'suspects', 'suspect', 'suspect-name',
+	'footnotes', 'footnote', 'footnote-text', 'figure-row',
+	'email-from', 'email-to', 'email', 'casebook', 'box-title', 'box-subtitle')  # (the last, as written before)
+OLD_DIV_KINDS = {'email-from': 'message-from', 'email-to': 'message-to', 'email': 'message', 'casebook': 'journal'}
+
+TAGS = {'chapter': 'h1', 'section': 'h2', 'body': 'p'}
+
+# a journal entry's style: a name in styles.json (see journal_style)
+STYLE_NAME = re.compile(r'[a-z][a-z0-9_-]*')
 
 
 LEVELS = range(1, 6)  # a suspect's level: how many stars
@@ -109,7 +120,7 @@ class _DocParser(HTMLParser):
 	def __init__(self):
 		super().__init__(convert_charrefs=True)
 		self.blocks = []
-		self.container = None  # the email/journal/casebook/suspects/footnotes block being filled, if any
+		self.container = None  # the message/journal/suspects/footnotes block being filled, if any
 		self.suspect = None  # the suspect being read, in a suspect list: {'name', 'level', 'paras'}
 		self.figure = None  # the picture block being filled, if any
 		self.row = None  # the row of pictures being filled, if any
@@ -149,16 +160,21 @@ class _DocParser(HTMLParser):
 		if tag in TEXT_TAGS:
 			self._open(TEXT_TAGS[tag], attrs.get('data-note'))
 		elif tag == 'div':
-			kind = next((k for k in DIV_KINDS if k in classes), None)
+			found = next((k for k in DIV_KINDS if k in classes), None)
+			kind = OLD_DIV_KINDS.get(found, found)
 			self.divs.append(kind)
-			if kind == 'email-from':
+			if kind == 'message-from':
 				self._open('from')
-			elif kind == 'email-to':
+			elif kind == 'message-to':
 				self._open('to')
-			elif kind == 'email':
-				self.container = {'type': 'email', 'from': [], 'to': [], 'paras': []}
-			elif kind in ('journal', 'casebook'):
-				self.container = {'type': kind, 'title': [], 'subtitle': [], 'paras': []}
+			elif kind == 'message':
+				self.container = {'type': 'message', 'from': [], 'to': [], 'paras': []}
+			elif kind == 'journal':
+				style = attrs.get('data-style') or ('casebook' if found == 'casebook' else None)
+				if style is not None and not STYLE_NAME.fullmatch(style):
+					self.unknown.append(f'data-style="{style}"')
+					style = None
+				self.container = {'type': 'journal', 'style': None if style == 'journal' else style, 'blocks': []}
 			elif kind == 'box-title':
 				self._open('title')
 			elif kind == 'box-subtitle':
@@ -208,7 +224,7 @@ class _DocParser(HTMLParser):
 			self._close()
 		elif tag == 'div':
 			kind = self.divs.pop() if self.divs else None
-			if kind in ('email-from', 'email-to', 'box-title', 'box-subtitle', 'suspect-name'):
+			if kind in ('message-from', 'message-to', 'box-title', 'box-subtitle', 'suspect-name'):
 				self._close()
 			elif kind == 'suspect' and self.suspect is not None:
 				if self.container and self.container['type'] == 'suspects':
@@ -222,7 +238,7 @@ class _DocParser(HTMLParser):
 				if self.note['id'] and self.container and self.container['type'] == 'footnotes':
 					self.container['notes'].append(self.note)
 				self.note = None
-			elif kind in ('email', 'journal', 'casebook', 'suspects', 'footnotes') and self.container is not None:
+			elif kind in ('message', 'journal', 'suspects', 'footnotes') and self.container is not None:
 				self.blocks.append(self.container)
 				self.container = None
 		elif tag == 'sup' and self.in_marker:
@@ -264,11 +280,11 @@ class _DocParser(HTMLParser):
 			if self.figure is not None:
 				self.figure['runs'] = runs
 		elif kind in ('from', 'to'):
-			if self.container and self.container['type'] == 'email':
+			if self.container and self.container['type'] == 'message':
 				self.container[kind] = runs
-		elif kind in ('title', 'subtitle'):
-			if self.container and self.container['type'] in ('journal', 'casebook'):
-				self.container[kind] = runs
+		elif kind in ('title', 'subtitle'):  # (an entry's header and subheader, as they were written before)
+			if runs and self.container and self.container['type'] == 'journal':
+				self.container['blocks'].append({'type': 'chapter' if kind == 'title' else 'section', 'runs': runs})
 		elif kind == 'name':
 			if self.suspect is not None:
 				self.suspect['name'] = runs
@@ -276,6 +292,8 @@ class _DocParser(HTMLParser):
 			self.note['paras'].append(runs)
 		elif kind == 'para' and self.suspect is not None:
 			self.suspect['paras'].append(runs)
+		elif kind in ('para', 'chapter', 'section') and self.container and self.container['type'] == 'journal':
+			self.container['blocks'].append({'type': 'body' if kind == 'para' else kind, 'runs': runs})
 		elif kind == 'para' and self.container is not None:
 			if 'paras' in self.container:
 				self.container['paras'].append(runs)
@@ -327,7 +345,7 @@ def senders_of(document: str, base_dir=None) -> list[dict]:
 		return senders
 	if not base_dir:
 		return []
-	used = {sender_key(_plain(block['from'])) for block in blocks if block['type'] == 'email'}
+	used = {sender_key(_plain(block['from'])) for block in blocks if block['type'] == 'message'}
 	return [sender for sender in load_senders(base_dir) if sender_key(sender['name']) in used]
 
 
@@ -356,10 +374,10 @@ def footnote_numbers(blocks) -> dict:
 
 def _block_runs(block):
 	"""Every list of runs in a block that can hold footnote markers."""
-	if block['type'] == 'email':
+	if block['type'] == 'message':
 		return block['paras']
-	if block['type'] in ('journal', 'casebook'):
-		return [block.get('title', []), block.get('subtitle', []), *block['paras']]
+	if block['type'] == 'journal':
+		return [inner['runs'] for inner in block['blocks']]
 	if block['type'] == 'suspects':
 		return [runs for suspect in block['suspects'] for runs in suspect['paras']]
 	if block['type'] in ('chapter', 'section', 'body', 'code', 'figure'):
@@ -395,7 +413,7 @@ def _plain(runs) -> str:
 
 def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 	"""The reverse of parse_html: blocks as HTML, one per line, in the one form every saved
-	file is written in. Each email is tagged with its sender (data-from) for book.css to
+	file is written in. Each message is tagged with its sender (data-from) for book.css to
 	color it; given base_dir, the documents folder, each row of pictures is given its layout
 	for book.css too (see row_widths). Neither is part of the document: both are worked out
 	afresh each time."""
@@ -442,16 +460,19 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 					f'<div class="footnote" id="fn-{ref}"><a class="fnback" href="#fnref-{ref}">{numbers.get(note["id"], "?")}</a>'
 					f'<div class="footnote-text">{paras}</div></div>')
 			lines.append('</div>')
-		elif kind in ('email', 'journal', 'casebook'):
-			sender = sender_key(_plain(block['from'])) if kind == 'email' else None
-			lines.append(f'<div class="{kind}"' + (f' data-from="{htmllib.escape(sender, quote=True)}">' if kind == 'email' else '>'))
-			if kind == 'email':
-				lines.append(f'<div class="email-from">{runs_html(block["from"])}</div>')
-				lines.append(f'<div class="email-to">{runs_html(block["to"])}</div>')
-			else:
-				lines.append(f'<div class="box-title">{runs_html(block.get("title", []))}</div>')
-				lines.append(f'<div class="box-subtitle">{runs_html(block.get("subtitle", []))}</div>')
+		elif kind == 'message':
+			sender = htmllib.escape(sender_key(_plain(block['from'])), quote=True)
+			lines.append(f'<div class="message" data-from="{sender}">')
+			lines.append(f'<div class="message-from">{runs_html(block["from"])}</div>')
+			lines.append(f'<div class="message-to">{runs_html(block["to"])}</div>')
 			lines += [f'<p>{runs_html(runs)}</p>' for runs in block['paras']]
+			lines.append('</div>')
+		elif kind == 'journal':
+			style = f' data-style="{htmllib.escape(block["style"], quote=True)}"' if block.get('style') else ''
+			lines.append(f'<div class="journal"{style}>')
+			for inner in block['blocks']:
+				tag = TAGS[inner['type']]
+				lines.append(f'<{tag}>{runs_html(inner["runs"])}</{tag}>')
 			lines.append('</div>')
 		elif kind == 'suspects':
 			lines.append('<div class="suspects">')
@@ -462,7 +483,7 @@ def blocks_to_html(blocks: list[dict], base_dir=None, styles=None) -> str:
 				lines.append('</div>')
 			lines.append('</div>')
 		else:
-			tag = {'chapter': 'h1', 'section': 'h2', 'body': 'p'}[kind]
+			tag = TAGS[kind]
 			note = f' data-note="{htmllib.escape(block["note"], quote=True)}"' if block.get('note') else ''
 			lines.append(f'<{tag}{note}>{runs_html(block["runs"])}</{tag}>')
 	return '\n'.join(lines) + '\n'
@@ -486,7 +507,7 @@ def body_of(document: str) -> str:
 def document_html(blocks: list[dict], title: str, base_dir=None, styles=None, senders=()) -> str:
 	"""A complete HTML page for a document's blocks (see printpage.py), titled with the document's
 	name. base_dir is the document's folder, where its pictures are (for rows of them). senders is
-	its table of email colors."""
+	its table of message colors."""
 	blocks = blocks or [{'type': 'body', 'runs': []}]  # an empty document is one empty paragraph
 	return (
 		'<!DOCTYPE html>\n'

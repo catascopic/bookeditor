@@ -5,7 +5,7 @@
 		<id>/               eight hex digits, given when the document is first saved
 			document.xml    the document itself (see xmlformat.py)
 			name.txt        its name, as the editor shows it: one line
-			senders.txt     the colors of its email senders (see below)
+			senders.txt     the colors of its message senders (see below)
 			images/         its pictures, which the document refers to as images/<file>
 
 (Before format 3 the document was document.html, and at first chapter.html: a folder that

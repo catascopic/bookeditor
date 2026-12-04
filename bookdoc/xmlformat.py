@@ -3,8 +3,8 @@
 A document on disk (document.xml in its folder: see documents.py) is one <document> holding a
 block a line, each one of these:
 
-	<chapter>…</chapter>                   chapter header
-	<section>…</section>                   section header
+	<heading>…</heading>                   chapter header
+	<subheading>…</subheading>             section header
 	<p>…</p>                               body paragraph
 	<dinkus/>                              dinkus
 	<codeblock>…</codeblock>               code block: its text as written, and footnote markers
@@ -15,12 +15,11 @@ block a line, each one of these:
 		<figure src="…"/>
 		<figure src="…"/>
 	</figurerow>
-	<journal>                              a journal entry: a title and subtitle if it has them
-		<title>…</title>
-		<subtitle>…</subtitle>
+	<journal style="casebook">             a journal entry: paragraphs, with headers and subheaders
+		<heading>…</heading>               anywhere among them. style, if there, names the style in
+		<subheading>…</subheading>         styles.json the entry takes in place of journal's own
 		<p>…</p>
 	</journal>
-	<casebook>…</casebook>                 a casebook entry: as a journal, in a style of its own
 	<suspectlist>                          suspects, each with a level, 1 to 5 (shown as so many stars)
 		<suspect name="…" level="4">
 			<p>…</p>
@@ -37,13 +36,15 @@ Inline, in any text above but a code block: <b>, <i>, <code> (inline code), <br/
 markers, <footnote id="ID"/>. A code block may hold markers, and nothing else but its text.
 
 The rules the shapes follow, for any added later:
-- A box (journal, casebook, suspectlist, suspect, message, figurerow, footnotes, note) holds only
-  elements; text is held only by the elements for text (chapter, section, p, codeblock, caption,
-  title, subtitle), and in those every
+- A box (journal, suspectlist, suspect, message, figurerow, footnotes, note) holds only elements;
+  text is held only by the elements for text (heading, subheading, p, codeblock, caption), and
+  in those every
   character counts, spaces and newlines included. The tabs and newlines between the elements of
   a box are only for reading the file.
-- Attributes are for values the program reads (a number, an ID, a name it matches, a size);
-  elements are for words a reader reads, which might one day want italics.
+- Attributes are for values the program reads (a number, an ID, a name it matches, a size, a
+  style); elements are for words a reader reads, which might one day want italics.
+- An element is named for what it holds, the same wherever it is: a <heading> is a chapter's
+  name at the top level of the document, and an entry's header in a journal.
 
 A footnote is a marker in the text and a note in the footnotes block, the two sharing an ID
 (any short string); they are numbered by the order of the markers, and the file holds no
@@ -59,19 +60,23 @@ is refused, naming it and its line, rather than dropped on the next save; and a 
 well-formed XML can't be read at all. (So a file may be edited by hand, and a slip is caught.)
 
 Before format 3, documents were saved as HTML (document.html): see format.py, which reads them,
-and read_document, which reads either. In format 3 a message was an <email> holding <from> and
-<to> elements; that is read too, and written the new way.
+and read_document, which reads either. Older XML is read too, and written the new way: in format
+3 a message was an <email> holding <from> and <to> elements; in formats 3 and 4 headers were
+<chapter> and <section>; and in format 4 a casebook entry was a <casebook>, and an entry could
+have a header and subheader only at its top, as <title> and <subtitle>.
 """
 import re
 from xml.parsers import expat
 
-from .format import UnknownContent, _plain, body_of, level_of, parse_html
+from .format import STYLE_NAME, UnknownContent, _plain, body_of, level_of, parse_html
 
-DOC_FORMAT = 4  # 4: messages, casebooks, suspect lists (3: XML; 2: HTML, a document a folder)
+DOC_FORMAT = 5  # 5: headings, journal styles (4: messages, casebooks, suspect lists; 3: XML; 2: HTML)
 
 F = frozenset
 MARK_TAGS = {'b': 'b', 'i': 'i', 'code': 'code'}
-TEXT_KINDS = {'chapter': 'chapter', 'section': 'section', 'p': 'body', 'codeblock': 'code'}
+TEXT_KINDS = {'heading': 'chapter', 'subheading': 'section', 'p': 'body', 'codeblock': 'code'}
+OLD_TEXT_KINDS = {'chapter': 'chapter', 'section': 'section'}  # (as formats 3 and 4 had them)
+XML_TAGS = {'chapter': 'heading', 'section': 'subheading', 'body': 'p'}
 
 
 class UnreadableDocument(UnknownContent):
@@ -124,7 +129,7 @@ def _tree(text: str) -> _Element:
 # the attributes each element may have
 _ATTRS = {
 	'document': {'format'}, 'figure': {'src', 'width'}, 'footnote': {'id'}, 'note': {'id'},
-	'message': {'from', 'to'}, 'suspect': {'name', 'level'}}
+	'message': {'from', 'to'}, 'suspect': {'name', 'level'}, 'journal': {'style'}}
 
 
 class _Reader:
@@ -162,9 +167,9 @@ class _Reader:
 
 	def block(self, element, blocks):
 		tag = element.tag
-		if tag in TEXT_KINDS:
+		if tag in TEXT_KINDS or tag in OLD_TEXT_KINDS:
 			self.check(element, {'note'} if tag == 'p' else set())
-			block = {'type': TEXT_KINDS[tag], 'runs': self.runs(element, code=tag == 'codeblock')}
+			block = {'type': {**TEXT_KINDS, **OLD_TEXT_KINDS}[tag], 'runs': self.runs(element, code=tag == 'codeblock')}
 			if tag == 'p' and element.attrs.get('note'):
 				block['note'] = element.attrs['note']
 			blocks.append(block)
@@ -179,16 +184,22 @@ class _Reader:
 			self.check(element)
 			figures = [self.figure(child) for child in self.box(element, {'figure'})]
 			blocks.extend([{'type': 'figures', 'figures': figures}] if len(figures) > 1 else figures)  # one is just a picture
-		elif tag in ('journal', 'casebook'):
+		elif tag in ('journal', 'casebook'):  # (<casebook>, as format 4 had it)
 			self.check(element)
-			box = {'type': tag, 'title': [], 'subtitle': [], 'paras': []}
-			for child in self.box(element, {'title', 'subtitle', 'p'}):
+			style = element.attrs.get('style') if tag == 'journal' else 'casebook'
+			if style is not None and not STYLE_NAME.fullmatch(style):
+				self.passed_over(f'style="{style}" (a style is a name in styles.json, as "casebook")', element.line)
+				style = None
+			inner = []
+			for child in self.box(element, {'heading', 'subheading', 'p', 'title', 'subtitle'}):
 				if child.tag == 'p':
-					box['paras'].append(self.paragraph(child))
-				else:
-					self.check(child)
-					box[child.tag] = self.runs(child)
-			blocks.append(box)
+					inner.append({'type': 'body', 'runs': self.paragraph(child)})
+					continue
+				self.check(child)
+				runs = self.runs(child)
+				if runs or child.tag in ('heading', 'subheading'):  # (format 4 wrote no empty <title>)
+					inner.append({'type': 'chapter' if child.tag in ('heading', 'title') else 'section', 'runs': runs})
+			blocks.append({'type': 'journal', 'style': None if style == 'journal' else style, 'blocks': inner})
 		elif tag == 'suspectlist':
 			self.check(element)
 			blocks.append({'type': 'suspects', 'suspects': [self.suspect(child) for child in self.box(element, {'suspect'})]})
@@ -196,18 +207,18 @@ class _Reader:
 			self.check(element)
 			text = lambda name: [(element.attrs[name], F())] if element.attrs.get(name) else []
 			blocks.append({
-				'type': 'email', 'from': text('from'), 'to': text('to'),
+				'type': 'message', 'from': text('from'), 'to': text('to'),
 				'paras': [self.paragraph(child) for child in self.box(element, {'p'})]})
 		elif tag == 'email':  # (a message as format 3 had it)
 			self.check(element)
-			email = {'type': 'email', 'from': [], 'to': [], 'paras': []}
+			message = {'type': 'message', 'from': [], 'to': [], 'paras': []}
 			for child in self.box(element, {'from', 'to', 'p'}):
 				if child.tag == 'p':
-					email['paras'].append(self.paragraph(child))
+					message['paras'].append(self.paragraph(child))
 				else:
 					self.check(child)
-					email[child.tag] = self.runs(child)
-			blocks.append(email)
+					message[child.tag] = self.runs(child)
+			blocks.append(message)
 		elif tag == 'footnotes':
 			self.check(element)
 			notes = []
@@ -375,15 +386,16 @@ def blocks_to_xml(blocks: list[dict]) -> str:
 				paras = ''.join(f'<p>{_runs(runs)}</p>' for runs in note['paras'] or [[]])
 				lines.append(f'\t<note id="{_attr(note["id"])}">{paras}</note>')
 			lines.append('</footnotes>')
-		elif kind == 'email':
+		elif kind == 'message':
 			lines.append(f'<message from="{_attr(_plain(block["from"]))}" to="{_attr(_plain(block["to"]))}">')
 			lines += [f'\t<p>{_runs(runs)}</p>' for runs in block['paras']]
 			lines.append('</message>')
-		elif kind in ('journal', 'casebook'):
-			lines.append(f'<{kind}>')
-			lines += [f'\t<{part}>{_runs(block[part])}</{part}>' for part in ('title', 'subtitle') if block.get(part)]
-			lines += [f'\t<p>{_runs(runs)}</p>' for runs in block['paras']]
-			lines.append(f'</{kind}>')
+		elif kind == 'journal':
+			lines.append(f'<journal style="{_attr(block["style"])}">' if block.get('style') else '<journal>')
+			for inner in block['blocks']:
+				tag = XML_TAGS[inner['type']]
+				lines.append(f'\t<{tag}>{_runs(inner["runs"])}</{tag}>')
+			lines.append('</journal>')
 		elif kind == 'suspects':
 			lines.append('<suspectlist>')
 			for suspect in block['suspects']:
@@ -392,7 +404,7 @@ def blocks_to_xml(blocks: list[dict]) -> str:
 				lines.append('\t</suspect>')
 			lines.append('</suspectlist>')
 		else:
-			tag = {'chapter': 'chapter', 'section': 'section', 'body': 'p'}[kind]
+			tag = XML_TAGS[kind]
 			note = f' note="{_attr(block["note"])}"' if block.get('note') else ''
 			lines.append(f'<{tag}{note}>{_runs(block["runs"])}</{tag}>')
 	return ''.join(line + '\n' for line in lines)

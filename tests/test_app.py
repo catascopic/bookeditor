@@ -178,7 +178,7 @@ class Pictures(ServerTest):
 
 
 class Senders(ServerTest):
-	"""The email colors are each document's own, in senders.txt in its folder."""
+	"""The message colors are each document's own, in senders.txt in its folder."""
 
 	def table(self, doc_id):
 		return self.client.get(f'/api/doc/{doc_id}/senders').get_json()['senders']
@@ -227,7 +227,7 @@ class Senders(ServerTest):
 	def test_exports_use_the_documents_own_colors(self):
 		doc_id = self.create('A', bookdoc.senders_script([{'name': 'ALICE', 'color': '#00ff00'}]) + SAMPLE.split('\n', 1)[1])
 		page = self.client.post(f'/api/export/{doc_id}?format=html').get_data(as_text=True)
-		self.assertIn('body div.email[data-from="alice"] { --sender: #00ff00;', page)
+		self.assertIn('body div.message[data-from="alice"] { --sender: #00ff00;', page)
 		rtf = self.client.post(f'/api/export/{doc_id}?format=rtf').get_data(as_text=True)
 		self.assertIn('\\red0\\green255\\blue0', rtf)
 

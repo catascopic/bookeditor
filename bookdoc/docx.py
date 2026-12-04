@@ -246,7 +246,7 @@ class _DocxBuilder(_Builder):
 
 def to_docx(blocks: list[dict], styles=None, base_dir=None, senders=()) -> bytes:
 	"""base_dir is the folder the document lives in; pictures are found relative to it.
-	senders is the document's table of email colors."""
+	senders is the document's table of message colors."""
 	return _DocxBuilder(styles or load_styles(), base_dir, senders).document(blocks)
 
 

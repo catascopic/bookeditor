@@ -9,8 +9,8 @@ anything that renders Markdown (CommonMark, with footnotes as GitHub and Pandoc 
 	```                             code block, in a fence longer than any run of backticks in it
 	![](images/x.png)\\              picture, its caption on the line below it (pictures side by
 	The caption.                    side come one after the other)
-	> **Title**\\                    journal or casebook: a quotation, its title and subtitle first
-	> *Subtitle*
+	> **Header**\\                   journal entry: a quotation; a header in bold, a subheader in
+	> *Subheader*                   italics (on the next line, straight under a header)
 	>
 	> Day one.
 	- **Edwin Albright** ★★★★       suspect list: a list, each suspect's name and stars, then what
@@ -144,6 +144,21 @@ def _suspect(suspect, inline) -> str:
 	return '- ' + item.replace('\n', '\n  ').replace('\n  \n', '\n\n')
 
 
+def _journal(block, inline) -> list[str]:
+	"""A journal entry's paragraphs: its headers bold and subheaders italic, a subheader straight
+	under a header on the header's next line."""
+	paragraphs, last = [], None
+	for inner in block['blocks']:
+		kind = inner['type']
+		text = inline(_marked(inner['runs'], {'chapter': 'b', 'section': 'i'}[kind]) if kind != 'body' else inner['runs'])
+		if kind == 'section' and last == 'chapter' and paragraphs:
+			paragraphs[-1] += '\n' + text
+		else:
+			paragraphs.append(text)
+		last = kind
+	return [_paragraph(text) for text in paragraphs]
+
+
 def to_markdown(blocks: list[dict]) -> str:
 	numbers = footnote_numbers(blocks)
 	notes = [note for block in blocks if block['type'] == 'footnotes' for note in block['notes']]
@@ -172,13 +187,11 @@ def to_markdown(blocks: list[dict]) -> str:
 			parts.append(_picture(block, inline))
 		elif kind == 'figures':
 			parts += [_picture(figure, inline) for figure in block['figures']]
-		elif kind in ('journal', 'casebook'):
-			heads = [inline(_marked(block.get('title', []), 'b')), inline(_marked(block.get('subtitle', []), 'i'))]
-			parts.append(_quotation([_paragraph('\n'.join(head for head in heads if head.strip()))] + [
-				_paragraph(inline(runs)) for runs in block['paras']]))
+		elif kind == 'journal':
+			parts.append(_quotation(_journal(block, inline)))
 		elif kind == 'suspects':
 			parts.append('\n\n'.join(_suspect(suspect, inline) for suspect in block['suspects']))
-		elif kind == 'email':
+		elif kind == 'message':
 			heads = [f'**{label}:** {text}' for label, text in (('From', inline(block['from'])), ('To', inline(block['to']))) if text.strip()]
 			parts.append(_quotation([_paragraph('\n'.join(heads))] + [_paragraph(inline(runs)) for runs in block['paras']]))
 	for note in sorted(notes, key=lambda note: numbers[note['id']]):

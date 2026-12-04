@@ -44,7 +44,7 @@ TWIPS_PER_INCH = 1440
 INDENT_TOLERANCE = 40  # twips; about 1/36 inch
 STYLE_NAMES = {
 	'chapter': 'Chapter', 'section': 'Section', 'body': 'Body', 'journal': 'Journal',
-	'code': 'Code block', 'email': 'Email',
+	'code': 'Code block', 'message': 'Message',
 }
 DINKUS_CHARS = set('✻✽✱＊*⁂')
 FOOTNOTE_KEY = re.compile(r'\[\s*([^\[\]]+?)\s*\]')  # [keyword], as a superscript marker
@@ -272,7 +272,7 @@ class Importer:
 		# New for the chapter style, which is set in Courier Prime
 		self.also = {s['font']: set(s.get('alt_fonts', ())) for s in self.kinds.values() if 'font' in s}
 		self.store_picture = store_picture
-		email = self.kinds['email']
+		email = self.kinds['message']
 		label = lambda key: re.escape(email[key].strip()) or r'(?!)'  # an empty label never matches
 		# "From: ALICE" alone, or "From: ALICE   To: BOB" on one line; and "To: BOB" alone
 		self.from_line = re.compile(rf"^\s*{label('from_label')}\s*(.*?)(?:\s+{label('to_label')}\s*(.*?))?\s*$", re.I | re.S)
@@ -352,7 +352,7 @@ class Importer:
 		return bool(inked) and inked <= DINKUS_CHARS and para.align == 'centered'
 
 	def is_email_header(self, para):
-		email = self.kinds['email']
+		email = self.kinds['message']
 		return para.font in (email.get('header_font'), email['font']) and bool(self.from_line.match(para.text)) \
 			and bool(email['from_label'].strip())
 
@@ -520,10 +520,10 @@ class Importer:
 		para = self.paragraphs[i]
 		kind, verdict, found = self.classify(para)
 		style = self.kinds[kind]
-		if verdict == 'unknown' or (kind == 'email'):
+		if verdict == 'unknown' or (kind == 'message'):
 			# Email text with no From line above it has nowhere to go either.
 			why = (f'Was {para.describe()}.' if verdict == 'unknown' else
-				'Looks like email text, but there is no From line above it.')
+				'Looks like message text, but there is no From line above it.')
 			note = f'{why} Closest style: {STYLE_NAMES[kind]}.'
 			self.blocks.append({
 				'type': 'body', 'note': note,
@@ -543,16 +543,16 @@ class Importer:
 		elif kind == 'journal':
 			runs = self.inline(para, style['font'])
 			if last and last['type'] == 'journal':  # a blank line is what separates two entries
-				last['paras'].append(runs)
+				last['blocks'].append({'type': 'body', 'runs': runs})
 			else:
-				self.add({'type': 'journal', 'paras': [runs]})
+				self.add({'type': 'journal', 'style': None, 'blocks': [{'type': 'body', 'runs': runs}]})
 		else:
 			self.add({'type': kind, 'runs': self.inline(para, style['font'], style.get('bold'), style.get('italic'))})
 		self.joinable = True
 		return i + 1
 
 	def email(self, i):
-		paragraphs, style = self.paragraphs, self.kinds['email']
+		paragraphs, style = self.paragraphs, self.kinds['message']
 		head = paragraphs[i]
 		sender, recipient = self.from_line.match(head.text).groups()
 		i += 1
@@ -561,11 +561,11 @@ class Importer:
 			recipient = self.to_line.match(paragraphs[i].text).group(1)
 			i += 1
 		block = {
-			'type': 'email',
+			'type': 'message',
 			'from': [(sender, frozenset())] if sender else [],
 			'to': [(recipient, frozenset())] if recipient else [],
 			'paras': []}
-		# the email's text: paragraphs in the email font, allowing blank lines between them
+		# the message's text: paragraphs in the message font, allowing blank lines between them
 		while i < len(paragraphs):
 			j = i
 			while j < len(paragraphs) and paragraphs[j].blank:
@@ -575,9 +575,9 @@ class Importer:
 				break
 			self.report.blank_lines += j - i
 			para = paragraphs[j]
-			penalty, found = self.differences(para, 'email')
+			penalty, found = self.differences(para, 'message')
 			if penalty:
-				self.fixed(para, f"Imported as Email text, though it differed: {'; '.join(found)}.")
+				self.fixed(para, f"Imported as Message text, though it differed: {'; '.join(found)}.")
 			block['paras'].append(self.inline(para, style['font']))
 			i = j + 1
 		if not block['paras']:

@@ -191,7 +191,7 @@ def read_doc(doc_id):
 
 @app.get('/api/doc/<doc_id>/senders')
 def read_doc_senders(doc_id):
-	"""One document's table of email colors, for importing them into another."""
+	"""One document's table of message colors, for importing them into another."""
 	return jsonify(senders=documents.read_senders(saved_document(doc_id)))
 
 

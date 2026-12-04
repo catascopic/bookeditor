@@ -1,7 +1,7 @@
 """The look of every block type as CSS: the editor's (/styles.css) and book.css, which the
 editor writes beside the documents so they read the same opened from disk.
 """
-from .styles import column_width, load_styles, sender_key, text_color_on
+from .styles import column_width, journal_styles, load_styles, sender_key, text_color_on
 
 
 # ---------------------------------------------------------------- styles -> CSS
@@ -58,28 +58,30 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	styles = styles or load_styles()
 	b = styles['blocks']
 	rules = [f".page {{ width: {column_width(styles)}in; padding: {styles['page']['margin_in']}in; }}"] if chrome else []
-	for selector, kind in (('h1', 'chapter'), ('h2', 'section'), ('> p', 'body'), ('hr', 'dinkus')):
+	# (the text's own headers and paragraphs: those in a journal entry take the entry's style)
+	for selector, kind in (('> h1', 'chapter'), ('> h2', 'section'), ('> p', 'body'), ('hr', 'dinkus')):
 		rules.append(f'{root} {selector} {{ {_css_text(b[kind])}{_css_box(b[kind])}}}')
 	rules.append(f"{root} hr::before {{ content: {_css_string(b['dinkus']['text'])}; }}")
-	rules.append(f"{root} h2 em {{ font-style: {'normal' if b['section'].get('italic') else 'italic'}; }}")
+	rules.append(f"{root} > h2 em {{ font-style: {'normal' if b['section'].get('italic') else 'italic'}; }}")
 	inline_code = styles['inline_code']
 	inline_code_css = f"font-family: {_family(inline_code['font'])}; font-weight: {'bold' if inline_code.get('bold') else 'inherit'};"
 	rules.append(f"{root} :not(pre) > code {{ {inline_code_css} }}")
-	for kind in ('journal', 'casebook'):
-		s = b[kind]
-		align = s.get('title_align', 'center')
-		rules.append(f'{root} div.{kind} {{ {_css_text(s)}{_css_shaded(s)}}}')
-		rules.append(f"{root} div.{kind} > p {{ margin-bottom: {s.get('para_spacing', 0)}pt; }}")
-		rules.append(f'{root} div.{kind} > p:last-child {{ margin-bottom: 0; }}')
+	# A journal entry, in its style: journal's, or one like it that the entry names (data-style).
+	# Its lines are spaced apart, but a subheader sits straight under a header.
+	for name in journal_styles(styles):
+		s = b[name]
+		box = f'{root} div.journal' + ('' if name == 'journal' else f'[data-style={_css_string(name)}]')
+		align = s.get('heading_align', 'center')
+		subheading_italic = s.get('subheading_italic', True)
+		rules.append(f'{box} {{ {_css_text(s)}{_css_shaded(s)}}}')
+		rules.append(f"{box} > * {{ margin: 0 0 {s.get('para_spacing', 0)}pt; padding: 0; text-indent: 0; }}")
+		rules.append(f'{box} > :last-child {{ margin-bottom: 0; }}')
+		rules.append(f'{box} > h1:has(+ h2) {{ margin-bottom: 0; }}')
 		rules.append(
-			f"{root} div.{kind} > .box-title {{ font-weight: {'bold' if s.get('title_bold', True) else 'normal'}; text-align: {align}; }}")
-		# the space below the title and subtitle: under the subtitle, or under the title if there is no subtitle
-		gap = f"margin-bottom: {s.get('para_spacing', 0)}pt;"
+			f"{box} > h1 {{ font: inherit; font-weight: {'bold' if s.get('heading_bold', True) else 'normal'}; text-align: {align}; }}")
 		rules.append(
-			f"{root} div.{kind} > .box-subtitle {{ font-style: {'italic' if s.get('subtitle_italic', True) else 'normal'}; "
-			f"text-align: {align}; {gap} }}")
-		rules.append(f'{root} div.{kind} > .box-title:has(+ .box-subtitle:empty), {root} div.{kind} > .box-title:has(+ .box-subtitle.is-empty) {{ {gap} }}')
-	rules.append(f'{root} .box-title:empty, {root} .box-subtitle:empty {{ display: none; }}')
+			f"{box} > h2 {{ font: inherit; font-style: {'italic' if subheading_italic else 'normal'}; text-align: {align}; }}")
+		rules.append(f"{box} > h2 em {{ font-style: {'normal' if subheading_italic else 'italic'}; }}")
 	rules.append(f"{root} pre {{ {_css_text(b['code'])}{_css_shaded(b['code'])}}}")
 	# a suspect list: each name bold, with its stars (in the editor, stars to click: see boxes.js)
 	s = b['suspects']
@@ -94,30 +96,30 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 			rules.append(
 				f"{root} div.suspect[data-level=\"{level}\"] > .suspect-name::after {{ content: {_css_string(' ' + s.get('star', '★') * level)}; "
 				f"font-family: {symbol}; }}")
-	# An email is a box in the sender's color. The editor sets --sender and --sender-text on
-	# each email from its From line; without them the default color applies.
-	e = b['email']
+	# A message is a box in the sender's color. The editor sets --sender and --sender-text on
+	# each message from its From line; without them the default color applies.
+	e = b['message']
 	pad = f"{e.get('box_padding', 0)}pt"
 	default = e.get('default_color', '#000000')
 	sender, sender_text = f'var(--sender, {default})', f'var(--sender-text, {text_color_on(default)})'
 	rules.append(
-		f"{root} div.email {{ {_css_text(e)}text-indent: 0; "
+		f"{root} div.message {{ {_css_text(e)}text-indent: 0; "
 		f"margin: {e.get('space_before', 0)}pt {e.get('right_indent_in', 0)}in {e.get('space_after', 0)}pt {e.get('indent_in', 0)}in; "
 		f"border: {e.get('border_width', 1)}pt solid {sender}; padding-bottom: {pad}; }}")
-	rules.append(f"{root} div.email > p {{ margin: 0 {pad} {e.get('para_spacing', 0)}pt; }}")
-	rules.append(f'{root} div.email > .email-to + p {{ margin-top: {pad}; }}')
-	rules.append(f'{root} div.email > p:last-child {{ margin-bottom: 0; }}')
+	rules.append(f"{root} div.message > p {{ margin: 0 {pad} {e.get('para_spacing', 0)}pt; }}")
+	rules.append(f'{root} div.message > .message-to + p {{ margin-top: {pad}; }}')
+	rules.append(f'{root} div.message > p:last-child {{ margin-bottom: 0; }}')
 	rules.append(
-		f"{root} .email-from, {root} .email-to {{ {_css_text(e, e.get('header_font'), e.get('header_bold'))}"
+		f"{root} .message-from, {root} .message-to {{ {_css_text(e, e.get('header_font'), e.get('header_bold'))}"
 		f"background: {sender}; color: {sender_text}; padding: 3pt {pad}; }}")
 	# From and To sit side by side as one band: two columns, with the paragraphs below spanning both
-	rules.append(f'{root} div.email {{ display: grid; grid-template-columns: auto 1fr; }}')
-	rules.append(f'{root} div.email > p {{ grid-column: 1 / -1; }}')
+	rules.append(f'{root} div.message {{ display: grid; grid-template-columns: auto 1fr; }}')
+	rules.append(f'{root} div.message > p {{ grid-column: 1 / -1; }}')
 	# a sliver of room after From, so the To band can't cover the cursor at the end of it
-	rules.append(f'{root} .email-from {{ padding-right: 2px; }}')
-	rules.append(f'{root} .email-to {{ padding-left: 0; }}')
-	rules.append(f"{root} .email-from::before {{ content: {_css_string(e['from_label'])}; }}")
-	rules.append(f"{root} .email-to::before {{ content: {_css_string(e['to_label'])}; }}")
+	rules.append(f'{root} .message-from {{ padding-right: 2px; }}')
+	rules.append(f'{root} .message-to {{ padding-left: 0; }}')
+	rules.append(f"{root} .message-from::before {{ content: {_css_string(e['from_label'])}; }}")
+	rules.append(f"{root} .message-to::before {{ content: {_css_string(e['to_label'])}; }}")
 	f, body = b['figure'], b['body']
 	rules.append(
 		f"{root} figure {{ {_css_text({**body, 'align': 'center'})}"
@@ -173,7 +175,7 @@ def to_css(styles=None, root='.ProseMirror', chrome=True) -> str:
 	if not chrome:
 		return '\n'.join(rules) + '\n'
 	# toolbar buttons are drawn in the font of the thing they produce
-	for kind in ('body', 'chapter', 'section', 'email', 'journal', 'casebook', 'suspects', 'code'):
+	for kind in ('body', 'chapter', 'section', 'message', 'journal', 'casebook', 'suspects', 'code'):
 		s = b[kind]
 		rules.append(
 			f".toolbar [data-block=\"{kind}\"] {{ font-family: {_family(s['font'], s.get('alt_fonts', ()))}; "
@@ -193,14 +195,12 @@ body {
 	box-shadow: 0 1px 4px rgb(0 0 0 / 18%%);
 }
 body p, body h1, body h2, body pre, body hr, body figure { margin: 0; padding: 0; }
-body p, body h1, body h2, body pre, body figcaption, body .email-from, body .email-to { white-space: pre-wrap; overflow-wrap: break-word; }
+body p, body h1, body h2, body pre, body figcaption, body .message-from, body .message-to, body .suspect-name { white-space: pre-wrap; overflow-wrap: break-word; }
 body hr { border: 0; height: auto; }
 body pre code { font: inherit; }
 body :not(pre) > code { font-size: inherit; }
 body figure img { display: block; margin: 0 auto; height: auto; }
 body figcaption:empty { display: none; }
-body div.journal > p, body div.casebook > p { text-indent: 0; }
-body .box-title, body .box-subtitle, body .suspect-name { white-space: pre-wrap; overflow-wrap: break-word; }
 @media print {
 	html { background: none; }
 	body { width: auto; margin: 0; padding: 0; box-shadow: none; }
@@ -209,10 +209,10 @@ body .box-title, body .box-subtitle, body .suspect-name { white-space: pre-wrap;
 
 
 def sender_rules(senders) -> str:
-	"""One rule per sender, coloring that sender's emails: written into each document's own
+	"""One rule per sender, coloring that sender's messages: written into each document's own
 	<head>, since the colors belong to the document."""
 	return ''.join(
-		f"body div.email[data-from={_css_string(sender_key(s['name']))}] "
+		f"body div.message[data-from={_css_string(sender_key(s['name']))}] "
 		f"{{ --sender: {s['color']}; --sender-text: {text_color_on(s['color'])}; }}\n"
 		for s in senders)
 

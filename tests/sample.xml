@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<document format="4">
-<chapter>The Sample Chapter</chapter>
-<section>A section with <i>upright</i> words</section>
+<document format="5">
+<heading>The Sample Chapter</heading>
+<subheading>A section with <i>upright</i> words</subheading>
 <p>Plain text, <b>bold</b>, <i>italic</i>, <b><i>both</i></b> and <code>inline code</code>.<footnote id="k3x"/></p>
 <p>Curly “quotes” and ‘single’ ones, “ ‘nested’ ” with thin spaces, an en – dash and an em—dash, a T-junction and an X-ray, café and naïve.</p>
 <p>A line<br/>broken in two.</p>
@@ -24,12 +24,13 @@
 	<p>Bob, see the note.<footnote id="zz9"/></p>
 	<p>— Alice</p>
 </message>
-<casebook>
-	<title>1. The <i>Jimmy Buffett</i> Incident</title>
-	<subtitle>Fall 2004, Ms. Turner’s Science class</subtitle>
+<journal style="casebook">
+	<heading>1. The <i>Jimmy Buffett</i> Incident</heading>
+	<subheading>Fall 2004, Ms. Turner’s Science class</subheading>
 	<p><b>Background:</b> Clay hums.<footnote id="cb1"/></p>
+	<subheading>Later that week</subheading>
 	<p><b>Theory:</b> He knew.</p>
-</casebook>
+</journal>
 <suspectlist>
 	<suspect name="Edwin Albright" level="4">
 		<p>Strong, empirical evidence.</p>
@@ -44,7 +45,7 @@
 	<note id="k3x"><p>A note of one paragraph.</p></note>
 	<note id="c5"><p>A note on code.</p></note>
 	<note id="q7"><p>A note of two paragraphs, with <i>italics</i>.</p><p>The second paragraph.</p></note>
-	<note id="zz9"><p>A note on an email.</p></note>
+	<note id="zz9"><p>A note on a message.</p></note>
 	<note id="cb1"><p>A note on a casebook.</p></note>
 </footnotes>
 </document>

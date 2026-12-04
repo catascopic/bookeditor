@@ -37,15 +37,14 @@ def paragraphs(blocks) -> list[tuple[str, str]]:
 			out.append(({'chapter': 'Chapter', 'section': 'Section', 'body': '', 'code': 'Code'}[kind], text(block['runs'])))
 		elif kind == 'dinkus':
 			out.append(('', '* * *'))
-		elif kind in ('journal', 'casebook'):
-			label = kind.capitalize()
-			out += [(label, text(block[part])) for part in ('title', 'subtitle') if block.get(part)]
-			out += [(label, text(runs)) for runs in block['paras']]
+		elif kind == 'journal':
+			label = (block.get('style') or 'journal').capitalize()
+			out += [(label, text(inner['runs'])) for inner in block['blocks']]
 		elif kind == 'suspects':
 			for suspect in block['suspects']:
 				out.append(('Suspect', f"{_plain(suspect['name'])} {'★' * suspect['level']}"))
 				out += [('Suspect', text(runs)) for runs in suspect['paras']]
-		elif kind == 'email':
+		elif kind == 'message':
 			out.append(('Message', f"From: {_plain(block['from'])}   To: {_plain(block['to'])}"))
 			out += [('Message', text(runs)) for runs in block['paras']]
 		elif kind in ('figure', 'figures'):

@@ -28,8 +28,8 @@ class ReadAndWrite(unittest.TestCase):
 		blocks = bookdoc.parse_html(SAMPLE)
 		self.assertEqual([block['type'] for block in blocks], [
 			'chapter', 'section', 'body', 'body', 'body', 'body', 'dinkus', 'code', 'figure', 'figure',
-			'figures', 'journal', 'email', 'casebook', 'suspects', 'body', 'footnotes'])
-		_, section, marks, _, broken, noted, _, code, wide, tall, row, journal, email, casebook, suspects, _, notes = blocks
+			'figures', 'journal', 'message', 'journal', 'suspects', 'body', 'footnotes'])
+		_, section, marks, _, broken, noted, _, code, wide, tall, row, journal, message, casebook, suspects, _, notes = blocks
 		self.assertEqual(section['runs'], [('A section with ', F()), ('upright', F('i')), (' words', F())])
 		self.assertEqual(marks['runs'], [
 			('Plain text, ', F()), ('bold', F('b')), (', ', F()), ('italic', F('i')), (', ', F()),
@@ -41,13 +41,16 @@ class ReadAndWrite(unittest.TestCase):
 		self.assertEqual((wide['src'], wide['width_in']), ('images/wide.png', 3.0))
 		self.assertEqual((tall['src'], tall['width_in'], tall['runs']), ('images/tall.png', None, []))
 		self.assertEqual([figure['runs'] for figure in row['figures']], [[('Left', F())], [('Right', F())]])
-		self.assertEqual((journal['title'], journal['subtitle'], len(journal['paras'])), ([], [], 2))
-		self.assertEqual(casebook['title'], [('1. The ', F()), ('Jimmy Buffett', F('i')), (' Incident', F())])
-		self.assertEqual(casebook['subtitle'], [('Fall 2004, Ms. Turner’s Science class', F())])
-		self.assertEqual(casebook['paras'][1], [('Theory:', F('b')), (' He knew.', F())])
+		self.assertEqual((journal['style'], [inner['type'] for inner in journal['blocks']]), (None, ['body', 'body']))
+		self.assertEqual((casebook['style'], [inner['type'] for inner in casebook['blocks']]), (
+			'casebook', ['chapter', 'section', 'body', 'section', 'body']))
+		header, subheader, _, later, theory = casebook['blocks']
+		self.assertEqual(header['runs'], [('1. The ', F()), ('Jimmy Buffett', F('i')), (' Incident', F())])
+		self.assertEqual(subheader['runs'], [('Fall 2004, Ms. Turner’s Science class', F())])
+		self.assertEqual((later['runs'], theory['runs']), ([('Later that week', F())], [('Theory:', F('b')), (' He knew.', F())]))
 		self.assertEqual([(s['name'], s['level'], len(s['paras'])) for s in suspects['suspects']], [
 			([('Edwin Albright', F())], 4, 1), ([('Sarah & “Co.”', F())], 3, 2)])
-		self.assertEqual((email['from'], email['to'], len(email['paras'])), ([('ALICE', F())], [('BOB', F())], 2))
+		self.assertEqual((message['from'], message['to'], len(message['paras'])), ([('ALICE', F())], [('BOB', F())], 2))
 		self.assertEqual([note['id'] for note in notes['notes']], FOOTNOTE_IDS)
 		self.assertEqual([len(note['paras']) for note in notes['notes']], [1, 1, 2, 1, 1])
 
@@ -65,10 +68,24 @@ class ReadAndWrite(unittest.TestCase):
 			with self.subTest(given=given):
 				self.assertEqual(bookdoc.parse_html(html)[0]['suspects'][0]['level'], read)
 
-	def test_a_journal_without_a_title_is_written_with_an_empty_one(self):
-		# (so the editor always has the lines to type into)
-		html = bookdoc.blocks_to_html([{'type': 'casebook', 'paras': [[('x', F())]]}])
-		self.assertEqual(html, '<div class="casebook">\n<div class="box-title"></div>\n<div class="box-subtitle"></div>\n<p>x</p>\n</div>\n')
+	def test_shapes_sent_before_are_read_the_new_way(self):
+		# (from an editor page opened before they changed, and a document.html from then)
+		old = (
+			'<div class="email"><div class="email-from">ALICE</div><div class="email-to">BOB</div><p>Hi.</p></div>'
+			'<div class="casebook"><div class="box-title">Case</div><div class="box-subtitle"></div><p>x</p></div>'
+			'<div class="journal"><div class="box-title"></div><div class="box-subtitle">Monday</div><p>y</p></div>')
+		self.assertEqual(bookdoc.blocks_to_html(bookdoc.parse_html(old, strict=True)), (
+			'<div class="message" data-from="alice">\n<div class="message-from">ALICE</div>\n<div class="message-to">BOB</div>\n<p>Hi.</p>\n</div>\n'
+			'<div class="journal" data-style="casebook">\n<h1>Case</h1>\n<p>x</p>\n</div>\n'
+			'<div class="journal">\n<h2>Monday</h2>\n<p>y</p>\n</div>\n'))
+
+	def test_a_journal_style_is_a_name(self):
+		html = lambda style: f'<div class="journal" data-style="{style}"><p>x</p></div>'
+		self.assertEqual(bookdoc.parse_html(html('casebook'))[0]['style'], 'casebook')
+		self.assertEqual(bookdoc.parse_html(html('journal'))[0]['style'], None)  # (its own)
+		with self.assertRaises(bookdoc.UnknownContent) as refused:
+			bookdoc.parse_html(html('Case Book'), strict=True)
+		self.assertIn('data-style="Case Book"', str(refused.exception))
 
 
 class SavedFile(unittest.TestCase):
@@ -90,12 +107,12 @@ class SavedFile(unittest.TestCase):
 	def test_what_the_editor_sends_is_written_the_files_way(self):
 		sent = (
 			'<p><em><strong>both</strong></em>&nbsp;and <b>bold</b></p>'
-			'<div class="email"><div class="email-from">Bob  Smith</div><div class="email-to"></div><p></p></div>'
-			'<div class="journal"><div class="box-title"></div><div class="box-subtitle">Monday</div><p>x</p></div>')
+			'<div class="message"><div class="message-from">Bob  Smith</div><div class="message-to"></div><p></p></div>'
+			'<div class="journal" data-style="casebook"><h2>Monday</h2><p>x</p><h1>Later</h1></div>')
 		self.assertEqual(bookdoc.blocks_to_xml(bookdoc.parse_html(sent)), (
 			'<p><b><i>both</i></b>&#160;and <b>bold</b></p>\n'
 			'<message from="Bob  Smith" to="">\n\t<p></p>\n</message>\n'
-			'<journal>\n\t<subtitle>Monday</subtitle>\n\t<p>x</p>\n</journal>\n'))
+			'<journal style="casebook">\n\t<subheading>Monday</subheading>\n\t<p>x</p>\n\t<heading>Later</heading>\n</journal>\n'))
 
 	def test_what_the_format_cant_hold_is_refused_not_lost(self):
 		for sent, named in (
@@ -120,19 +137,19 @@ class SavedFile(unittest.TestCase):
 		self.assertEqual(self.save(re.sub(r'>\n(?=<)', '>', SAMPLE)), self.saved)
 
 	def test_a_file_of_its_own_with_no_colors_in_it(self):
-		self.assertTrue(self.saved.startswith('<?xml version="1.0" encoding="utf-8"?>\n<document format="4">\n'))
+		self.assertTrue(self.saved.startswith('<?xml version="1.0" encoding="utf-8"?>\n<document format="5">\n'))
 		self.assertTrue(self.saved.endswith('</footnotes>\n</document>\n'))
 		self.assertNotIn('#b3261e', self.saved)  # its colors are in senders.txt beside it
 
 	def test_empty_document_is_one_empty_paragraph(self):
-		self.assertEqual(self.save(''), '<?xml version="1.0" encoding="utf-8"?>\n<document format="4">\n<p></p>\n</document>\n')
+		self.assertEqual(self.save(''), '<?xml version="1.0" encoding="utf-8"?>\n<document format="5">\n<p></p>\n</document>\n')
 
 
 class XmlFile(unittest.TestCase):
 	"""Reading the saved XML: strictly, since it may be edited by hand."""
 
 	def doc(self, body):
-		return f'<?xml version="1.0" encoding="utf-8"?>\n<document format="4">\n{body}</document>\n'
+		return f'<?xml version="1.0" encoding="utf-8"?>\n<document format="5">\n{body}</document>\n'
 
 	def refused(self, body):
 		with self.assertRaises(bookdoc.UnknownContent) as refused:
@@ -146,7 +163,9 @@ class XmlFile(unittest.TestCase):
 				 'level="6" (a level is a whole number, 1 to 5) (line 4)'),
 				('<suspectlist>\n\t<p>x</p>\n</suspectlist>\n', '<p> in <suspectlist> (line 4)'),
 				('<suspectlist>\n\t<suspect level="2"><name>Ed</name></suspect>\n</suspectlist>\n', '<name> in <suspect> (line 4)'),
-				('<casebook>\n\t<heading>x</heading>\n</casebook>\n', '<heading> in <casebook> (line 4)'),
+				('<journal style="Case Book">\n\t<p>x</p>\n</journal>\n', 'style="Case Book" (a style is a name in styles.json, as "casebook") (line 3)'),
+				('<journal>\n\t<suspect name="Ed" level="1"/>\n</journal>\n', '<suspect> in <journal> (line 4)'),
+				('<journal kind="casebook">\n\t<p>x</p>\n</journal>\n', 'kind="…" on <journal> (line 3)'),
 				('<message from="A" cc="B">\n\t<p>x</p>\n</message>\n', 'cc="…" on <message> (line 3)'),
 				('<p>Kept <u>underlined</u>.</p>\n', '<u> in <p> (line 3)'),
 				('<p class="x">Kept.</p>\n', 'class="…" on <p> (line 3)'),
@@ -203,11 +222,27 @@ class XmlFile(unittest.TestCase):
 		new = self.doc('<message from="ALICE (work)" to="BOB">\n\t<p>Hi.</p>\n</message>\n')
 		self.assertEqual(bookdoc.document_xml(bookdoc.parse_xml(old, strict=True)), new)
 
-	def test_a_journal_without_a_title_has_none_in_the_file(self):
-		blocks = [{'type': 'journal', 'title': [('Day ', F()), ('one', F('i'))], 'subtitle': [], 'paras': [[('x', F())]]}]
+	def test_format_4_headers_and_casebooks_are_read_and_written_the_new_way(self):
+		old = self.doc(
+			'<chapter>One</chapter>\n<section>Two</section>\n'
+			'<casebook>\n\t<title>Day <i>one</i></title>\n\t<p>x</p>\n</casebook>\n'
+			'<journal>\n\t<subtitle>Monday</subtitle>\n\t<p>y</p>\n</journal>\n')
+		new = self.doc(
+			'<heading>One</heading>\n<subheading>Two</subheading>\n'
+			'<journal style="casebook">\n\t<heading>Day <i>one</i></heading>\n\t<p>x</p>\n</journal>\n'
+			'<journal>\n\t<subheading>Monday</subheading>\n\t<p>y</p>\n</journal>\n')
+		self.assertEqual(bookdoc.document_xml(bookdoc.parse_xml(old, strict=True)), new)
+
+	def test_a_journal_holds_headers_anywhere_and_names_its_style(self):
+		blocks = [{'type': 'journal', 'style': 'casebook', 'blocks': [
+			{'type': 'body', 'runs': [('x', F())]}, {'type': 'chapter', 'runs': [('Day ', F()), ('one', F('i'))]},
+			{'type': 'section', 'runs': []}, {'type': 'body', 'runs': []}]}]
 		written = bookdoc.blocks_to_xml(blocks)
-		self.assertEqual(written, '<journal>\n\t<title>Day <i>one</i></title>\n\t<p>x</p>\n</journal>\n')
+		self.assertEqual(written, (
+			'<journal style="casebook">\n\t<p>x</p>\n\t<heading>Day <i>one</i></heading>\n\t<subheading></subheading>\n'
+			'\t<p></p>\n</journal>\n'))
 		self.assertEqual(bookdoc.parse_xml(self.doc(written), strict=True), blocks)
+		self.assertIsNone(bookdoc.parse_xml(self.doc('<journal style="journal"><p/></journal>\n'), strict=True)[0]['style'])
 
 	def test_a_row_of_one_picture_is_just_a_picture(self):
 		self.assertEqual(bookdoc.parse_xml(self.doc('<figurerow>\n\t<figure src="images/x.png" width="2.5in"/>\n</figurerow>\n')), [
@@ -241,22 +276,34 @@ class Page(unittest.TestCase):
 		self.assertTrue(self.page.startswith('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'))
 		self.assertIn('<link rel="stylesheet" href="../book.css">', self.page)
 		self.assertNotIn('<script', self.page)
-		self.assertIn('<style id="sender-colors">\nbody div.email[data-from="alice"] { --sender: #b3261e;', self.page)
+		self.assertIn('<style id="sender-colors">\nbody div.message[data-from="alice"] { --sender: #b3261e;', self.page)
 		self.assertTrue(self.page.endswith('</body>\n</html>\n'))
 
 	def test_alt_fonts_are_the_next_choices_in_the_css(self):
 		css = bookdoc.book_css()
 		self.assertIn('body div.journal { font-family: "Courier Prime", "Courier New", monospace;', css)
-		self.assertIn('body h1 { font-family: "Courier Prime", "Courier New", monospace;', css)
+		self.assertIn('body > h1 { font-family: "Courier Prime", "Courier New", monospace;', css)
 		self.assertIn('body pre { font-family: "IBM Plex Mono", monospace;', css)  # (a style with none has just the generic)
+
+	def test_a_journal_style_like_journal_takes_what_it_doesnt_set_from_it(self):
+		css = bookdoc.book_css()
+		casebook = bookdoc.load_styles()['blocks']['casebook']
+		self.assertEqual((casebook['font'], casebook['background']), ('Courier Prime', '#e3d2ab'))
+		self.assertIn('body div.journal[data-style="casebook"] { font-family: "Courier Prime", "Courier New", monospace;', css)
+		self.assertIn('background: #e3d2ab;', css)
+		# a journal's headers are its own, not the text's
+		self.assertIn('body div.journal > h1 { font: inherit; font-weight: bold; text-align: center; }', css)
+		self.assertIn('body div.journal > h1:has(+ h2) { margin-bottom: 0; }', css)
+		# a style the styles don't have is journal's
+		self.assertIs(bookdoc.styles.journal_style(self.styles, 'nonesuch'), self.styles['blocks']['journal'])
 
 	def test_title_is_the_document_name(self):
 		self.assertIn('<title>Fallback</title>', self.page)  # not the chapter header, which is in the body
 		self.assertIn('<title>Fish &amp; Chips</title>', self.make(bookdoc.parse_html('<h1>Other</h1>'), title='Fish & Chips'))
 
-	def test_email_tagged_with_its_sender_for_book_css(self):
-		self.assertIn('<div class="email" data-from="alice">', self.page)
-		self.assertEqual(self.page.count('data-from='), 2)  # the email, and its rule in the head
+	def test_message_tagged_with_its_sender_for_book_css(self):
+		self.assertIn('<div class="message" data-from="alice">', self.page)
+		self.assertEqual(self.page.count('data-from='), 2)  # the message, and its rule in the head
 
 	def test_picture_row_given_its_layout(self):
 		# wide.png is 2:1 and tall.png 1:2, so at one height across 6.25in (6.5in less one gap): 5in and 1.25in

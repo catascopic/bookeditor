@@ -48,13 +48,13 @@ def _print_css(page) -> str:
 		'\tbody { -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n'
 		'\tbody h1, body h2 { break-after: avoid; }\n'
 		'\t/* a box stays on one page if it fits; a longer one runs on regardless */\n'
-		'\tbody div.email, body div.journal, body div.casebook, body div.suspect, body pre, body figure, body div.figure-row, body div.footnote { break-inside: avoid; }\n'
+		'\tbody div.message, body div.journal, body div.suspect, body pre, body figure, body div.figure-row, body div.footnote { break-inside: avoid; }\n'
 		'}\n')
 
 
 def printable_html(blocks, base_dir, styles=None, title='', print_now=False, senders=()) -> str:
 	"""A document's blocks as a page that stands alone. base_dir is the document's folder, senders
-	its table of email colors. print_now opens the print dialog once it has loaded."""
+	its table of message colors. print_now opens the print dialog once it has loaded."""
 	styles = styles or load_styles()
 	base_dir = Path(base_dir)
 	html = document_html(blocks, title, base_dir, styles, senders)
