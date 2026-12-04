@@ -4,13 +4,17 @@ import json
 import re
 from pathlib import Path
 
+from .colors import to_hex
+
 
 STYLES_PATH = Path(__file__).parent.parent / 'styles.json'  # beside the package, at the top of the project
 
 
 def load_styles():
-	"""styles.json, each style that is "like" another filled in from that one. A text color or
-	background that isn't #rrggbb ("default", say) is none: the text's own color, no background.
+	"""styles.json, each style that is "like" another filled in from that one. Its colors (color,
+	background, default_color, level_colors) may be #rrggbb, #rgb or a CSS name ("fuchsia"), and
+	come out #rrggbb; one that is none of those ("default", say) is none: the text's own color, no
+	background.
 	"""
 	styles = json.loads(STYLES_PATH.read_text(encoding='utf-8'))
 	blocks = styles['blocks']
@@ -18,14 +22,16 @@ def load_styles():
 		if style.get('like') in blocks:
 			blocks[name] = {**blocks[style['like']], **style}
 	for style in blocks.values():
-		for key in ('color', 'background'):
-			if key in style and not _is_color(style[key]):
-				del style[key]
+		for key in ('color', 'background', 'default_color'):
+			if key in style:
+				if color := to_hex(style[key]):
+					style[key] = color
+				else:
+					del style[key]
+		if isinstance(style.get('level_colors'), dict):
+			style['level_colors'] = {
+				level: to_hex(color) for level, color in style['level_colors'].items() if to_hex(color)}
 	return styles
-
-
-def _is_color(value) -> bool:
-	return isinstance(value, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', value) is not None
 
 
 def journal_styles(styles) -> list[str]:
@@ -42,8 +48,7 @@ def journal_style(styles, name=None) -> dict:
 def star_color(style, level) -> str | None:
 	"""The color of a suspect's stars at this level (1 to 5): from the suspect list's style,
 	level_colors, as {"5": "#8e44ad"}. None for a level it doesn't name: the text's color."""
-	color = (style.get('level_colors') or {}).get(str(level))
-	return color if _is_color(color) else None
+	return to_hex((style.get('level_colors') or {}).get(str(level)))
 
 
 # ---------------------------------------------------------------- message senders

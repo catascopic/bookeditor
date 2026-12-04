@@ -297,7 +297,7 @@ class Page(unittest.TestCase):
 		# a style the styles don't have is journal's
 		self.assertIs(bookdoc.styles.journal_style(self.styles, 'nonesuch'), self.styles['blocks']['journal'])
 
-	def test_a_color_that_isnt_one_is_none(self):
+	def test_colors_by_name_or_hex_and_a_color_that_isnt_one_is_none(self):
 		# ("default", say: the text's own color, no background, rather than something no export can use)
 		import json
 		import tempfile
@@ -306,7 +306,7 @@ class Page(unittest.TestCase):
 		with open(bookdoc.styles.STYLES_PATH, encoding='utf-8') as file:
 			data = json.load(file)
 		data['blocks']['casebook'].update(color='default', background='#e3d2ab')
-		data['blocks']['suspects'].update(color='', background='black')
+		data['blocks']['suspects'].update(color='', background='Black', level_colors={'1': '#f0f', '4': 'fuchsia', '5': 'nope'})
 		with tempfile.TemporaryDirectory() as folder:
 			path = Path(folder) / 'styles.json'
 			path.write_text(json.dumps(data), encoding='utf-8')
@@ -315,7 +315,9 @@ class Page(unittest.TestCase):
 		self.assertNotIn('color', blocks['casebook'])
 		self.assertEqual(blocks['casebook']['background'], '#e3d2ab')
 		self.assertNotIn('color', blocks['suspects'])
-		self.assertNotIn('background', blocks['suspects'])
+		# a color may be a CSS name or #rgb too: all come out #rrggbb, for the exports
+		self.assertEqual(blocks['suspects']['background'], '#000000')
+		self.assertEqual(blocks['suspects']['level_colors'], {'1': '#ff00ff', '4': '#ff00ff'})
 		bookdoc.html_to_rtf(SAMPLE, styles={'blocks': blocks, **{k: v for k, v in data.items() if k != 'blocks'}})
 
 	def test_title_is_the_document_name(self):

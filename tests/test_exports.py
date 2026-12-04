@@ -290,6 +290,7 @@ class Docx(unittest.TestCase):
 			bookdoc.book_css(colored))
 		editor = bookdoc.to_css(colored)
 		self.assertIn('.ProseMirror div.suspect[data-level="4"] { --star-color: #8e44ad; }', editor)
+		self.assertIn('.ProseMirror .suspect-stars { --star-color-4: #8e44ad; }', editor)  # (for the preview on hover)
 		self.assertNotIn('data-level="5"] { --star-color', editor)  # (not a color: the text's own)
 
 	def test_t_junction_hyphen_does_not_break(self):
