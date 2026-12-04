@@ -490,8 +490,8 @@
 			]
 		],
 		"font": "\"IBM Plex Mono\", monospace",
-		"asHtml": [
-			"html",
+		"asXml": [
+			"xml",
 			true,
 			"1 line changed, 0 added, 0 removed · 0 words in, 1 out",
 			[
@@ -501,7 +501,7 @@
 				],
 				[
 					"row same",
-					"</div>"
+					"</email>"
 				],
 				[
 					"row changed",
@@ -509,7 +509,7 @@
 				],
 				[
 					"row same",
-					"<div class=\"footnotes\">"
+					"<footnotes>"
 				],
 				[
 					"unchanged",
@@ -736,10 +736,7 @@
 			}
 		],
 		"emailStyle": "--sender: #1a5fb4; --sender-text: #ffffff;",
-		"inFile": [
-			"#1a5fb4  ALICE\n#26734d  BOB\n",
-			true
-		],
+		"inFile": "#1a5fb4  ALICE\n#26734d  BOB\n",
 		"restored": [
 			{
 				"name": "ALICE",
