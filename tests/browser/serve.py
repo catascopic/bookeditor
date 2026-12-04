@@ -96,6 +96,12 @@ def sample_as_written():
 	return bookdoc.document_xml(bookdoc.parse_html(SAMPLE))
 
 
+@app.app.get(f'{SMOKE}sample-as-markdown')
+def sample_as_markdown():
+	"""The sample as its Markdown export should be, exactly."""
+	return bookdoc.to_markdown(bookdoc.parse_html(SAMPLE))
+
+
 @app.app.get(f'{SMOKE}sample-source')
 def sample_source():
 	"""The sample as the editor is sent it, to put it back after a step that saved changes to it."""

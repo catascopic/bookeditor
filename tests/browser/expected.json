@@ -744,6 +744,10 @@
 			}
 		]
 	},
+	"exportMarkdown": [
+		"Export Markdown…",
+		"file as written"
+	],
 	"importRtf": {
 		"summary": "24 paragraphs: 24 match, 0 need a style.",
 		"changed": 0,

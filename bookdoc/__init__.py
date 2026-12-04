@@ -10,6 +10,7 @@
 	pictures    pictures in the documents folder, and rows of them
 	export      the layout the RTF and .docx exports share
 	rtf, docx   those exports
+	markdown    the Markdown export, for reading
 	css         the editor's CSS, and book.css for reading documents from disk
 	printpage   the page to print or save as PDF
 
@@ -25,5 +26,6 @@ from .xmlformat import DOC_FORMAT, UnreadableDocument, blocks_to_xml, document_x
 from . import documents, compare, versions
 from .rtf import html_to_rtf, to_rtf
 from .docx import DOCX_TYPE, html_to_docx, to_docx
+from .markdown import to_markdown
 from .css import book_css, to_css
 from .printpage import printable_html

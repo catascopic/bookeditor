@@ -1,0 +1,56 @@
+# The Sample Chapter
+
+## A section with *upright* words
+
+Plain text, **bold**, *italic*, ***both*** and `inline code`.[^1]
+
+Curly “quotes” and ‘single’ ones, “ ‘nested’ ” with thin spaces, an en – dash and an em—dash, a T-junction and an X-ray, café and naïve.
+
+A line\
+broken in two.
+
+A paragraph the importer could not place.
+
+* * *
+
+```
+for (i = 0; i < 10; i++) {
+	print("a \\ b & {c}")
+}
+```
+
+[^2]
+
+![](images/wide.png)\
+A wide picture, three inches across.[^3]
+
+![](images/tall.png)
+
+![](images/wide.png)\
+Left
+
+![](images/tall.png)\
+Right
+
+> Day one. Nothing *much* happened.
+>
+> Day two. Less.
+
+> **From:** ALICE\
+> **To:** BOB
+>
+> Bob, see the note.[^4]
+>
+> — Alice
+
+The last paragraph.
+
+[^1]: A note of one paragraph.
+
+[^2]: A note on code.
+
+[^3]: A note of two paragraphs, with *italics*.
+
+    The second paragraph.
+
+[^4]: A note on an email.

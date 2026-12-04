@@ -618,6 +618,13 @@ async function run() {
 		r.restored = window.bookEditor.getSenders()
 		return r
 	})
+	// File > Export Markdown…: the menu item, and the file the server makes (see bookdoc/markdown.py)
+	await step('exportMarkdown', async () => {
+		const item = document.querySelector('[data-export="md"]')
+		const md = await (await fetch(`/api/export/${SAMPLE}?format=md`, { method: 'POST' })).text()
+		const expected = await (await fetch('/api/smoke/sample-as-markdown')).text()
+		return [item?.textContent, md === expected ? 'file as written' : md]
+	})
 	await step('importRtf', async () => {
 		const rtf = await (await fetch(`/api/export/${SAMPLE}?format=rtf`, { method: 'POST' })).blob()
 		await window.bookEditor.importRtf(new File([rtf], 'Sample.rtf')); await wait(400)

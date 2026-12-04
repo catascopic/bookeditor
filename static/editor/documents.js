@@ -432,6 +432,7 @@ const EXPORTS = {
 	html: { ext: '.html', type: 'text/html', description: 'Web page' },
 	docx: { ext: '.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', description: 'Word document' },
 	rtf: { ext: '.rtf', type: 'application/rtf', description: 'Rich Text Format' },
+	md: { ext: '.md', type: 'text/markdown', description: 'Markdown' },
 }
 
 // Export: ask where to put the file (the browser's Save dialog, which remembers the folder

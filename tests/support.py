@@ -2,8 +2,8 @@
 
 sample.html is a document as the editor sends it (its sender table, then its blocks), with one
 of every shape in the format (see the top of bookdoc/format.py); sample.xml is the same document
-as it is saved (see bookdoc/xmlformat.py). Its pictures are made here, so the folder needs nothing
-else.
+as it is saved (see bookdoc/xmlformat.py), and sample.md as it is exported to Markdown (see
+bookdoc/markdown.py). Its pictures are made here, so the folder needs nothing else.
 """
 import shutil
 import struct
@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 SAMPLE = (HERE / 'sample.html').read_text(encoding='utf-8')
 SAMPLE_XML = (HERE / 'sample.xml').read_text(encoding='utf-8')
+SAMPLE_MD = (HERE / 'sample.md').read_text(encoding='utf-8')
 PICTURES = {'wide.png': (300, 150), 'tall.png': (100, 200)}  # file -> (width, height) in pixels
 
 

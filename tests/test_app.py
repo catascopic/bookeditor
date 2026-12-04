@@ -137,7 +137,8 @@ class Exports(ServerTest):
 
 	def test_each_format(self):
 		for kind, media_type, start in (
-				('html', 'text/html', b'<!DOCTYPE html>'), ('docx', bookdoc.DOCX_TYPE, b'PK'), ('rtf', 'application/rtf', b'{\\rtf1')):
+				('html', 'text/html', b'<!DOCTYPE html>'), ('docx', bookdoc.DOCX_TYPE, b'PK'), ('rtf', 'application/rtf', b'{\\rtf1'),
+				('md', 'text/markdown', b'# The Sample Chapter\n')):
 			with self.subTest(kind=kind):
 				response = self.client.post(f'/api/export/{self.doc_id}?format={kind}')
 				self.assertEqual(response.status_code, 200)

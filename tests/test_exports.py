@@ -1,6 +1,7 @@
-"""The exports (RTF, .docx, the print page), and RTF export -> import as a round trip."""
+"""The exports (RTF, .docx, the print page, Markdown), and RTF export -> import as a round trip."""
 import copy
 import hashlib
+import html as htmllib
 import io
 import re
 import unittest
@@ -10,7 +11,7 @@ import zipfile
 import bookdoc
 from bookdoc.format import _block_runs
 import rtfimport
-from tests.support import PICTURES, SAMPLE, make_folder, rtf_parser_or_skip, styles
+from tests.support import PICTURES, SAMPLE, SAMPLE_MD, make_folder, rtf_parser_or_skip, styles
 
 F = frozenset
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -267,6 +268,84 @@ class PrintPage(unittest.TestCase):
 
 	def test_sender_color_included(self):
 		self.assertIn('body div.email[data-from="alice"] { --sender: #b3261e;', self.page)
+
+
+
+class Markdown(unittest.TestCase):
+	def md(self, *blocks):
+		return bookdoc.to_markdown(list(blocks))
+
+	@staticmethod
+	def para(*runs):
+		return {'type': 'body', 'runs': list(runs)}
+
+	def rendered(self, markdown):
+		"""The Markdown as HTML, as CommonMark has it (markdown-it), to check it shows as meant. (Plain
+		CommonMark has no footnotes: they show as written.)"""
+		try:
+			from markdown_it import MarkdownIt
+		except ImportError:
+			self.skipTest('markdown-it-py is not installed')
+		return MarkdownIt('commonmark').render(markdown)
+
+	def test_the_sample(self):
+		self.assertEqual(bookdoc.to_markdown(bookdoc.parse_html(SAMPLE)), SAMPLE_MD)
+
+	def test_the_sample_shows_as_meant(self):
+		html = self.rendered(SAMPLE_MD)
+		for shown in (
+				'<h1>The Sample Chapter</h1>', '<h2>A section with <em>upright</em> words</h2>',
+				'<strong>bold</strong>, <em>italic</em>, <em><strong>both</strong></em> and <code>inline code</code>',
+				'<p>A line<br />\nbroken in two.</p>', '<hr />', '<p><img src="images/wide.png" alt="" /><br />\nLeft</p>',
+				'<blockquote>\n<p><strong>From:</strong> ALICE<br />\n<strong>To:</strong> BOB</p>\n<p>Bob, see the note.[^4]</p>'):
+			self.assertIn(shown, html)
+		self.assertIn('print(&quot;a \\\\ b &amp; {c}&quot;)\n}\n</code></pre>', html)  # (as written, backslashes and all)
+
+	def test_text_that_looks_like_markdown_stays_text(self):
+		for text in (
+				'# not a header', '###### nor this', '> not a quotation', '- not a list', '+ nor this', '* nor this',
+				'1. nor this', '12) nor this', '*not italic*', '**not bold**', '_nor this_', '`not code`',
+				'[not](a link)', '![not](a picture)', '<b>not a tag</b>', 'a back\\slash', 'a trailing back\\',
+				'---', '===', '- - -', '    four spaces first'):
+			with self.subTest(text=text):
+				self.assertEqual(self.rendered(self.md(self.para((text, F())))), f'<p>{htmllib.escape(text.strip(), quote=False)}</p>\n')
+
+	def test_marks_and_the_spaces_at_their_edges(self):
+		markdown = self.md(self.para(
+			('Some', F()), (' bold ', F('b')), ('and both', F('bi')), (' then ', F('i')), ('plain, ', F()),
+			('code `with` ticks', F({'code'})), ('.', F())))
+		self.assertEqual(markdown, 'Some **bold *and both*** *then* plain, ``code `with` ticks``.\n')
+		self.assertEqual(self.rendered(markdown), (
+			'<p>Some <strong>bold <em>and both</em></strong> <em>then</em> plain, <code>code `with` ticks</code>.</p>\n'))
+
+	def test_a_line_broken_in_a_box_and_lines_of_a_header(self):
+		email = {'type': 'email', 'from': [('ALICE', F())], 'to': [], 'paras': [[('One\nTwo', F())], []]}
+		markdown = self.md({'type': 'section', 'runs': [('A\nsection #', F())]}, email)
+		self.assertEqual(markdown, '## A section \\#\n\n> **From:** ALICE\n>\n> One\\\n> Two\n')
+		self.assertEqual(self.rendered(markdown), (
+			'<h2>A section #</h2>\n<blockquote>\n<p><strong>From:</strong> ALICE</p>\n<p>One<br />\nTwo</p>\n</blockquote>\n'))
+
+	def test_a_code_block_holding_backticks(self):
+		code = 'Fenced:\n```\nnot the end\n```'
+		markdown = self.md({'type': 'code', 'runs': [(code, F())]})
+		self.assertTrue(markdown.startswith('````\n'))
+		self.assertEqual(self.rendered(markdown), f'<pre><code>{code}\n</code></pre>\n')
+
+	def test_footnotes_numbered_by_their_markers(self):
+		notes = {'type': 'footnotes', 'notes': [
+			{'id': 'gone', 'paras': [[('Its marker was deleted.', F())]]},
+			{'id': 'b', 'paras': [[('First.', F())], [('Second, ', F()), ('italic', F('i'))]]}]}
+		markdown = self.md(self.para(('Text.', F()), ('b', F({'fnref'}))), notes)
+		self.assertEqual(markdown, (
+			'Text.[^1]\n\n[^1]: First.\n\n    Second, *italic*\n\n[^2]: Its marker was deleted.\n'))
+
+	def test_what_markdown_cant_show_is_left_out(self):
+		markdown = self.md(
+			self.para(), {'type': 'chapter', 'runs': []}, {'type': 'journal', 'paras': [[]]},
+			{'type': 'figure', 'src': 'images/my picture (2).png', 'runs': [], 'width_in': 3.0},
+			{'type': 'body', 'runs': [('Noted.', F())], 'note': 'Was Arial.'})
+		self.assertEqual(markdown, '![](<images/my picture (2).png>)\n\nNoted.\n')
+		self.assertIn('src="images/my%20picture%20(2).png"', self.rendered(markdown))
 
 
 if __name__ == '__main__':

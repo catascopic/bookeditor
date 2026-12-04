@@ -7,7 +7,7 @@ changes, and on Ctrl+C (press it twice to quit).  The folder (default: documents
 folder per document (see bookdoc/documents.py), each saved as XML (bookdoc/xmlformat.py); an
 older folder of document files side by side, or documents saved as HTML, are moved into that form
 when the editor starts.  The File menu prints (or saves a PDF), and exports a page that stands
-alone (.html), a .docx for Google Docs, or RTF, each saved wherever you choose.
+alone (.html), a .docx for Google Docs, RTF, or Markdown, each saved wherever you choose.
 """
 import argparse
 import os
@@ -379,12 +379,13 @@ EXPORTS = {
 		document_blocks(folder), base_dir=folder, senders=documents.read_senders(folder))),
 	'rtf': ('application/rtf', lambda folder, name: bookdoc.to_rtf(
 		document_blocks(folder), base_dir=folder, senders=documents.read_senders(folder)).encode('ascii')),
+	'md': ('text/markdown', lambda folder, name: bookdoc.to_markdown(document_blocks(folder)).encode('utf-8')),
 }
 
 
 @app.post('/api/export/<doc_id>')
 def export_doc(doc_id):
-	"""The document as a printable page, a .docx or RTF. The editor saves it where the user chooses."""
+	"""The document as a printable page, a .docx, RTF or Markdown. The editor saves it where the user chooses."""
 	folder = saved_document(doc_id)
 	if request.args.get('format', 'rtf') not in EXPORTS:
 		abort(400, 'unknown format')
